@@ -199,6 +199,7 @@ func TestResolveRejectsOverridesWithAClearReasonNamingTheService(t *testing.T) {
 		"elk user is fixed":          {"services:\n  elk:\n    credentials:\n      user: admin\n", `elk: credential "user" cannot be overridden`},
 		"elk password too short":     {"services:\n  elk:\n    credentials:\n      password: abc12\n", `elk: credential "password" must be at least 6 characters`},
 		"forgejo password too short": {"services:\n  forgejo:\n    credentials:\n      password: abc1234\n", `forgejo: credential "password" must be at least 8 characters`},
+		"elk password with a space":  {"services:\n  elk:\n    credentials:\n      password: \"sp ace1\"\n", `elk: credential "password" must not contain whitespace`},
 		"empty credential value":     {"services:\n  postgres:\n    credentials:\n      password: \"\"\n", `postgres: credential "password" must not be empty`},
 	}
 	for name, tt := range tests {
