@@ -5,10 +5,13 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 var validProjectName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
@@ -39,6 +42,17 @@ func TestProjectNameDiffersForSameFolderNameInDifferentParents(t *testing.T) {
 	}
 }
 
+func TestProjectNameIsTheSameWhenTheFolderIsReachedThroughASymlink(t *testing.T) {
+	real := t.TempDir()
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	if a, b := ProjectName(real), ProjectName(link); a != b {
+		t.Errorf("real folder gave %q, symlink gave %q, one folder must be one stack", a, b)
+	}
+}
+
 func TestCheckDockerFailsNamingNotInstalledWhenBinaryIsMissing(t *testing.T) {
 	lookPath := func(string) (string, error) { return "", errors.New("not found") }
 	err := check(context.Background(), lookPath, nil)
@@ -60,16 +74,45 @@ func TestCheckDockerFailsNamingNotRunningWhenDaemonDoesNotAnswer(t *testing.T) {
 
 func TestCheckDockerPassesWhenDaemonAnswers(t *testing.T) {
 	lookPath := func(string) (string, error) { return "/usr/bin/docker", nil }
-	var got []string
+	var got [][]string
 	run := func(_ context.Context, _ string, _ io.Reader, _, _ io.Writer, args ...string) error {
-		got = args
+		got = append(got, args)
 		return nil
 	}
 	if err := check(context.Background(), lookPath, run); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"info"}; !reflect.DeepEqual(got, want) {
+	if want := [][]string{{"info"}, {"compose", "version"}}; !reflect.DeepEqual(got, want) {
 		t.Errorf("ran docker %v, want %v", got, want)
+	}
+}
+
+func TestCheckDockerFailsNamingTheComposePluginWhenItIsMissing(t *testing.T) {
+	lookPath := func(string) (string, error) { return "/usr/bin/docker", nil }
+	run := func(_ context.Context, _ string, _ io.Reader, _, _ io.Writer, args ...string) error {
+		if args[0] == "compose" {
+			return errors.New("exit 1")
+		}
+		return nil
+	}
+	err := check(context.Background(), lookPath, run)
+	if err == nil || !strings.Contains(err.Error(), "docker compose is not installed") || !strings.Contains(err.Error(), "install") {
+		t.Errorf("error = %v, want 'docker compose is not installed' with a fix", err)
+	}
+}
+
+func TestCheckDockerGivesTheDaemonProbeATimeoutSoAStuckDaemonStillGetsAMessage(t *testing.T) {
+	lookPath := func(string) (string, error) { return "/usr/bin/docker", nil }
+	var left time.Duration
+	run := func(ctx context.Context, _ string, _ io.Reader, _, _ io.Writer, args ...string) error {
+		if deadline, ok := ctx.Deadline(); ok && args[0] == "info" {
+			left = time.Until(deadline)
+		}
+		return nil
+	}
+	_ = check(context.Background(), lookPath, run)
+	if left <= 0 || left > 15*time.Second {
+		t.Errorf("docker info ran with %v left, want a timeout of about 10s", left)
 	}
 }
 

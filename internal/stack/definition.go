@@ -7,15 +7,8 @@ import (
 	"strings"
 
 	"github.com/linkrjr/infrastructure/internal/catalog"
+	"github.com/linkrjr/infrastructure/internal/config"
 )
-
-// Spec is one service to run with its effective settings: the catalog
-// entry, the image version and the ports and credentials after any overrides.
-type Spec struct {
-	Service catalog.Service
-	Version string
-	Values  catalog.Values
-}
 
 type composeFile struct {
 	Name     string                    `json:"name"`
@@ -48,7 +41,7 @@ type composeHealthcheck struct {
 
 // Definition returns the Compose file for specs as JSON, which Compose
 // reads as YAML. Pipe it to `docker compose -f -`.
-func Definition(project string, specs []Spec) ([]byte, error) {
+func Definition(project string, specs []config.Resolved) ([]byte, error) {
 	f := composeFile{Name: project, Services: map[string]composeService{}}
 	for _, sp := range specs {
 		for _, c := range sp.Service.Containers {
@@ -70,7 +63,7 @@ func Definition(project string, specs []Spec) ([]byte, error) {
 
 func volumeName(c catalog.Container) string { return c.Name + "-data" }
 
-func containerService(sp Spec, c catalog.Container) (composeService, error) {
+func containerService(sp config.Resolved, c catalog.Container) (composeService, error) {
 	svc := composeService{
 		Image:      c.Ref(sp.Version),
 		Entrypoint: escapeAll(c.Entrypoint),

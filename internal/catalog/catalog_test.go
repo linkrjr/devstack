@@ -127,6 +127,24 @@ func TestKibanaWaitsForElasticsearch(t *testing.T) {
 	}
 }
 
+func TestKibanaPasswordIsRenderedAsAJSONStringSoQuotesAndBackslashesSurvive(t *testing.T) {
+	c := containerByName(t, "elk", "kibana")
+	v := byName(t, "elk").Defaults()
+	v.Cred["password"] = `p"a\ss$x`
+	var got string
+	for _, e := range c.Env {
+		if e.Key == "KIBANA_PASSWORD_JSON" {
+			got, _ = Render(e.Template, v)
+		}
+	}
+	if want := `"p\"a\\ss$x"`; got != want {
+		t.Errorf("KIBANA_PASSWORD_JSON = %q, want %q", got, want)
+	}
+	if !strings.Contains(strings.Join(c.Entrypoint, " "), `{\"password\":$KIBANA_PASSWORD_JSON}`) {
+		t.Errorf("entrypoint does not send $KIBANA_PASSWORD_JSON as the password: %v", c.Entrypoint)
+	}
+}
+
 func TestPostgresDatabaseURLUsesDefaultCredentialsAndPort(t *testing.T) {
 	s := byName(t, "postgres")
 	got, err := Render(s.Env[0].Template, s.Defaults())

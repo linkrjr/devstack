@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/linkrjr/infrastructure/internal/catalog"
+	"github.com/linkrjr/infrastructure/internal/config"
 )
 
 type parsedFile struct {
@@ -30,18 +31,18 @@ type parsedService struct {
 	} `json:"healthcheck"`
 }
 
-func spec(t *testing.T, name string) Spec {
+func spec(t *testing.T, name string) config.Resolved {
 	t.Helper()
 	for _, s := range catalog.All() {
 		if s.Name == name {
-			return Spec{Service: s, Version: s.Version, Values: s.Defaults()}
+			return config.Resolved{Service: s, Version: s.Version, Values: s.Defaults()}
 		}
 	}
 	t.Fatalf("no service %q", name)
-	return Spec{}
+	return config.Resolved{}
 }
 
-func definition(t *testing.T, project string, specs ...Spec) parsedFile {
+func definition(t *testing.T, project string, specs ...config.Resolved) parsedFile {
 	t.Helper()
 	b, err := Definition(project, specs)
 	if err != nil {
@@ -120,6 +121,13 @@ func TestDefinitionEscapesDollarSignsSoComposeDoesNotInterpolateThem(t *testing.
 	}
 }
 
+func TestDefinitionEscapesDollarSignsInEntrypointsSoComposeDoesNotInterpolateThem(t *testing.T) {
+	entrypoint := strings.Join(definition(t, "p", spec(t, "elk")).Services["kibana"].Entrypoint, " ")
+	if !strings.Contains(entrypoint, "$$ELASTIC_PASSWORD") || strings.Contains(strings.ReplaceAll(entrypoint, "$$", ""), "$") {
+		t.Errorf("entrypoint = %q, want every $ doubled", entrypoint)
+	}
+}
+
 func TestDefinitionKeepsDataInANamedVolumeDeclaredAtTopLevel(t *testing.T) {
 	f := definition(t, "p", spec(t, "postgres"))
 	if got, want := f.Services["postgres"].Volumes, []string{"postgres-data:/var/lib/postgresql"}; !reflect.DeepEqual(got, want) {
@@ -160,7 +168,7 @@ func TestDefinitionSetsTheHealthCheckFromTheCatalog(t *testing.T) {
 func TestDefinitionFailsOnATemplateThatDoesNotRender(t *testing.T) {
 	s := spec(t, "postgres")
 	delete(s.Values.Cred, "password")
-	if _, err := Definition("p", []Spec{s}); err == nil {
+	if _, err := Definition("p", []config.Resolved{s}); err == nil {
 		t.Error("want error for missing credential, got nil")
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // runner runs the docker CLI with args in dir.
@@ -31,8 +32,14 @@ func check(ctx context.Context, lookPath func(string) (string, error), run runne
 	if _, err := lookPath("docker"); err != nil {
 		return errors.New("docker is not installed: install Docker Desktop, OrbStack or Colima")
 	}
-	if err := run(ctx, "", nil, io.Discard, io.Discard, "info"); err != nil {
+	// A daemon that is still booting can leave `docker info` hanging.
+	probe, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := run(probe, "", nil, io.Discard, io.Discard, "info"); err != nil {
 		return errors.New("docker is not running: start Docker Desktop, OrbStack or Colima")
+	}
+	if err := run(probe, "", nil, io.Discard, io.Discard, "compose", "version"); err != nil {
+		return errors.New("docker compose is not installed: install the Docker Compose plugin (bundled with Docker Desktop and OrbStack, `brew install docker-compose` with Colima)")
 	}
 	return nil
 }
@@ -46,6 +53,10 @@ func ProjectName(dir string) string {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		abs = dir
+	}
+	// One folder, one stack, however its path is spelled.
+	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+		abs = resolved
 	}
 	base := strings.Trim(invalidNameChars.ReplaceAllString(strings.ToLower(filepath.Base(abs)), "-"), "-_")
 	if base == "" {

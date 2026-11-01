@@ -3,6 +3,7 @@
 package catalog
 
 import (
+	"encoding/json"
 	"net/url"
 	"strings"
 	"text/template"
@@ -93,8 +94,9 @@ func (s Service) Defaults() Values {
 }
 
 // funcs are available to templates; userinfo percent-escapes credentials
-// so they stay valid inside a URL.
+// so they stay valid inside a URL, json renders a string as a JSON string literal.
 var funcs = template.FuncMap{
+	"json":     func(s string) (string, error) { b, err := json.Marshal(s); return string(b), err },
 	"userinfo": func(user, pass string) string { return url.UserPassword(user, pass).String() },
 }
 
@@ -264,11 +266,12 @@ func All() []Service {
 						{"ELASTICSEARCH_USERNAME", "kibana_system"},
 						{"ELASTICSEARCH_PASSWORD", "{{.Cred.password}}"},
 						{"ELASTIC_PASSWORD", "{{.Cred.password}}"},
+						{"KIBANA_PASSWORD_JSON", "{{json .Cred.password}}"},
 					},
 					// Kibana refuses the built-in elastic superuser, so give kibana_system
 					// the same password before starting.
 					Entrypoint: []string{"/bin/sh", "-c", `curl -fs -u "elastic:$ELASTIC_PASSWORD" -H 'Content-Type: application/json' ` +
-						`-X POST http://elasticsearch:9200/_security/user/kibana_system/_password -d "{\"password\":\"$ELASTIC_PASSWORD\"}" ` +
+						`-X POST http://elasticsearch:9200/_security/user/kibana_system/_password -d "{\"password\":$KIBANA_PASSWORD_JSON}" ` +
 						`&& exec /bin/tini -- /usr/local/bin/kibana-docker`},
 					DependsOn: []string{"elasticsearch"},
 				},
