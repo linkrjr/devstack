@@ -1,0 +1,195 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func writeConfig(t *testing.T, body string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, FileName), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func names(r []Resolved) []string {
+	var out []string
+	for _, s := range r {
+		out = append(out, s.Service.Name)
+	}
+	return out
+}
+
+func TestLoadReturnsNilWhenThereIsNoConfigFile(t *testing.T) {
+	f, err := Load(t.TempDir())
+	if err != nil || f != nil {
+		t.Fatalf("Load = %v, %v; want nil, nil", f, err)
+	}
+}
+
+func TestLoadTreatsAnEmptyFileAsNoServices(t *testing.T) {
+	f, err := Load(writeConfig(t, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Resolve(nil, f)
+	if err != nil || got != nil {
+		t.Fatalf("Resolve = %v, %v; want nil, nil", got, err)
+	}
+}
+
+func TestLoadRejectsInvalidFilesNamingTheFile(t *testing.T) {
+	tests := map[string]string{
+		"bad syntax":            "services: [postgres\n",
+		"unknown top-level key": "servces:\n  postgres:\n",
+		"unknown override key":  "services:\n  postgres:\n    verison: \"16\"\n",
+		"port not a number":     "services:\n  postgres:\n    ports:\n      postgres: abc\n",
+		"ports not a map":       "services:\n  postgres:\n    ports: 5432\n",
+		"services not a map":    "services: postgres\n",
+	}
+	for name, body := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := Load(writeConfig(t, body))
+			if err == nil || !strings.Contains(err.Error(), FileName) {
+				t.Fatalf("err = %v, want an error mentioning %s", err, FileName)
+			}
+		})
+	}
+}
+
+func TestLoadFailsWhenTheFileIsUnreadable(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, FileName), 0o755); err != nil { // a directory cannot be read as a file
+		t.Fatal(err)
+	}
+	if _, err := Load(dir); err == nil {
+		t.Fatal("want an error for an unreadable config file")
+	}
+}
+
+func TestResolveUsesServicesFromTheConfigFileInCatalogOrder(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  redis:\n  postgres:\n"))
+	got, err := Resolve(nil, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"postgres", "redis"}; !reflect.DeepEqual(names(got), want) {
+		t.Fatalf("services = %v, want %v", names(got), want)
+	}
+}
+
+func TestResolvePrefersCommandLineNamesOverTheConfigFile(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  redis:\n"))
+	got, err := Resolve([]string{"mailpit", "mailpit"}, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"mailpit"}; !reflect.DeepEqual(names(got), want) {
+		t.Fatalf("services = %v, want %v", names(got), want)
+	}
+}
+
+func TestResolveReturnsNoServicesWhenNeitherArgsNorConfigSelectAny(t *testing.T) {
+	got, err := Resolve(nil, nil)
+	if err != nil || got != nil {
+		t.Fatalf("Resolve = %v, %v; want nil, nil", got, err)
+	}
+}
+
+func TestResolveRejectsUnknownCommandLineNamesListingValidOnes(t *testing.T) {
+	_, err := Resolve([]string{"postgres", "mysql", "oracle"}, nil)
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	for _, want := range []string{"mysql", "oracle", "floci-aws", "forgejo"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q should mention %q", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), "unknown service(s): postgres") {
+		t.Errorf("known name reported as unknown: %v", err)
+	}
+}
+
+func TestResolveRejectsUnknownNamesInTheConfigFile(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  mysql:\n"))
+	_, err := Resolve(nil, f)
+	if err == nil || !strings.Contains(err.Error(), "mysql") || !strings.Contains(err.Error(), "postgres") {
+		t.Fatalf("err = %v, want unknown mysql and the valid names", err)
+	}
+}
+
+func TestResolveRejectsUnknownNamesInTheConfigFileEvenWhenArgsOverrideIt(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  mysql:\n"))
+	if _, err := Resolve([]string{"redis"}, f); err == nil {
+		t.Fatal("want an error: the config file is invalid whatever the arguments say")
+	}
+}
+
+func TestResolveAppliesVersionPortAndCredentialOverrides(t *testing.T) {
+	f, _ := Load(writeConfig(t, `services:
+  postgres:
+    version: "16"
+    ports:
+      postgres: 6543
+    credentials:
+      password: s3cret
+`))
+	got, err := Resolve([]string{"postgres"}, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := got[0]
+	if r.Version != "16" || r.Values.Port["postgres"] != 6543 || r.Values.Cred["password"] != "s3cret" {
+		t.Errorf("overrides not applied: %+v", r)
+	}
+	if r.Values.Cred["user"] != "postgres" {
+		t.Errorf("untouched credential lost its default: %+v", r.Values.Cred)
+	}
+}
+
+func TestResolveUsesCatalogDefaultsWhenThereAreNoOverrides(t *testing.T) {
+	got, err := Resolve([]string{"redis"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := got[0]; r.Version != r.Service.Version || r.Values.Port["redis"] != 6379 {
+		t.Errorf("defaults not used: %+v", r)
+	}
+}
+
+func TestResolveAppliesConfigOverridesToServicesNamedOnTheCommandLine(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  redis:\n    ports:\n      redis: 7000\n"))
+	got, err := Resolve([]string{"redis"}, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[0].Values.Port["redis"] != 7000 {
+		t.Errorf("port = %d, want 7000", got[0].Values.Port["redis"])
+	}
+}
+
+func TestResolveRejectsOverridesThatDoNotExistForTheService(t *testing.T) {
+	tests := map[string]string{
+		"unknown port":       "services:\n  redis:\n    ports:\n      amqp: 1\n",
+		"unknown credential": "services:\n  redis:\n    credentials:\n      password: x\n",
+		"port out of range":  "services:\n  redis:\n    ports:\n      redis: 70000\n",
+		"empty version":      "services:\n  redis:\n    version: \"\"\n",
+	}
+	for name, body := range tests {
+		t.Run(name, func(t *testing.T) {
+			f, err := Load(writeConfig(t, body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Resolve(nil, f); err == nil || !strings.Contains(err.Error(), "redis") {
+				t.Fatalf("err = %v, want an error naming redis", err)
+			}
+		})
+	}
+}
