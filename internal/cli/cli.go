@@ -1,0 +1,66 @@
+// Package cli dispatches devstack subcommands.
+package cli
+
+import (
+	"fmt"
+	"io"
+	"sort"
+	"strconv"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/linkrjr/infrastructure/internal/catalog"
+)
+
+type command func(args []string, stdout io.Writer) error
+
+// commands is the dispatch table; later commands register here.
+var commands = map[string]command{
+	"list": list,
+}
+
+// Run executes devstack with args (without the program name) and returns the exit code.
+func Run(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		usage(stdout)
+		return 0
+	}
+	switch args[0] {
+	case "help", "-h", "--help":
+		usage(stdout)
+		return 0
+	}
+	cmd, ok := commands[args[0]]
+	if !ok {
+		fmt.Fprintf(stderr, "devstack: unknown command %q\n", args[0])
+		usage(stderr)
+		return 1
+	}
+	if err := cmd(args[1:], stdout); err != nil {
+		fmt.Fprintf(stderr, "devstack: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func usage(w io.Writer) {
+	names := make([]string, 0, len(commands))
+	for n := range commands {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	fmt.Fprintf(w, "Usage: devstack <command>\n\nCommands: %s\n", strings.Join(names, ", "))
+}
+
+func list(_ []string, stdout io.Writer) error {
+	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "NAME\tVERSION\tPORTS\tDESCRIPTION")
+	for _, s := range catalog.All() {
+		var ports []string
+		for _, p := range s.Ports() {
+			ports = append(ports, strconv.Itoa(p.Host))
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", s.Name, s.Version, strings.Join(ports, ","), s.Description)
+	}
+	return tw.Flush()
+}
