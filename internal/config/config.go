@@ -1,0 +1,189 @@
+// Package config loads the optional per-project devstack.yaml and resolves
+// which services to start and with what effective settings.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/linkrjr/infrastructure/internal/catalog"
+)
+
+// FileName is the project config file, looked up in the project root.
+const FileName = "devstack.yaml"
+
+// File is the parsed project config. A service listed without overrides
+// is an empty Override.
+type File struct {
+	Services map[string]Override `yaml:"services"`
+	path     string
+}
+
+// Override replaces catalog defaults for one service. Ports and
+// Credentials are keyed by the catalog's port and credential names.
+type Override struct {
+	Version     *string           `yaml:"version"`
+	Ports       map[string]int    `yaml:"ports"`
+	Credentials map[string]string `yaml:"credentials"`
+}
+
+// Resolved is a selected service with its effective settings: feed Values
+// to catalog.Render and Version to Container.Ref.
+type Resolved struct {
+	Service catalog.Service
+	Version string
+	Values  catalog.Values
+}
+
+// Load reads FileName from dir. It returns nil, nil when there is no file.
+func Load(dir string) (*File, error) {
+	path := filepath.Join(dir, FileName)
+	fh, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("cannot read %s: %w", path, err)
+	}
+	defer fh.Close()
+
+	f := &File{path: path}
+	dec := yaml.NewDecoder(fh)
+	dec.KnownFields(true)
+	if err := dec.Decode(f); err != nil && !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("invalid %s: %w", path, err)
+	}
+	if err := dec.Decode(&yaml.Node{}); !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("invalid %s: only one YAML document is allowed", path)
+	}
+	return f, nil
+}
+
+// Resolve returns the services to start, in catalog order. Names given in
+// args win over the config file's services; with neither it returns nil so
+// the caller can fall back to the interactive checklist. The config file is
+// validated even when args override its service list.
+func Resolve(args []string, f *File) ([]Resolved, error) {
+	var overrides map[string]Override
+	if f != nil {
+		overrides = f.Services
+		if err := f.validate(); err != nil {
+			return nil, err
+		}
+	}
+
+	names := args
+	if len(names) == 0 {
+		for n := range overrides {
+			names = append(names, n)
+		}
+	}
+	if err := checkKnown(names); err != nil {
+		return nil, err
+	}
+
+	var out []Resolved
+	for _, s := range catalog.All() {
+		if !slices.Contains(names, s.Name) {
+			continue
+		}
+		r := Resolved{Service: s, Version: s.Version, Values: s.Defaults()}
+		o := overrides[s.Name]
+		if o.Version != nil {
+			r.Version = *o.Version
+		}
+		for k, v := range o.Ports {
+			r.Values.Port[k] = v
+		}
+		for k, v := range o.Credentials {
+			r.Values.Cred[k] = v
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+func checkKnown(names []string) error {
+	var unknown, valid []string
+	known := map[string]bool{}
+	for _, s := range catalog.All() {
+		known[s.Name] = true
+		valid = append(valid, s.Name)
+	}
+	for _, n := range names {
+		if !known[n] && !slices.Contains(unknown, n) {
+			unknown = append(unknown, n)
+		}
+	}
+	if len(unknown) == 0 {
+		return nil
+	}
+	slices.Sort(unknown)
+	return fmt.Errorf("unknown service(s): %s (valid: %s)", strings.Join(unknown, ", "), strings.Join(valid, ", "))
+}
+
+// validate checks every service entry against the catalog.
+func (f *File) validate() error {
+	var names []string
+	for n := range f.Services {
+		names = append(names, n)
+	}
+	if err := checkKnown(names); err != nil {
+		return fmt.Errorf("invalid %s: %w", f.path, err)
+	}
+	for _, s := range catalog.All() {
+		if o, ok := f.Services[s.Name]; ok {
+			if err := o.validate(s); err != nil {
+				return fmt.Errorf("invalid %s: %w", f.path, err)
+			}
+		}
+	}
+	return nil
+}
+
+func (o Override) validate(s catalog.Service) error {
+	name, d := s.Name, s.Defaults()
+	if o.Version != nil && *o.Version == "" {
+		return fmt.Errorf("%s: version must not be empty", name)
+	}
+	for k, p := range o.Ports {
+		if _, ok := d.Port[k]; !ok {
+			return fmt.Errorf("%s: unknown port %q (valid: %s)", name, k, keys(d.Port))
+		}
+		if p < 1 || p > 65535 {
+			return fmt.Errorf("%s: port %q = %d is out of range 1-65535", name, k, p)
+		}
+	}
+	for k, v := range o.Credentials {
+		if _, ok := d.Cred[k]; !ok {
+			return fmt.Errorf("%s: unknown credential %q (valid: %s)", name, k, keys(d.Cred))
+		}
+		if v == "" {
+			return fmt.Errorf("%s: credential %q must not be empty", name, k)
+		}
+		if name == "elk" && k == "user" {
+			return fmt.Errorf(`elk: credential "user" cannot be overridden (Elasticsearch's built-in superuser is always %q); only "password" can be changed`, d.Cred[k])
+		}
+	}
+	return nil
+}
+
+func keys[V any](m map[string]V) string {
+	ks := make([]string, 0, len(m))
+	for k := range m {
+		ks = append(ks, k)
+	}
+	slices.Sort(ks)
+	if len(ks) == 0 {
+		return "none"
+	}
+	return strings.Join(ks, ", ")
+}
