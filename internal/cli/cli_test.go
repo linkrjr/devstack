@@ -59,3 +59,12 @@ func TestUnknownCommandFailsNamingItAndShowingUsage(t *testing.T) {
 		t.Errorf("code=%d stderr=%q", code, errOut)
 	}
 }
+
+func TestHelpFlagsPrintUsageToStdoutAndExitZero(t *testing.T) {
+	for _, arg := range []string{"help", "-h", "--help"} {
+		code, out, errOut := run(arg)
+		if code != 0 || !strings.Contains(out, "Usage: devstack <command>") || errOut != "" {
+			t.Errorf("%s: code=%d stdout=%q stderr=%q", arg, code, out, errOut)
+		}
+	}
+}

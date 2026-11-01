@@ -3,6 +3,7 @@
 package catalog
 
 import (
+	"net/url"
 	"strings"
 	"text/template"
 )
@@ -82,9 +83,15 @@ func (s Service) Defaults() Values {
 	return v
 }
 
+// funcs are available to templates; userinfo percent-escapes credentials
+// so they stay valid inside a URL.
+var funcs = template.FuncMap{
+	"userinfo": func(user, pass string) string { return url.UserPassword(user, pass).String() },
+}
+
 // Render expands a Detail or EnvVar template; unknown names are errors.
 func Render(tmpl string, v Values) (string, error) {
-	t, err := template.New("").Option("missingkey=error").Parse(tmpl)
+	t, err := template.New("").Option("missingkey=error").Funcs(funcs).Parse(tmpl)
 	if err != nil {
 		return "", err
 	}
@@ -141,10 +148,10 @@ func All() []Service {
 				HealthCheck: []string{"CMD-SHELL", `pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"`},
 			}},
 			Connection: []Detail{
-				{"URL", "postgres://{{.Cred.user}}:{{.Cred.password}}@{{.Host}}:{{.Port.postgres}}/{{.Cred.database}}"},
+				{"URL", "postgres://{{userinfo .Cred.user .Cred.password}}@{{.Host}}:{{.Port.postgres}}/{{.Cred.database}}"},
 			},
 			Env: []EnvVar{
-				{"DATABASE_URL", "postgres://{{.Cred.user}}:{{.Cred.password}}@{{.Host}}:{{.Port.postgres}}/{{.Cred.database}}"},
+				{"DATABASE_URL", "postgres://{{userinfo .Cred.user .Cred.password}}@{{.Host}}:{{.Port.postgres}}/{{.Cred.database}}"},
 			},
 		},
 		{
@@ -170,11 +177,11 @@ func All() []Service {
 				HealthCheck: []string{"CMD", "rabbitmq-diagnostics", "-q", "ping"},
 			}},
 			Connection: []Detail{
-				{"AMQP", "amqp://{{.Cred.user}}:{{.Cred.password}}@{{.Host}}:{{.Port.amqp}}/"},
+				{"AMQP", "amqp://{{userinfo .Cred.user .Cred.password}}@{{.Host}}:{{.Port.amqp}}/"},
 				{"Web UI", "http://{{.Host}}:{{.Port.ui}} ({{.Cred.user}} / {{.Cred.password}})"},
 			},
 			Env: []EnvVar{
-				{"RABBITMQ_URL", "amqp://{{.Cred.user}}:{{.Cred.password}}@{{.Host}}:{{.Port.amqp}}/"},
+				{"RABBITMQ_URL", "amqp://{{userinfo .Cred.user .Cred.password}}@{{.Host}}:{{.Port.amqp}}/"},
 			},
 		},
 		{

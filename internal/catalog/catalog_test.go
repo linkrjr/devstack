@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"net/url"
 	"reflect"
 	"strings"
 	"testing"
@@ -106,6 +107,31 @@ func TestRenderUsesOverriddenPortAndCredential(t *testing.T) {
 	got, _ := Render(s.Env[0].Template, v)
 	if want := "postgres://postgres:s3cret@localhost:6543/postgres"; got != want {
 		t.Errorf("DATABASE_URL = %q, want %q", got, want)
+	}
+}
+
+func TestURLTemplatesEscapeReservedCharactersInOverriddenCredentials(t *testing.T) {
+	tests := []struct{ service, host string }{
+		{"postgres", "localhost:5432"},
+		{"rabbitmq", "localhost:5672"},
+	}
+	for _, tt := range tests {
+		s := byName(t, tt.service)
+		v := s.Defaults()
+		v.Cred["user"] = "us/er"
+		v.Cred["password"] = "p@ss/w:rd"
+		got, err := Render(s.Env[0].Template, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		u, err := url.Parse(got)
+		if err != nil {
+			t.Fatalf("%s: %q does not parse: %v", tt.service, got, err)
+		}
+		pw, _ := u.User.Password()
+		if u.User.Username() != "us/er" || pw != "p@ss/w:rd" || u.Host != tt.host {
+			t.Errorf("%s: %q parsed to user=%q password=%q host=%q", tt.service, got, u.User.Username(), pw, u.Host)
+		}
 	}
 }
 
