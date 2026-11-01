@@ -193,3 +193,42 @@ func TestResolveRejectsOverridesThatDoNotExistForTheService(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveRejectsOverridesWithAClearReasonNamingTheService(t *testing.T) {
+	tests := map[string]struct{ body, want string }{
+		"elk user is fixed":      {"services:\n  elk:\n    credentials:\n      user: admin\n", `elk: credential "user" cannot be overridden`},
+		"empty credential value": {"services:\n  postgres:\n    credentials:\n      password: \"\"\n", `postgres: credential "password" must not be empty`},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			f, err := Load(writeConfig(t, tt.body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Resolve(nil, f); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want it to contain %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestResolveAcceptsAnElkPasswordOverride(t *testing.T) {
+	f, err := Load(writeConfig(t, "services:\n  elk:\n    credentials:\n      password: s3cret\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Resolve(nil, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[0].Values.Cred["password"] != "s3cret" || got[0].Values.Cred["user"] != "elastic" {
+		t.Errorf("creds = %v, want password s3cret and user elastic", got[0].Values.Cred)
+	}
+}
+
+func TestLoadRejectsAFileWithMoreThanOneYAMLDocument(t *testing.T) {
+	_, err := Load(writeConfig(t, "services:\n  redis:\n---\nservices:\n  postgres:\n"))
+	if err == nil || !strings.Contains(err.Error(), FileName) {
+		t.Fatalf("err = %v, want an error mentioning %s", err, FileName)
+	}
+}

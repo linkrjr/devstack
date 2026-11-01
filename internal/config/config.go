@@ -61,6 +61,9 @@ func Load(dir string) (*File, error) {
 	if err := dec.Decode(f); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("invalid %s: %w", path, err)
 	}
+	if err := dec.Decode(&yaml.Node{}); !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("invalid %s: only one YAML document is allowed", path)
+	}
 	return f, nil
 }
 
@@ -136,17 +139,18 @@ func (f *File) validate() error {
 	if err := checkKnown(names); err != nil {
 		return fmt.Errorf("invalid %s: %w", f.path, err)
 	}
-	slices.Sort(names)
-	for _, n := range names {
-		if err := f.Services[n].validate(n, catalogService(n)); err != nil {
-			return fmt.Errorf("invalid %s: %w", f.path, err)
+	for _, s := range catalog.All() {
+		if o, ok := f.Services[s.Name]; ok {
+			if err := o.validate(s); err != nil {
+				return fmt.Errorf("invalid %s: %w", f.path, err)
+			}
 		}
 	}
 	return nil
 }
 
-func (o Override) validate(name string, s catalog.Service) error {
-	d := s.Defaults()
+func (o Override) validate(s catalog.Service) error {
+	name, d := s.Name, s.Defaults()
 	if o.Version != nil && *o.Version == "" {
 		return fmt.Errorf("%s: version must not be empty", name)
 	}
@@ -158,21 +162,18 @@ func (o Override) validate(name string, s catalog.Service) error {
 			return fmt.Errorf("%s: port %q = %d is out of range 1-65535", name, k, p)
 		}
 	}
-	for k := range o.Credentials {
+	for k, v := range o.Credentials {
 		if _, ok := d.Cred[k]; !ok {
 			return fmt.Errorf("%s: unknown credential %q (valid: %s)", name, k, keys(d.Cred))
 		}
-	}
-	return nil
-}
-
-func catalogService(name string) catalog.Service {
-	for _, s := range catalog.All() {
-		if s.Name == name {
-			return s
+		if v == "" {
+			return fmt.Errorf("%s: credential %q must not be empty", name, k)
+		}
+		if name == "elk" && k == "user" {
+			return fmt.Errorf(`elk: credential "user" cannot be overridden (Elasticsearch's built-in superuser is always %q); only "password" can be changed`, d.Cred[k])
 		}
 	}
-	return catalog.Service{}
+	return nil
 }
 
 func keys[V any](m map[string]V) string {
