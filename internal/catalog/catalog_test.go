@@ -88,6 +88,45 @@ func TestEveryTemplateRendersWithDefaultValues(t *testing.T) {
 	}
 }
 
+func TestEveryContainerEnvRendersWithDefaultValues(t *testing.T) {
+	for _, s := range All() {
+		for _, c := range s.Containers {
+			for _, e := range c.Env {
+				got, err := Render(e.Template, s.Defaults())
+				if err != nil || strings.Contains(got, "<no value>") {
+					t.Errorf("%s/%s: Render(%q) = %q, %v", s.Name, c.Name, e.Template, got, err)
+				}
+			}
+		}
+	}
+}
+
+func TestServicesKeepingDataDeclareAVolume(t *testing.T) {
+	for _, name := range []string{"floci-aws", "postgres", "redis", "rabbitmq", "mailpit", "kafka", "forgejo"} {
+		if v := byName(t, name).Containers[0].Volume; v == "" {
+			t.Errorf("%s: no volume, data would not survive down/up", name)
+		}
+	}
+	if v := containerByName(t, "elk", "elasticsearch").Volume; v == "" {
+		t.Error("elk/elasticsearch: no volume")
+	}
+}
+
+func TestFlociWritesItsStateToDiskInsteadOfMemory(t *testing.T) {
+	for _, e := range byName(t, "floci-aws").Containers[0].Env {
+		if e.Key == "FLOCI_STORAGE_MODE" && e.Template == "persistent" {
+			return
+		}
+	}
+	t.Error("floci-aws does not set FLOCI_STORAGE_MODE=persistent, its data is lost on down")
+}
+
+func TestKibanaWaitsForElasticsearch(t *testing.T) {
+	if got := containerByName(t, "elk", "kibana").DependsOn; !reflect.DeepEqual(got, []string{"elasticsearch"}) {
+		t.Errorf("kibana DependsOn = %v, want [elasticsearch]", got)
+	}
+}
+
 func TestPostgresDatabaseURLUsesDefaultCredentialsAndPort(t *testing.T) {
 	s := byName(t, "postgres")
 	got, err := Render(s.Env[0].Template, s.Defaults())
@@ -151,4 +190,15 @@ func byName(t *testing.T, name string) Service {
 	}
 	t.Fatalf("no service %q", name)
 	return Service{}
+}
+
+func containerByName(t *testing.T, service, container string) Container {
+	t.Helper()
+	for _, c := range byName(t, service).Containers {
+		if c.Name == container {
+			return c
+		}
+	}
+	t.Fatalf("no container %q in %q", container, service)
+	return Container{}
 }

@@ -1,0 +1,83 @@
+package stack
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+// runner runs the docker CLI with args in dir.
+type runner func(ctx context.Context, dir string, stdin io.Reader, stdout, stderr io.Writer, args ...string) error
+
+func execDocker(ctx context.Context, dir string, stdin io.Reader, stdout, stderr io.Writer, args ...string) error {
+	cmd := exec.CommandContext(ctx, "docker", args...)
+	cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr = dir, stdin, stdout, stderr
+	return cmd.Run()
+}
+
+// CheckDocker fails with a fix-it message when Docker is not installed or its daemon is not running.
+func CheckDocker(ctx context.Context) error { return check(ctx, exec.LookPath, execDocker) }
+
+func check(ctx context.Context, lookPath func(string) (string, error), run runner) error {
+	if _, err := lookPath("docker"); err != nil {
+		return errors.New("docker is not installed: install Docker Desktop, OrbStack or Colima")
+	}
+	if err := run(ctx, "", nil, io.Discard, io.Discard, "info"); err != nil {
+		return errors.New("docker is not running: start Docker Desktop, OrbStack or Colima")
+	}
+	return nil
+}
+
+var invalidNameChars = regexp.MustCompile(`[^a-z0-9_-]+`)
+
+// ProjectName is the Compose project for the project folder dir: its
+// sanitised name plus a short hash of its full path, so same-named folders
+// in different places get separate stacks.
+func ProjectName(dir string) string {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		abs = dir
+	}
+	base := strings.Trim(invalidNameChars.ReplaceAllString(strings.ToLower(filepath.Base(abs)), "-"), "-_")
+	if base == "" {
+		base = "project"
+	}
+	sum := sha256.Sum256([]byte(abs))
+	return fmt.Sprintf("devstack-%s-%s", base, hex.EncodeToString(sum[:3]))
+}
+
+// Stack runs `docker compose` for one project.
+type Stack struct {
+	Name string
+	run  runner
+}
+
+// ForDir returns the stack of the project folder dir.
+func ForDir(dir string) Stack { return Stack{Name: ProjectName(dir), run: execDocker} }
+
+// Compose runs `docker compose -p <project> args...`. A non-nil file is the
+// Compose definition, piped on stdin. It runs in an empty temporary folder
+// so a compose.yaml or .env in the project is never picked up.
+func (s Stack) Compose(ctx context.Context, file []byte, stdout, stderr io.Writer, args ...string) error {
+	dir, err := os.MkdirTemp("", "devstack-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	full := []string{"compose", "-p", s.Name}
+	var stdin io.Reader
+	if file != nil {
+		full = append(full, "-f", "-")
+		stdin = bytes.NewReader(file)
+	}
+	return s.run(ctx, dir, stdin, stdout, stderr, append(full, args...)...)
+}

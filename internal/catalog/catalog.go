@@ -28,6 +28,15 @@ type Container struct {
 	Ports     []Port
 	// HealthCheck is a compose-style test, e.g. {"CMD", "redis-cli", "ping"}.
 	HealthCheck []string
+	// Env is the container environment; templates use the Values placeholders.
+	Env []EnvVar
+	// Volume is the in-container path kept in a named volume so data
+	// survives down/up. Empty means the container keeps no data.
+	Volume string
+	// Entrypoint overrides the image entrypoint (and so drops its default command).
+	Entrypoint []string
+	// DependsOn names containers of the same service that must be healthy first.
+	DependsOn []string
 }
 
 // Port is a named port. Host is the default host port; project config
@@ -51,8 +60,8 @@ type Detail struct {
 	Template string
 }
 
-// EnvVar is one KEY=VALUE line printed by env. Template uses the same
-// placeholders as Detail.
+// EnvVar is one KEY=VALUE pair, printed by env or set in a container.
+// Template uses the same placeholders as Detail.
 type EnvVar struct {
 	Key      string
 	Template string
@@ -124,7 +133,10 @@ func All() []Service {
 			Containers: []Container{{
 				Name: "floci-aws", Image: "floci/floci",
 				Ports:       []Port{{"api", 4566, 4566}},
-				HealthCheck: []string{"CMD-SHELL", "wget -qO- http://localhost:4566/_localstack/health"},
+				HealthCheck: []string{"CMD", "/usr/local/bin/healthcheck.sh"},
+				// The default storage mode is memory-only.
+				Env:    []EnvVar{{"FLOCI_STORAGE_MODE", "persistent"}},
+				Volume: "/app/data",
 			}},
 			Connection: []Detail{
 				{"Endpoint", "http://{{.Host}}:{{.Port.api}}"},
@@ -146,6 +158,12 @@ func All() []Service {
 				Name: "postgres", Image: "postgres",
 				Ports:       []Port{{"postgres", 5432, 5432}},
 				HealthCheck: []string{"CMD-SHELL", `pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"`},
+				Env: []EnvVar{
+					{"POSTGRES_USER", "{{.Cred.user}}"},
+					{"POSTGRES_PASSWORD", "{{.Cred.password}}"},
+					{"POSTGRES_DB", "{{.Cred.database}}"},
+				},
+				Volume: "/var/lib/postgresql",
 			}},
 			Connection: []Detail{
 				{"URL", "postgres://{{userinfo .Cred.user .Cred.password}}@{{.Host}}:{{.Port.postgres}}/{{.Cred.database}}"},
@@ -162,6 +180,7 @@ func All() []Service {
 				Name: "redis", Image: "redis",
 				Ports:       []Port{{"redis", 6379, 6379}},
 				HealthCheck: []string{"CMD", "redis-cli", "ping"},
+				Volume:      "/data",
 			}},
 			Connection: []Detail{{"URL", "redis://{{.Host}}:{{.Port.redis}}"}},
 			Env:        []EnvVar{{"REDIS_URL", "redis://{{.Host}}:{{.Port.redis}}"}},
@@ -175,6 +194,14 @@ func All() []Service {
 				Name: "rabbitmq", Image: "rabbitmq", TagSuffix: "-management",
 				Ports:       []Port{{"amqp", 5672, 5672}, {"ui", 15672, 15672}},
 				HealthCheck: []string{"CMD", "rabbitmq-diagnostics", "-q", "ping"},
+				Env: []EnvVar{
+					{"RABBITMQ_DEFAULT_USER", "{{.Cred.user}}"},
+					{"RABBITMQ_DEFAULT_PASS", "{{.Cred.password}}"},
+					// The data dir is named after the node, which defaults to the
+					// container hostname and changes on every recreate.
+					{"RABBITMQ_NODENAME", "rabbit@localhost"},
+				},
+				Volume: "/var/lib/rabbitmq",
 			}},
 			Connection: []Detail{
 				{"AMQP", "amqp://{{userinfo .Cred.user .Cred.password}}@{{.Host}}:{{.Port.amqp}}/"},
@@ -192,6 +219,8 @@ func All() []Service {
 				Name: "mailpit", Image: "axllent/mailpit",
 				Ports:       []Port{{"smtp", 1025, 1025}, {"ui", 8025, 8025}},
 				HealthCheck: []string{"CMD", "/mailpit", "readyz"},
+				Env:         []EnvVar{{"MP_DATABASE", "/data/mailpit.db"}},
+				Volume:      "/data",
 			}},
 			Connection: []Detail{
 				{"SMTP", "{{.Host}}:{{.Port.smtp}}"},
@@ -212,16 +241,36 @@ func All() []Service {
 					Name: "elasticsearch", Image: "docker.elastic.co/elasticsearch/elasticsearch",
 					Ports:       []Port{{"elasticsearch", 9200, 9200}},
 					HealthCheck: []string{"CMD-SHELL", `curl -fs -u "elastic:$ELASTIC_PASSWORD" http://localhost:9200/_cluster/health`},
+					Env: []EnvVar{
+						{"discovery.type", "single-node"},
+						{"xpack.security.http.ssl.enabled", "false"},
+						{"ES_JAVA_OPTS", "-Xms512m -Xmx512m"},
+						{"ELASTIC_PASSWORD", "{{.Cred.password}}"},
+					},
+					Volume: "/usr/share/elasticsearch/data",
 				},
 				{
 					Name: "logstash", Image: "docker.elastic.co/logstash/logstash",
 					Ports:       []Port{{"logstash", 5044, 5044}},
 					HealthCheck: []string{"CMD-SHELL", "curl -fs http://localhost:9600"},
+					Env:         []EnvVar{{"LS_JAVA_OPTS", "-Xms256m -Xmx256m"}},
 				},
 				{
 					Name: "kibana", Image: "docker.elastic.co/kibana/kibana",
 					Ports:       []Port{{"kibana", 5601, 5601}},
 					HealthCheck: []string{"CMD-SHELL", "curl -fs http://localhost:5601/api/status"},
+					Env: []EnvVar{
+						{"ELASTICSEARCH_HOSTS", "http://elasticsearch:9200"},
+						{"ELASTICSEARCH_USERNAME", "kibana_system"},
+						{"ELASTICSEARCH_PASSWORD", "{{.Cred.password}}"},
+						{"ELASTIC_PASSWORD", "{{.Cred.password}}"},
+					},
+					// Kibana refuses the built-in elastic superuser, so give kibana_system
+					// the same password before starting.
+					Entrypoint: []string{"/bin/sh", "-c", `curl -fs -u "elastic:$ELASTIC_PASSWORD" -H 'Content-Type: application/json' ` +
+						`-X POST http://elasticsearch:9200/_security/user/kibana_system/_password -d "{\"password\":\"$ELASTIC_PASSWORD\"}" ` +
+						`&& exec /bin/tini -- /usr/local/bin/kibana-docker`},
+					DependsOn: []string{"elasticsearch"},
 				},
 			},
 			Connection: []Detail{
@@ -246,6 +295,10 @@ func All() []Service {
 				Name: "vault", Image: "hashicorp/vault",
 				Ports:       []Port{{"api", 8200, 8200}},
 				HealthCheck: []string{"CMD-SHELL", "VAULT_ADDR=http://127.0.0.1:8200 vault status"},
+				Env: []EnvVar{
+					{"VAULT_DEV_ROOT_TOKEN_ID", "{{.Cred.token}}"},
+					{"VAULT_DEV_LISTEN_ADDRESS", "0.0.0.0:8200"},
+				},
 			}},
 			Connection: []Detail{
 				{"Address", "http://{{.Host}}:{{.Port.api}}"},
@@ -265,6 +318,23 @@ func All() []Service {
 				Name: "kafka", Image: "apache/kafka",
 				Ports:       []Port{{"broker", 9092, 9092}},
 				HealthCheck: []string{"CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092"},
+				// Setting any KAFKA_ variable replaces the image's default config, so
+				// this is the whole single-node KRaft config.
+				Env: []EnvVar{
+					{"KAFKA_NODE_ID", "1"},
+					{"KAFKA_PROCESS_ROLES", "broker,controller"},
+					{"KAFKA_LISTENERS", "PLAINTEXT://:9092,CONTROLLER://:9093"},
+					{"KAFKA_ADVERTISED_LISTENERS", "PLAINTEXT://{{.Host}}:{{.Port.broker}}"},
+					{"KAFKA_CONTROLLER_LISTENER_NAMES", "CONTROLLER"},
+					{"KAFKA_LISTENER_SECURITY_PROTOCOL_MAP", "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT"},
+					{"KAFKA_CONTROLLER_QUORUM_VOTERS", "1@localhost:9093"},
+					{"KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR", "1"},
+					{"KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR", "1"},
+					{"KAFKA_TRANSACTION_STATE_LOG_MIN_ISR", "1"},
+					{"KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS", "0"},
+					{"KAFKA_LOG_DIRS", "/var/lib/kafka/data"},
+				},
+				Volume: "/var/lib/kafka/data",
 			}},
 			Connection: []Detail{{"Bootstrap server", "{{.Host}}:{{.Port.broker}}"}},
 			Env:        []EnvVar{{"KAFKA_BROKERS", "{{.Host}}:{{.Port.broker}}"}},
@@ -276,8 +346,24 @@ func All() []Service {
 			Credentials: []Credential{{"user", "devstack"}, {"password", "devstack-admin"}},
 			Containers: []Container{{
 				Name: "forgejo", Image: "codeberg.org/forgejo/forgejo",
-				Ports:       []Port{{"http", 3000, 3000}, {"ssh", 22, 2222}},
-				HealthCheck: []string{"CMD-SHELL", "curl -fs http://localhost:3000/api/healthz"},
+				Ports: []Port{{"http", 3000, 3000}, {"ssh", 22, 2222}},
+				// Healthy only once the admin user exists and can authenticate.
+				HealthCheck: []string{"CMD-SHELL", `curl -fs -u "$ADMIN_USER:$ADMIN_PASSWORD" http://localhost:3000/api/v1/user`},
+				Env: []EnvVar{
+					{"FORGEJO__security__INSTALL_LOCK", "true"},
+					{"FORGEJO__server__DOMAIN", "{{.Host}}"},
+					{"FORGEJO__server__ROOT_URL", "http://{{.Host}}:{{.Port.http}}/"},
+					{"FORGEJO__server__SSH_PORT", "{{.Port.ssh}}"},
+					{"ADMIN_USER", "{{.Cred.user}}"},
+					{"ADMIN_PASSWORD", "{{.Cred.password}}"},
+				},
+				Volume: "/data",
+				// Creates the admin account in the background (retrying until the
+				// server has initialised its database), then starts the image's usual init.
+				Entrypoint: []string{"/bin/sh", "-c", `(until su-exec git forgejo admin user create --admin --username "$ADMIN_USER" ` +
+					`--password "$ADMIN_PASSWORD" --email "$ADMIN_USER@localhost" --must-change-password=false >/dev/null 2>&1 ` +
+					`|| curl -fs -u "$ADMIN_USER:$ADMIN_PASSWORD" http://localhost:3000/api/v1/user >/dev/null 2>&1; do sleep 2; done) & ` +
+					`exec /usr/bin/entrypoint /usr/bin/s6-svscan /etc/s6`},
 			}},
 			Connection: []Detail{
 				{"Web UI", "http://{{.Host}}:{{.Port.http}} ({{.Cred.user}} / {{.Cred.password}})"},
