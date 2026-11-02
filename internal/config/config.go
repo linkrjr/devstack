@@ -50,7 +50,8 @@ func (o Override) replica() (on, set bool, err error) {
 	if o.Replica.Tag == "!!null" {
 		return false, true, nil
 	}
-	return on, true, o.Replica.Decode(&on)
+	err = o.Replica.Decode(&on)
+	return on, true, err
 }
 
 // Resolved is a selected service with its effective settings: feed Values
