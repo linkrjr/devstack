@@ -50,8 +50,7 @@ func TestContainersAndLogsSeeARunningService(t *testing.T) {
 	if err := CheckDocker(ctx); err != nil {
 		t.Skip(err)
 	}
-	svc := catalog.All()[2] // redis
-	sp := config.Resolved{Service: svc, Version: svc.Version, Values: svc.Defaults()}
+	sp := spec(t, "redis")
 	sp.Values.Port["redis"] += 20000
 	s := Stack{Name: "devstack-itest-ps", run: execDocker}
 	file, err := Definition(s.Name, []config.Resolved{sp})
