@@ -575,16 +575,25 @@ func TestMySQLReaderDoesNotCreateTheDatabaseItReplicatesFromTheWriter(t *testing
 
 // runMySQLReaderEntrypoint runs the reader's entrypoint script with stand-ins
 // for the tools it calls: mysql appends its arguments to a log (and fails the first
-// failures calls, like a server that is not up yet), docker-entrypoint.sh
-// waits for START REPLICA to show up in that log. It returns the log.
-func runMySQLReaderEntrypoint(t *testing.T, failures int) string {
+// failures calls, like a server that is not up yet) and answers the two questions
+// the script asks (replication configured: only when the environment says
+// CONFIGURED=1; user databases: devstack), mysqldump logs its arguments,
+// docker-entrypoint.sh waits for START REPLICA to show up in that log. env adds
+// to the script's environment. It returns the log.
+func runMySQLReaderEntrypoint(t *testing.T, failures int, env ...string) string {
 	t.Helper()
 	dir := t.TempDir()
 	logFile := filepath.Join(dir, "sql.log")
 	stubs := map[string]string{
 		"mysql": fmt.Sprintf(`n=$(cat "$DIR/calls" 2>/dev/null || echo 0); echo $((n+1)) > "$DIR/calls"
 [ "$n" -ge %d ] || exit 1
-echo "$@" >> "$DIR/sql.log"`, failures),
+echo "$@" >> "$DIR/sql.log"
+case "$*" in
+*replication_connection_configuration*) echo "${CONFIGURED:-0}" ;;
+*schemata*) echo devstack ;;
+esac`, failures),
+		"mysqldump":            `echo "mysqldump $@" >> "$DIR/sql.log"`,
+		"sha256sum":            "exec cksum", // not on macOS; any digest that follows its input will do
 		"docker-entrypoint.sh": `for i in $(seq 100); do grep -q "START REPLICA" "$DIR/sql.log" 2>/dev/null && exit 0; sleep 0.1; done; exit 1`,
 		"sleep":                "exit 0",
 	}
@@ -594,7 +603,7 @@ echo "$@" >> "$DIR/sql.log"`, failures),
 		}
 	}
 	cmd := exec.Command("/bin/sh", "-c", byName(t, "mysql").Replica.Reader.Entrypoint[2])
-	cmd.Env = []string{"PATH=" + dir + ":" + os.Getenv("PATH"), "DIR=" + dir, "MYSQL_ROOT_PASSWORD=p"}
+	cmd.Env = append([]string{"PATH=" + dir + ":" + os.Getenv("PATH"), "DIR=" + dir, "MYSQL_ROOT_PASSWORD=p"}, env...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("entrypoint: %v\n%s", err, out)
 	}
@@ -618,5 +627,49 @@ func TestMySQLReplicationAccountIsNotTheRootLogin(t *testing.T) {
 	log := runMySQLReaderEntrypoint(t, 0)
 	if !strings.Contains(log, "CREATE USER IF NOT EXISTS 'devstack_repl'") || strings.Contains(log, "SOURCE_USER='root'") {
 		t.Errorf("reader SQL = %q, want a dedicated devstack_repl account", log)
+	}
+}
+
+func TestMySQLReaderKeepsItsRelayLogNameWhenTheContainerIsRecreated(t *testing.T) {
+	// Without it the name follows the container's hostname, which changes on every down/up.
+	if script := byName(t, "mysql").Replica.Reader.Entrypoint[2]; !strings.Contains(script, "--relay-log=mysql-reader-relay-bin") {
+		t.Errorf("reader entrypoint %q does not fix the relay log name", script)
+	}
+}
+
+func replicationPassword(t *testing.T, rootPassword string) string {
+	t.Helper()
+	log := runMySQLReaderEntrypoint(t, 0, "MYSQL_ROOT_PASSWORD="+rootPassword)
+	_, rest, ok := strings.Cut(log, "IDENTIFIED BY '")
+	if !ok {
+		t.Fatalf("no replication account created in %q", log)
+	}
+	pw, _, _ := strings.Cut(rest, "'")
+	if !strings.Contains(log, "SOURCE_PASSWORD='"+pw+"'") {
+		t.Errorf("reader SQL = %q, want the replication source to use the account's password", log)
+	}
+	return pw
+}
+
+func TestMySQLReplicationPasswordFollowsTheConfiguredPassword(t *testing.T) {
+	a, b := replicationPassword(t, "one"), replicationPassword(t, "two")
+	if a == b || a == "" || a == "devstack-repl" || a == "one" {
+		t.Errorf("replication passwords for different root passwords = %q, %q, want different derived values", a, b)
+	}
+}
+
+func TestMySQLReaderCopiesTheWritersDataBeforeReplicatingWhenNotYetConfigured(t *testing.T) {
+	log := runMySQLReaderEntrypoint(t, 0)
+	if !strings.Contains(log, "mysqldump") || !strings.Contains(log, "--set-gtid-purged=ON") || !strings.Contains(log, "--databases devstack") {
+		t.Errorf("reader SQL = %q, want a GTID-aware copy of the writer's databases", log)
+	}
+	if strings.Index(log, "mysqldump") > strings.Index(log, "START REPLICA") {
+		t.Errorf("reader SQL = %q, want the copy before replication starts", log)
+	}
+}
+
+func TestMySQLReaderDoesNotCopyTheWritersDataAgainOnceConfigured(t *testing.T) {
+	if log := runMySQLReaderEntrypoint(t, 0, "CONFIGURED=1"); strings.Contains(log, "mysqldump") {
+		t.Errorf("reader SQL = %q, want no copy for a reader that already replicates", log)
 	}
 }

@@ -305,16 +305,29 @@ func All() []Service {
 					Env:    []EnvVar{{"MYSQL_ROOT_PASSWORD", "{{.Cred.password}}"}},
 					Volume: "/var/lib/mysql",
 					// In the background, once the servers are up: creates a replication
-					// account on the writer (not root, whose password is the user's) and points
-					// the reader at it, replaying the writer's whole log. Done on every start
-					// and idempotent, so an interrupted first start is simply redone. The reader
-					// is made read-only only now because the image's first-start setup writes.
-					Entrypoint: []string{"/bin/sh", "-c", `(until MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -hmysql -uroot -e "CREATE USER IF NOT EXISTS 'devstack_repl'@'%' IDENTIFIED BY 'devstack-repl'; ` +
-						`GRANT REPLICATION SLAVE ON *.* TO 'devstack_repl'@'%'"; do sleep 1; done; ` +
-						`until MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -h127.0.0.1 -uroot -e "SET PERSIST super_read_only = ON; STOP REPLICA; ` +
-						`CHANGE REPLICATION SOURCE TO SOURCE_HOST='mysql', SOURCE_USER='devstack_repl', SOURCE_PASSWORD='devstack-repl', SOURCE_AUTO_POSITION=1, GET_SOURCE_PUBLIC_KEY=1; ` +
-						`START REPLICA"; do sleep 1; done) & ` +
-						`exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-consistency=ON`},
+					// account on the writer (not root; its password is derived from root's so
+					// it follows the user's setting), copies the writer's databases the first
+					// time (the writer's history before GTIDs was turned on is not in its
+					// log), and points the reader at the writer. Everything is redone on
+					// every start and idempotent, so an interrupted start is simply redone.
+					// The reader is made read-only only at the end because the image's
+					// first-start setup and the copy write. The relay log has a fixed name
+					// because the default follows the container's hostname, which a
+					// down/up changes.
+					Entrypoint: []string{"/bin/sh", "-c", `P=$(printf %s "$MYSQL_ROOT_PASSWORD" | sha256sum | cut -c1-32)
+(export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"
+until mysql -hmysql -uroot -e "CREATE USER IF NOT EXISTS 'devstack_repl'@'%' IDENTIFIED BY '$P'; GRANT REPLICATION SLAVE ON *.* TO 'devstack_repl'@'%'"; do sleep 1; done
+until C=$(mysql -h127.0.0.1 -uroot -N -e "SELECT COUNT(*) FROM performance_schema.replication_connection_configuration"); do sleep 1; done
+if [ "$C" = 0 ]; then
+  until DBS=$(mysql -hmysql -uroot -N -e "SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN ('mysql','sys','information_schema','performance_schema')"); do sleep 1; done
+  if [ -n "$DBS" ]; then
+    until F=$(mktemp) && mysqldump -hmysql -uroot --single-transaction --routines --events --set-gtid-purged=ON --databases $DBS > "$F" &&
+      mysql -h127.0.0.1 -uroot -e "SET GLOBAL super_read_only = OFF; SET GLOBAL read_only = OFF; RESET BINARY LOGS AND GTIDS" && mysql -h127.0.0.1 -uroot < "$F"; do rm -f "$F"; sleep 1; done
+    rm -f "$F"
+  fi
+fi
+until mysql -h127.0.0.1 -uroot -e "SET PERSIST super_read_only = ON; STOP REPLICA; CHANGE REPLICATION SOURCE TO SOURCE_HOST='mysql', SOURCE_USER='devstack_repl', SOURCE_PASSWORD='$P', SOURCE_AUTO_POSITION=1, GET_SOURCE_PUBLIC_KEY=1; START REPLICA"; do sleep 1; done) &
+exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-consistency=ON --relay-log=mysql-reader-relay-bin`},
 					DependsOn: []string{"mysql"},
 				},
 				Connection: []Detail{
