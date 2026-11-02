@@ -15,7 +15,7 @@ func TestAllReturnsEveryV1ServiceInOrder(t *testing.T) {
 	for _, s := range All() {
 		got = append(got, s.Name)
 	}
-	want := []string{"floci-aws", "postgres", "redis", "rabbitmq", "mailpit", "elk", "vault", "kafka", "forgejo", "ollama"}
+	want := []string{"floci-aws", "postgres", "mysql", "redis", "rabbitmq", "mailpit", "elk", "vault", "kafka", "forgejo", "ollama"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("service names = %v, want %v", got, want)
 	}
@@ -105,7 +105,7 @@ func TestEveryContainerEnvRendersWithDefaultValues(t *testing.T) {
 }
 
 func TestServicesKeepingDataDeclareAVolume(t *testing.T) {
-	for _, name := range []string{"floci-aws", "postgres", "redis", "rabbitmq", "mailpit", "kafka", "forgejo", "ollama"} {
+	for _, name := range []string{"floci-aws", "postgres", "mysql", "redis", "rabbitmq", "mailpit", "kafka", "forgejo", "ollama"} {
 		if v := byName(t, name).Containers[0].Volume; v == "" {
 			t.Errorf("%s: no volume, data would not survive down/up", name)
 		}
@@ -204,6 +204,45 @@ func TestPostgresDatabaseURLUsesDefaultCredentialsAndPort(t *testing.T) {
 	}
 }
 
+func TestMySQLEnvPrintsMYSQLURLFromDefaultsAndNotDATABASE_URL(t *testing.T) {
+	s := byName(t, "mysql")
+	if len(s.Env) != 1 || s.Env[0].Key != "MYSQL_URL" {
+		t.Fatalf("env = %v, want only MYSQL_URL", s.Env)
+	}
+	got, err := Render(s.Env[0].Template, s.Defaults())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "mysql://root:mysql@localhost:3306/devstack"; got != want {
+		t.Errorf("MYSQL_URL = %q, want %q", got, want)
+	}
+}
+
+func TestMySQLRunsVersion84AndCreatesTheConfiguredDatabaseAndRootPassword(t *testing.T) {
+	s := byName(t, "mysql")
+	c := s.Containers[0]
+	if got, want := c.Ref(s.Version), "mysql:8.4"; got != want {
+		t.Errorf("image = %q, want %q", got, want)
+	}
+	env := map[string]string{}
+	for _, e := range c.Env {
+		env[e.Key], _ = Render(e.Template, s.Defaults())
+	}
+	if env["MYSQL_ROOT_PASSWORD"] != "mysql" || env["MYSQL_DATABASE"] != "devstack" {
+		t.Errorf("env = %v", env)
+	}
+}
+
+func TestMySQLHealthCheckLogsInOverTCPWithTheConfiguredCredentials(t *testing.T) {
+	// A bare ping or the socket would pass during the image's temporary init server.
+	got := strings.Join(byName(t, "mysql").Containers[0].HealthCheck, " ")
+	for _, want := range []string{"-h127.0.0.1", "MYSQL_PWD", "$MYSQL_ROOT_PASSWORD", "$MYSQL_DATABASE", "SELECT 1"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("health check %q missing %q", got, want)
+		}
+	}
+}
+
 func TestRenderUsesOverriddenPortAndCredential(t *testing.T) {
 	s := byName(t, "postgres")
 	v := s.Defaults()
@@ -218,6 +257,7 @@ func TestRenderUsesOverriddenPortAndCredential(t *testing.T) {
 func TestURLTemplatesEscapeReservedCharactersInOverriddenCredentials(t *testing.T) {
 	tests := []struct{ service, host string }{
 		{"postgres", "localhost:5432"},
+		{"mysql", "localhost:3306"},
 		{"rabbitmq", "localhost:5672"},
 	}
 	for _, tt := range tests {

@@ -254,6 +254,9 @@ func (o Override) validate(s catalog.Service) error {
 		if name == "elk" && k == "user" {
 			return fmt.Errorf(`elk: credential "user" cannot be overridden (Elasticsearch's built-in superuser is always %q); only "password" can be changed`, d.Cred[k])
 		}
+		if name == "mysql" && k == "user" {
+			return fmt.Errorf(`mysql: credential "user" cannot be overridden (the login is always %q); only "password" and "database" can be changed`, d.Cred[k])
+		}
 	}
 	return nil
 }
