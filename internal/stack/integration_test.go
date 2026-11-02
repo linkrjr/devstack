@@ -339,3 +339,60 @@ func TestLogstashForwardsABeatsEventToElasticsearchAndTheLogs(t *testing.T) {
 		t.Errorf("event %s was not printed in the logstash logs", marker)
 	}
 }
+
+func TestUpPullsOllamaModelsOnceAndKeepsThemAcrossDown(t *testing.T) {
+	ctx := context.Background()
+	if err := CheckDocker(ctx); err != nil {
+		t.Skip(err)
+	}
+	const tiny = "all-minilm" // ~45 MB; needs network access to the Ollama registry
+	sp := spec(t, "ollama")
+	sp.Values.Port["api"] += 20000
+	sp.Values.Models = []string{tiny}
+	s := Stack{Name: "devstack-itest-ollama-models", run: execDocker}
+	file, err := Definition(s.Name, []config.Resolved{sp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Compose(ctx, file, &bytes.Buffer{}, &bytes.Buffer{}, "down", "--volumes") })
+
+	var first bytes.Buffer
+	if err := s.Up(ctx, []config.Resolved{sp}, 5*time.Minute, &first); err != nil {
+		t.Fatalf("%v\n%s", err, first.String())
+	}
+	if !strings.Contains(first.String(), "pulling "+tiny) {
+		t.Errorf("first up did not pull the model:\n%s", first.String())
+	}
+	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/api/tags", sp.Values.Port["api"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tags, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.Contains(string(tags), tiny) {
+		t.Errorf("model %s not served by the API: %s", tiny, tags)
+	}
+
+	// Down without --volumes keeps the model; the next up must not download it again.
+	if err := s.Down(ctx, false, io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	var second bytes.Buffer
+	if err := s.Up(ctx, []config.Resolved{sp}, 5*time.Minute, &second); err != nil {
+		t.Fatalf("%v\n%s", err, second.String())
+	}
+	if strings.Contains(second.String(), "pulling "+tiny) || !strings.Contains(second.String(), tiny+" ready") {
+		t.Errorf("second up downloaded the model again:\n%s", second.String())
+	}
+
+	// A model that does not exist fails up, names the model, and leaves the server running.
+	sp.Values.Models = []string{"devstack-no-such-model"}
+	err = s.Up(ctx, []config.Resolved{sp}, 5*time.Minute, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "devstack-no-such-model") {
+		t.Fatalf("error = %v, want the missing model named", err)
+	}
+	cs, err := s.Containers(ctx)
+	if err != nil || len(cs) != 1 || cs[0].State != "running" {
+		t.Errorf("containers after the failed pull = %v, %v", cs, err)
+	}
+}

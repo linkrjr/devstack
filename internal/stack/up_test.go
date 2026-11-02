@@ -103,6 +103,13 @@ type fakeDocker struct {
 	// context carried a deadline.
 	pullErr   error
 	pullTimed bool
+	// models: `ollama show` succeeds for names in present; `ollama pull`
+	// fails with the message in pullFails[name]. execTimed records whether
+	// an exec context carried a deadline; onPull runs inside every pull.
+	present   map[string]bool
+	pullFails map[string]string
+	execTimed bool
+	onPull    func()
 }
 
 func (f *fakeDocker) run(ctx context.Context, _ string, stdin io.Reader, stdout, _ io.Writer, args ...string) error {
@@ -110,6 +117,24 @@ func (f *fakeDocker) run(ctx context.Context, _ string, stdin io.Reader, stdout,
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, args)
 	switch {
+	case slices.Contains(args, "exec"):
+		model, verb := args[len(args)-1], args[len(args)-2]
+		if _, timed := ctx.Deadline(); timed {
+			f.execTimed = true
+		}
+		switch {
+		case verb == "show" && !f.present[model]:
+			return errors.New("exit status 1")
+		case verb == "pull":
+			if f.onPull != nil {
+				f.onPull()
+			}
+			if msg, bad := f.pullFails[model]; bad {
+				fmt.Fprintf(stdout, "%s\n", msg)
+				return errors.New("exit status 1")
+			}
+		}
+		return ctx.Err()
 	case slices.Contains(args, "pull"):
 		_, f.pullTimed = ctx.Deadline()
 		return f.pullErr
@@ -299,6 +324,132 @@ func TestUpFailsWithoutStartingWhenPullingImagesFails(t *testing.T) {
 	_, err := up(t, f, time.Second, resolved(t, "postgres", nil))
 	if err == nil || !strings.Contains(err.Error(), "pull") || f.upCalls() != 0 {
 		t.Errorf("error = %v, up calls = %d, want a pull error and no start", err, f.upCalls())
+	}
+}
+
+func execCalls(f *fakeDocker) (calls []string) {
+	for _, c := range f.calls {
+		if i := slices.Index(c, "exec"); i >= 0 {
+			calls = append(calls, strings.Join(c[i:], " "))
+		}
+	}
+	return calls
+}
+
+func ollamaWithModels(t *testing.T, models ...string) config.Resolved {
+	r := resolved(t, "ollama", nil)
+	r.Values.Models = models
+	return r
+}
+
+func TestUpPullsMissingModelsInListOrderAfterTheServerIsHealthy(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{healthy("ollama")}}
+	progress, err := up(t, f, time.Second, ollamaWithModels(t, "b", "a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"exec -T ollama ollama show b", "exec -T ollama ollama pull b", "exec -T ollama ollama show a", "exec -T ollama ollama pull a"}
+	if got := execCalls(f); !slices.Equal(got, want) {
+		t.Errorf("exec calls = %q, want %q", got, want)
+	}
+	if f.polls == 0 {
+		t.Error("models were pulled before the server was polled for health")
+	}
+	for _, line := range []string{"ollama: pulling b\n", "ollama: b pulled", "ollama: pulling a\n", "ollama: a pulled"} {
+		if !strings.Contains(progress, line) {
+			t.Errorf("progress %q is missing %q", progress, line)
+		}
+	}
+}
+
+func TestUpSkipsModelsAlreadyDownloadedAndReportsThemReady(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{healthy("ollama")}, present: map[string]bool{"a": true}}
+	progress, err := up(t, f, time.Second, ollamaWithModels(t, "a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := execCalls(f); !slices.Equal(got, []string{"exec -T ollama ollama show a"}) {
+		t.Errorf("exec calls = %q, want only the presence check", got)
+	}
+	if !strings.Contains(progress, "ollama: a ready") {
+		t.Errorf("progress = %q, want a ready line", progress)
+	}
+}
+
+func TestUpFailsNamingTheModelAndReasonWhenAPullFailsAndStopsPullingTheRest(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{healthy("ollama")}, pullFails: map[string]string{"nope": "Error: pull model manifest: file does not exist"}}
+	_, err := up(t, f, time.Second, ollamaWithModels(t, "nope", "after"))
+	if err == nil || !strings.Contains(err.Error(), `"nope"`) || !strings.Contains(err.Error(), "file does not exist") {
+		t.Fatalf("error = %v, want the model and the reason", err)
+	}
+	for _, c := range execCalls(f) {
+		if strings.HasSuffix(c, " after") {
+			t.Errorf("kept going after the failed pull: %q", c)
+		}
+	}
+}
+
+func TestLastLine(t *testing.T) {
+	boom := errors.New("exit status 1")
+	tests := map[string]struct{ out, want string }{
+		"carriage-return progress frames ending in an error": {"pulling 10%\rpulling 90%\rError: pull model manifest: file does not exist\n", "Error: pull model manifest: file does not exist"},
+		"trailing blank lines":                               {"first\nError: boom\n\n", "Error: boom"},
+		"empty output falls back to the exit error":          {"", "exit status 1"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			if got := lastLine(tt.out, boom); got != tt.want {
+				t.Errorf("lastLine = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestUpStreamsOllamaProgressOnlyToATerminal(t *testing.T) {
+	for _, terminal := range []bool{true, false} {
+		old := isTerminal
+		isTerminal = func(io.Writer) bool { return terminal }
+		f := &fakeDocker{snapshots: [][]Container{healthy("ollama")}, pullFails: map[string]string{"a": "pulling 90%\rError: boom"}}
+		progress, err := up(t, f, time.Second, ollamaWithModels(t, "a"))
+		isTerminal = old
+		if got := strings.Contains(progress, "pulling 90%"); got != terminal {
+			t.Errorf("terminal=%v: progress shows ollama output = %v:\n%s", terminal, got, progress)
+		}
+		if err == nil || !strings.HasSuffix(strings.SplitN(err.Error(), " (the ", 2)[0], "Error: boom") {
+			t.Errorf("terminal=%v: error = %v, want ollama's last line", terminal, err)
+		}
+	}
+}
+
+func TestUpPullsModelsOutsideTheHealthTimeout(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{healthy("ollama")}}
+	if _, err := up(t, f, time.Second, ollamaWithModels(t, "a")); err != nil {
+		t.Fatal(err)
+	}
+	if f.execTimed {
+		t.Error("model commands ran under the --timeout deadline")
+	}
+}
+
+func TestUpPullsNoModelsForServicesWithoutAModelList(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{healthy("postgres")}}
+	if _, err := up(t, f, time.Second, resolved(t, "postgres", nil)); err != nil {
+		t.Fatal(err)
+	}
+	if got := execCalls(f); len(got) != 0 {
+		t.Errorf("exec calls = %q, want none", got)
+	}
+}
+
+func TestUpReturnsTheCancellationWhenInterruptedDuringAPull(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	f := &fakeDocker{snapshots: [][]Container{healthy("ollama")}, onPull: cancel}
+	oldPoll, oldBusy := pollInterval, portInUse
+	pollInterval, portInUse = time.Millisecond, busy()
+	t.Cleanup(func() { pollInterval, portInUse = oldPoll, oldBusy })
+	err := Stack{Name: "p", run: f.run}.Up(ctx, []config.Resolved{ollamaWithModels(t, "a")}, time.Second, &bytes.Buffer{})
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("error = %v, want context.Canceled", err)
 	}
 }
 
