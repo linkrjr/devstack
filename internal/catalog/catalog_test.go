@@ -209,6 +209,7 @@ func TestRenderUsesOverriddenPortAndCredential(t *testing.T) {
 func TestURLTemplatesEscapeReservedCharactersInOverriddenCredentials(t *testing.T) {
 	tests := []struct{ service, host string }{
 		{"postgres", "localhost:5432"},
+		{"mysql", "localhost:3306"},
 		{"rabbitmq", "localhost:5672"},
 	}
 	for _, tt := range tests {
