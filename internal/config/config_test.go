@@ -288,6 +288,30 @@ func TestResolveRejectsReplicaOnAServiceWithoutReplicationNamingTheServiceAndThe
 	}
 }
 
+func TestResolveRejectsAReplicaKeyWithNoValueOnAServiceWithoutReplication(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  redis:\n    replica:\n"))
+	_, err := Resolve(nil, f)
+	if err == nil || !strings.Contains(err.Error(), "redis") || !strings.Contains(err.Error(), "replica") {
+		t.Fatalf("err = %v, want a replica config error naming redis", err)
+	}
+}
+
+func TestResolveRunsAServiceSingleNodeWhenReplicaHasNoValue(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  postgres:\n    replica:\n"))
+	got, err := Resolve(nil, f)
+	if err != nil || len(got) != 1 || got[0].Replica {
+		t.Fatalf("Resolve = %+v, %v; want postgres single node", got, err)
+	}
+}
+
+func TestResolveRejectsAReplicaValueThatIsNotABoolean(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  postgres:\n    replica: maybe\n"))
+	_, err := Resolve(nil, f)
+	if err == nil || !strings.Contains(err.Error(), "replica must be true or false") {
+		t.Fatalf("err = %v, want replica must be true or false", err)
+	}
+}
+
 func TestResolveAllowsOverridingTheReaderPort(t *testing.T) {
 	f, _ := Load(writeConfig(t, "services:\n  postgres:\n    replica: true\n    ports:\n      reader: 6543\n"))
 	got, err := Resolve(nil, f)

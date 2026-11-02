@@ -36,8 +36,21 @@ type Override struct {
 	Ports       map[string]int    `yaml:"ports"`
 	Credentials map[string]string `yaml:"credentials"`
 	// Replica asks for a writer plus a read-only reader; only services
-	// with catalog.Service.Replica support it.
-	Replica *bool `yaml:"replica"`
+	// with catalog.Service.Replica support it. Kept as a node so an
+	// explicit `replica:` (null) is told apart from no key (zero node).
+	Replica yaml.Node `yaml:"replica"`
+}
+
+// replica returns the configured value and whether the key was written; a
+// null value counts as written and off.
+func (o Override) replica() (on, set bool, err error) {
+	if o.Replica.Kind == 0 {
+		return false, false, nil
+	}
+	if o.Replica.Tag == "!!null" {
+		return false, true, nil
+	}
+	return on, true, o.Replica.Decode(&on)
 }
 
 // Resolved is a selected service with its effective settings: feed Values
@@ -125,7 +138,8 @@ func Resolve(args []string, f *File) ([]Resolved, error) {
 		for k, v := range o.Credentials {
 			r.Values.Cred[k] = v
 		}
-		r.Replica = fromFile && o.Replica != nil && *o.Replica
+		on, _, _ := o.replica() // validated above
+		r.Replica = fromFile && on
 		out = append(out, r)
 	}
 	return out, nil
@@ -178,8 +192,10 @@ func (o Override) validate(s catalog.Service) error {
 	if o.Version != nil && *o.Version == "" {
 		return fmt.Errorf("%s: version must not be empty", name)
 	}
-	if o.Replica != nil && s.Replica == nil {
+	if _, set, err := o.replica(); set && s.Replica == nil {
 		return fmt.Errorf("%s: replica is not supported (only %s)", name, replicaServices())
+	} else if err != nil {
+		return fmt.Errorf("%s: replica must be true or false", name)
 	}
 	for k, p := range o.Ports {
 		if _, ok := d.Port[k]; !ok {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -181,7 +182,12 @@ func serviceStates(specs []config.Resolved, cs []Container, composeFinished bool
 
 // containerState is the state of one container a service runs; role is
 // the container's catalog.Container.Role.
-type containerState struct{ role, state string }
+type containerState struct {
+	role, state string
+	// waiting is set for a container that has not started because a
+	// container it depends on is not healthy yet.
+	waiting bool
+}
 
 // containerStates is the state of each container the service runs.
 func containerStates(sp config.Resolved, cs []Container, composeFinished bool) []containerState {
@@ -190,6 +196,7 @@ func containerStates(sp config.Resolved, cs []Container, composeFinished bool) [
 		byName[c.Service] = c
 	}
 	var out []containerState
+	state := map[string]string{}
 	for _, c := range sp.Containers() {
 		got, ok := byName[c.Name]
 		st := "healthy"
@@ -199,7 +206,10 @@ func containerStates(sp config.Resolved, cs []Container, composeFinished bool) [
 		case !ok || got.State != "running" || got.Health != "healthy":
 			st = "starting"
 		}
-		out = append(out, containerState{c.Role, st})
+		state[c.Name] = st
+		waiting := st == "starting" && !(ok && got.State == "running")
+		waiting = waiting && slices.ContainsFunc(c.DependsOn, func(d string) bool { return state[d] != "healthy" })
+		out = append(out, containerState{c.Role, st, waiting})
 	}
 	return out
 }
@@ -227,15 +237,15 @@ func containsState(states map[string]string, want string) bool {
 func notHealthy(specs []config.Resolved, cs []Container, composeFinished bool, why string) error {
 	var names []string
 	for _, sp := range specs {
-		if serviceStates([]config.Resolved{sp}, cs, composeFinished)[sp.Service.Name] == "healthy" {
+		name := sp.Service.Name
+		worst := serviceStates([]config.Resolved{sp}, cs, composeFinished)[name]
+		if worst == "healthy" {
 			continue
 		}
-		name := sp.Service.Name
 		// The failed container is the cause; ones merely waiting are not named.
-		worst := serviceStates([]config.Resolved{sp}, cs, composeFinished)[name]
 		var roles []string
 		for _, c := range containerStates(sp, cs, composeFinished) {
-			if c.state == worst && c.role != "" {
+			if c.state == worst && c.role != "" && !c.waiting {
 				roles = append(roles, c.role)
 			}
 		}

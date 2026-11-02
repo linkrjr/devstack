@@ -243,12 +243,13 @@ func All() []Service {
 					},
 					Volume: "/var/lib/postgresql",
 					// Clones the writer on first start (retrying until it accepts
-					// connections), then starts as its standby. The clone's
-					// standby.signal keeps it read-only.
+					// connections), then starts as its standby. standby.signal, written
+					// last by -R, marks a finished clone and keeps the reader read-only;
+					// anything less is a partial copy and is wiped before cloning.
 					Entrypoint: []string{"/bin/sh", "-c", `mkdir -p "$PGDATA" && chown postgres:postgres "$PGDATA" && chmod 700 "$PGDATA" ` +
-						`&& if [ ! -s "$PGDATA/PG_VERSION" ]; then ` +
-						`until PGPASSWORD="$POSTGRES_PASSWORD" gosu postgres pg_basebackup -h postgres -U "$POSTGRES_USER" -D "$PGDATA" -R -X stream; do ` +
-						`rm -rf "$PGDATA"/*; sleep 1; done; fi ` +
+						`&& if [ ! -e "$PGDATA/standby.signal" ]; then ` +
+						`until rm -rf "$PGDATA"/* && PGPASSWORD="$POSTGRES_PASSWORD" gosu postgres pg_basebackup -h postgres -U "$POSTGRES_USER" -D "$PGDATA" -R -X stream; do ` +
+						`sleep 1; done; fi ` +
 						`&& exec docker-entrypoint.sh postgres`},
 					DependsOn: []string{"postgres"},
 				},

@@ -51,7 +51,7 @@ func TestContainersAndLogsSeeARunningService(t *testing.T) {
 	if err := CheckDocker(ctx); err != nil {
 		t.Skip(err)
 	}
-	svc := catalog.All()[2] // redis
+	svc := spec(t, "redis").Service
 	sp := config.Resolved{Service: svc, Version: svc.Version, Values: svc.Defaults()}
 	sp.Values.Port["redis"] += 20000
 	s := Stack{Name: "devstack-itest-ps", run: execDocker}
@@ -84,7 +84,7 @@ func TestPostgresReplicaStreamsWritesToAReadOnlyReader(t *testing.T) {
 	if err := CheckDocker(ctx); err != nil {
 		t.Skip(err)
 	}
-	svc := catalog.All()[1] // postgres
+	svc := spec(t, "postgres").Service
 	sp := config.Resolved{Service: svc, Version: svc.Version, Values: svc.Defaults(), Replica: true}
 	for name, port := range sp.Values.Port {
 		sp.Values.Port[name] = port + 20000
