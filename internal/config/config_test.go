@@ -102,11 +102,11 @@ func TestResolveReturnsNoServicesWhenNeitherArgsNorConfigSelectAny(t *testing.T)
 }
 
 func TestResolveRejectsUnknownCommandLineNamesListingValidOnes(t *testing.T) {
-	_, err := Resolve([]string{"postgres", "mysql", "oracle"}, nil)
+	_, err := Resolve([]string{"postgres", "cassandra", "oracle"}, nil)
 	if err == nil {
 		t.Fatal("want an error")
 	}
-	for _, want := range []string{"mysql", "oracle", "floci-aws", "forgejo"} {
+	for _, want := range []string{"cassandra", "oracle", "floci-aws", "forgejo"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q should mention %q", err, want)
 		}
@@ -117,15 +117,15 @@ func TestResolveRejectsUnknownCommandLineNamesListingValidOnes(t *testing.T) {
 }
 
 func TestResolveRejectsUnknownNamesInTheConfigFile(t *testing.T) {
-	f, _ := Load(writeConfig(t, "services:\n  mysql:\n"))
+	f, _ := Load(writeConfig(t, "services:\n  cassandra:\n"))
 	_, err := Resolve(nil, f)
-	if err == nil || !strings.Contains(err.Error(), "mysql") || !strings.Contains(err.Error(), "postgres") {
-		t.Fatalf("err = %v, want unknown mysql and the valid names", err)
+	if err == nil || !strings.Contains(err.Error(), "cassandra") || !strings.Contains(err.Error(), "postgres") {
+		t.Fatalf("err = %v, want unknown cassandra and the valid names", err)
 	}
 }
 
 func TestResolveRejectsUnknownNamesInTheConfigFileEvenWhenArgsOverrideIt(t *testing.T) {
-	f, _ := Load(writeConfig(t, "services:\n  mysql:\n"))
+	f, _ := Load(writeConfig(t, "services:\n  cassandra:\n"))
 	if _, err := Resolve([]string{"redis"}, f); err == nil {
 		t.Fatal("want an error: the config file is invalid whatever the arguments say")
 	}
@@ -197,6 +197,7 @@ func TestResolveRejectsOverridesThatDoNotExistForTheService(t *testing.T) {
 func TestResolveRejectsOverridesWithAClearReasonNamingTheService(t *testing.T) {
 	tests := map[string]struct{ body, want string }{
 		"elk user is fixed":          {"services:\n  elk:\n    credentials:\n      user: admin\n", `elk: credential "user" cannot be overridden`},
+		"mysql user is fixed":        {"services:\n  mysql:\n    credentials:\n      user: app\n", `mysql: credential "user" cannot be overridden`},
 		"elk password too short":     {"services:\n  elk:\n    credentials:\n      password: abc12\n", `elk: credential "password" must be at least 6 characters`},
 		"forgejo password too short": {"services:\n  forgejo:\n    credentials:\n      password: abc1234\n", `forgejo: credential "password" must be at least 8 characters`},
 		"elk password with a space":  {"services:\n  elk:\n    credentials:\n      password: \"sp ace1\"\n", `elk: credential "password" must not contain whitespace`},
