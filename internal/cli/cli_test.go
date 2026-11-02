@@ -31,6 +31,7 @@ func TestListPrintsNameVersionPortsAndDescriptionForEachService(t *testing.T) {
 		"floci-aws": {"2.4.0", "4566", "Local AWS API emulator"},
 		"postgres":  {"18", "5432", "PostgreSQL"},
 		"mysql":     {"8.4", "3306", "MySQL"},
+		"mongodb":   {"8", "27017", "MongoDB"},
 		"redis":     {"8", "6379", "Redis"},
 		"rabbitmq":  {"4", "5672,15672", "RabbitMQ"},
 		"mailpit":   {"v1", "1025,8025", "SMTP catcher"},

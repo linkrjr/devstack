@@ -292,6 +292,31 @@ func All() []Service {
 			},
 		},
 		{
+			Name:        "mongodb",
+			Description: "MongoDB document database, single node",
+			Version:     "8",
+			Credentials: []Credential{{"user", "root"}, {"password", "mongo"}},
+			Containers: []Container{{
+				Name: "mongodb", Image: "mongo",
+				Ports: []Port{{"mongodb", 27017, 27017}},
+				// Connects by hostname, not localhost: during first-run init the image
+				// runs a temporary server bound to localhost only, which must not count as ready.
+				HealthCheck: []string{"CMD-SHELL", `mongosh --quiet --host "$(hostname)" -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" ` +
+					`--authenticationDatabase admin --eval "db.adminCommand({ping: 1}).ok" | grep -q 1`},
+				Env: []EnvVar{
+					{"MONGO_INITDB_ROOT_USERNAME", "{{.Cred.user}}"},
+					{"MONGO_INITDB_ROOT_PASSWORD", "{{.Cred.password}}"},
+				},
+				Volume: "/data/db",
+			}},
+			Connection: []Detail{
+				{"URL", "mongodb://{{userinfo .Cred.user .Cred.password}}@{{.Host}}:{{.Port.mongodb}}/?authSource=admin"},
+			},
+			Env: []EnvVar{
+				{"MONGODB_URL", "mongodb://{{userinfo .Cred.user .Cred.password}}@{{.Host}}:{{.Port.mongodb}}/?authSource=admin"},
+			},
+		},
+		{
 			Name:        "redis",
 			Description: "Redis in-memory key-value store",
 			Version:     "8",

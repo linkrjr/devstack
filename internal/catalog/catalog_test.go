@@ -15,7 +15,7 @@ func TestAllReturnsEveryV1ServiceInOrder(t *testing.T) {
 	for _, s := range All() {
 		got = append(got, s.Name)
 	}
-	want := []string{"floci-aws", "postgres", "mysql", "redis", "rabbitmq", "mailpit", "elk", "vault", "kafka", "forgejo", "ollama"}
+	want := []string{"floci-aws", "postgres", "mysql", "mongodb", "redis", "rabbitmq", "mailpit", "elk", "vault", "kafka", "forgejo", "ollama"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("service names = %v, want %v", got, want)
 	}
@@ -105,7 +105,7 @@ func TestEveryContainerEnvRendersWithDefaultValues(t *testing.T) {
 }
 
 func TestServicesKeepingDataDeclareAVolume(t *testing.T) {
-	for _, name := range []string{"floci-aws", "postgres", "mysql", "redis", "rabbitmq", "mailpit", "kafka", "forgejo", "ollama"} {
+	for _, name := range []string{"floci-aws", "postgres", "mysql", "mongodb", "redis", "rabbitmq", "mailpit", "kafka", "forgejo", "ollama"} {
 		if v := byName(t, name).Containers[0].Volume; v == "" {
 			t.Errorf("%s: no volume, data would not survive down/up", name)
 		}
@@ -277,6 +277,34 @@ func TestURLTemplatesEscapeReservedCharactersInOverriddenCredentials(t *testing.
 		if u.User.Username() != "us/er" || pw != "p@ss/w:rd" || u.Host != tt.host {
 			t.Errorf("%s: %q parsed to user=%q password=%q host=%q", tt.service, got, u.User.Username(), pw, u.Host)
 		}
+	}
+}
+
+func TestMongodbURLAuthenticatesAgainstTheAdminDatabaseWithDefaultCredentials(t *testing.T) {
+	s := byName(t, "mongodb")
+	got, err := Render(s.Env[0].Template, s.Defaults())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Env[0].Key != "MONGODB_URL" {
+		t.Errorf("env key = %q, want MONGODB_URL", s.Env[0].Key)
+	}
+	if want := "mongodb://root:mongo@localhost:27017/?authSource=admin"; got != want {
+		t.Errorf("MONGODB_URL = %q, want %q", got, want)
+	}
+}
+
+func TestMongodbURLEscapesReservedCharactersInOverriddenCredentials(t *testing.T) {
+	s := byName(t, "mongodb")
+	v := s.Defaults()
+	v.Cred["password"] = "p@ss/w:rd"
+	got, _ := Render(s.Env[0].Template, v)
+	u, err := url.Parse(got)
+	if err != nil {
+		t.Fatalf("%q does not parse: %v", got, err)
+	}
+	if pw, _ := u.User.Password(); pw != "p@ss/w:rd" || u.Host != "localhost:27017" {
+		t.Errorf("%q parsed to password=%q host=%q", got, pw, u.Host)
 	}
 }
 
