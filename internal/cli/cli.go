@@ -19,6 +19,7 @@ type command func(args []string, stdout io.Writer) error
 // commands is the dispatch table; later commands register here.
 var commands = map[string]command{
 	"list": list,
+	"down": down,
 }
 
 // checkDocker is swapped in tests.
