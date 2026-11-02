@@ -24,15 +24,28 @@ func interactiveChoose(in *os.File, out io.Writer) ([]string, error) {
 		return nil, err
 	}
 	defer term.Restore(fd, old)
-	return runChecklist(in, out, catalog.All())
+	width, _, err := term.GetSize(fd)
+	if err != nil || width <= 0 {
+		width = 80
+	}
+	return runChecklist(in, out, catalog.All(), width)
+}
+
+// fit cuts s to fewer than width columns so a row never wraps and the in-place
+// redraw keeps its line count. ponytail: counts runes, not display cells.
+func fit(s string, width int) string {
+	if r := []rune(s); len(r) >= width {
+		return string(r[:max(width-1, 0)])
+	}
+	return s
 }
 
 // runChecklist reads keys from in: up/down move, space toggles, enter
 // confirms, Esc or Ctrl-C cancels. Output assumes a raw terminal (\r\n).
-func runChecklist(in io.Reader, out io.Writer, svcs []catalog.Service) ([]string, error) {
+func runChecklist(in io.Reader, out io.Writer, svcs []catalog.Service, width int) ([]string, error) {
 	checked := make([]bool, len(svcs))
 	cursor, buf := 0, make([]byte, 64)
-	fmt.Fprint(out, "Select services (up/down move, space toggles, enter confirms, esc cancels)\r\n")
+	fmt.Fprint(out, fit("Select services (up/down move, space toggles, enter confirms, esc cancels)", width), "\r\n")
 	for first := true; ; first = false {
 		if !first {
 			fmt.Fprintf(out, "\x1b[%dA\x1b[J", len(svcs))
@@ -46,7 +59,7 @@ func runChecklist(in io.Reader, out io.Writer, svcs []catalog.Service) ([]string
 			if i == cursor {
 				p = '>'
 			}
-			fmt.Fprintf(out, "%c [%c] %-10s %s\r\n", p, c, s.Name, s.Description)
+			fmt.Fprint(out, fit(fmt.Sprintf("%c [%c] %-10s %s", p, c, s.Name, s.Description), width), "\r\n")
 		}
 		n, err := in.Read(buf)
 		if err != nil {

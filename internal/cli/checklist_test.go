@@ -28,7 +28,7 @@ func TestRunChecklist(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			got, err := runChecklist(&keyReader{keys: c.keys}, io.Discard, svcs)
+			got, err := runChecklist(&keyReader{keys: c.keys}, io.Discard, svcs, 80)
 			if err != nil || !reflect.DeepEqual(got, c.want) {
 				t.Fatalf("got %v, %v; want %v", got, err, c.want)
 			}
@@ -38,10 +38,21 @@ func TestRunChecklist(t *testing.T) {
 
 func TestRunChecklistListsCatalog(t *testing.T) {
 	var out strings.Builder
-	runChecklist(&keyReader{keys: []string{"\r"}}, &out, catalog.All())
+	runChecklist(&keyReader{keys: []string{"\r"}}, &out, catalog.All(), 200)
 	for _, s := range catalog.All() {
 		if !strings.Contains(out.String(), s.Name) || !strings.Contains(out.String(), s.Description) {
 			t.Errorf("checklist missing %s", s.Name)
+		}
+	}
+}
+
+func TestRunChecklistRowsNeverWrapOnNarrowTerminals(t *testing.T) {
+	const width = 40
+	var out strings.Builder
+	runChecklist(&keyReader{keys: []string{"\r"}}, &out, catalog.All(), width)
+	for _, line := range strings.Split(out.String(), "\r\n") {
+		if n := len([]rune(line)); n >= width {
+			t.Errorf("row is %d columns on a %d-column terminal: %q", n, width, line)
 		}
 	}
 }
