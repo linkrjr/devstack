@@ -1,0 +1,208 @@
+package stack
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/linkrjr/infrastructure/internal/config"
+)
+
+// portInUse is swapped in tests. A listener on any local address makes the
+// connect succeed; the bind catches sockets a connect cannot see.
+var portInUse = func(port int) bool {
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	if conn, err := net.DialTimeout("tcp", addr, time.Second); err == nil {
+		conn.Close()
+		return true
+	}
+	l, err := net.Listen("tcp", addr)
+	if err != nil {
+		return true
+	}
+	l.Close()
+	return false
+}
+
+// portConflicts checks every host port the specs publish. Containers in
+// running are already ours and keep their ports. It reports all problems at once.
+func portConflicts(specs []config.Resolved, running map[string]bool, inUse func(int) bool) error {
+	type owner struct{ service, port string }
+	seen := map[int]owner{}
+	var problems []string
+	for _, sp := range specs {
+		for _, c := range sp.Service.Containers {
+			if running[c.Name] {
+				continue
+			}
+			for _, p := range c.Ports {
+				host := sp.Values.Port[p.Name]
+				hint := fmt.Sprintf("devstack.yaml (services: {%s: {ports: {%s: <free port>}}})", sp.Service.Name, p.Name)
+				if prev, dup := seen[host]; dup {
+					problems = append(problems, fmt.Sprintf("port %d is wanted by both %s (%s) and %s (%s): give one of them another host port in %s",
+						host, prev.service, prev.port, sp.Service.Name, p.Name, hint))
+					continue
+				}
+				seen[host] = owner{sp.Service.Name, p.Name}
+				if inUse(host) {
+					problems = append(problems, fmt.Sprintf("port %d is already in use but %s needs it: free it or set another host port in %s", host, sp.Service.Name, hint))
+				}
+			}
+		}
+	}
+	if len(problems) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%s", strings.Join(problems, "\n"))
+}
+
+// pollInterval is how often Up checks container health; swapped in tests.
+var pollInterval = 2 * time.Second
+
+// Up starts the services in specs and returns once every one is healthy.
+// Containers already running are left alone, and their ports are not
+// treated as conflicts. Progress lines go to progress.
+func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Duration, progress io.Writer) error {
+	existing, err := s.Containers(ctx)
+	if err != nil {
+		return err
+	}
+	running := map[string]bool{}
+	for _, c := range existing {
+		running[c.Service] = c.State == "running"
+	}
+	if err := portConflicts(specs, running, portInUse); err != nil {
+		return err
+	}
+	file, err := Definition(s.Name, specs)
+	if err != nil {
+		return err
+	}
+
+	parent := ctx
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	var composeOut bytes.Buffer
+	upDone := make(chan error, 1)
+	go func() {
+		upDone <- s.Compose(ctx, file, &composeOut, &composeOut, "up", "--detach", "--no-recreate")
+	}()
+
+	began := time.Now()
+	last := map[string]string{}
+	var composeErr error
+	composeFinished := false
+	tick := time.NewTicker(pollInterval)
+	defer tick.Stop()
+	for {
+		cs, err := s.Containers(ctx)
+		if err != nil && ctx.Err() == nil {
+			return err
+		}
+		states := serviceStates(specs, cs, composeFinished)
+		for _, sp := range specs {
+			name, st := sp.Service.Name, states[sp.Service.Name]
+			if last[name] == st {
+				continue
+			}
+			last[name] = st
+			if st == "healthy" {
+				fmt.Fprintf(progress, "  %s: healthy (%s)\n", name, time.Since(began).Round(time.Second))
+			} else {
+				fmt.Fprintf(progress, "  %s: %s\n", name, st)
+			}
+		}
+		if err == nil && allHealthy(states) {
+			// Every container is healthy, so compose is about to return.
+			if !composeFinished {
+				composeErr = <-upDone
+			}
+			if composeErr != nil {
+				return fmt.Errorf("docker compose up failed: %w: %s", composeErr, strings.TrimSpace(composeOut.String()))
+			}
+			return nil
+		}
+		if parent.Err() != nil {
+			return parent.Err()
+		}
+		switch {
+		case errors.Is(ctx.Err(), context.DeadlineExceeded):
+			return notHealthy(specs, states, fmt.Sprintf("not healthy within %s", timeout))
+		case composeErr != nil:
+			return notHealthy(specs, states, fmt.Sprintf("docker compose up failed: %v: %s", composeErr, strings.TrimSpace(composeOut.String())))
+		case containsState(states, "unhealthy"):
+			return notHealthy(specs, states, "health check failed")
+		}
+		select {
+		case composeErr = <-upDone:
+			composeFinished = true
+			upDone = nil
+		case <-ctx.Done():
+		case <-tick.C:
+		}
+	}
+}
+
+// serviceStates folds container health into one state per service:
+// "healthy" when all its containers are, "unhealthy" when one reports so
+// (or has exited after compose finished), otherwise "starting".
+func serviceStates(specs []config.Resolved, cs []Container, composeFinished bool) map[string]string {
+	byName := map[string]Container{}
+	for _, c := range cs {
+		byName[c.Service] = c
+	}
+	states := map[string]string{}
+	for _, sp := range specs {
+		st := "healthy"
+		for _, c := range sp.Service.Containers {
+			got, ok := byName[c.Name]
+			switch {
+			case ok && got.Health == "unhealthy", ok && composeFinished && got.State != "running" && got.State != "created":
+				st = "unhealthy"
+			case !ok || got.State != "running" || got.Health != "healthy":
+				if st != "unhealthy" {
+					st = "starting"
+				}
+			}
+			if st == "unhealthy" {
+				break
+			}
+		}
+		states[sp.Service.Name] = st
+	}
+	return states
+}
+
+func allHealthy(states map[string]string) bool {
+	for _, st := range states {
+		if st != "healthy" {
+			return false
+		}
+	}
+	return true
+}
+
+func containsState(states map[string]string, want string) bool {
+	for _, st := range states {
+		if st == want {
+			return true
+		}
+	}
+	return false
+}
+
+func notHealthy(specs []config.Resolved, states map[string]string, why string) error {
+	var names []string
+	for _, sp := range specs {
+		if states[sp.Service.Name] != "healthy" {
+			names = append(names, sp.Service.Name)
+		}
+	}
+	return fmt.Errorf("%s: %s. Check `devstack logs <service>` and Docker's memory allocation (Docker Desktop, OrbStack or Colima settings)", strings.Join(names, ", "), why)
+}
