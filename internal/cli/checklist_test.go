@@ -2,6 +2,7 @@ package cli
 
 import (
 	"io"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -22,6 +23,8 @@ func TestRunChecklist(t *testing.T) {
 		"cursor clamps at the edge": {[]string{up, " ", down, down, down, down, " ", "\r"}, []string{"a", "c"}},
 		"esc cancels":               {[]string{" ", "\x1b"}, nil},
 		"ctrl-c cancels":            {[]string{" ", "\x03"}, nil},
+		"coalesced keys":            {[]string{" " + down + down + " \r"}, []string{"a", "c"}},
+		"coalesced arrows":          {[]string{up + down + down + up + " \r"}, []string{"b"}},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -53,4 +56,17 @@ func (r *keyReader) Read(p []byte) (int, error) {
 	n := copy(p, r.keys[0])
 	r.keys = r.keys[1:]
 	return n, nil
+}
+
+func TestInteractiveChooseFailsWithAHintWhenInputIsNotATerminal(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	names, err := interactiveChoose(r, io.Discard)
+	if names != nil || err == nil || !strings.Contains(err.Error(), "devstack up <service>") {
+		t.Errorf("got %v, %v; want a hint to pass service names", names, err)
+	}
 }

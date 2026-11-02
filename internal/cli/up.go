@@ -22,7 +22,7 @@ var startStack = func(ctx context.Context, dir string, specs []config.Resolved, 
 
 // chooseServices is the seam for `up` with no names and no config file: it
 // returns the services to start, none meaning the user chose nothing.
-var chooseServices = interactiveChoose
+var chooseServices = func(out io.Writer) ([]string, error) { return interactiveChoose(os.Stdin, out) }
 
 const defaultUpTimeout = 120 * time.Second
 
