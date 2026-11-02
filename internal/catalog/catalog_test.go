@@ -166,6 +166,12 @@ func TestLogstashPipelineTakesThePasswordFromTheEnvironmentSoSpecialCharactersSu
 	}
 }
 
+func TestLogstashDisablesXPackMonitoringSoLogsHaveNoCredentialErrors(t *testing.T) {
+	if got := logstashEnv(t, "XPACK_MONITORING_ENABLED"); got != "false" {
+		t.Errorf("XPACK_MONITORING_ENABLED = %q, want false", got)
+	}
+}
+
 func TestKibanaPasswordIsRenderedAsAJSONStringSoQuotesAndBackslashesSurvive(t *testing.T) {
 	c := containerByName(t, "elk", "kibana")
 	v := byName(t, "elk").Defaults()

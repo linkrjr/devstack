@@ -261,6 +261,8 @@ func All() []Service {
 						{"CONFIG_STRING", `input { beats { port => 5044 } } ` +
 							`output { elasticsearch { hosts => ["http://elasticsearch:9200"] user => "elastic" password => "${ELASTIC_PASSWORD}" } stdout { } }`},
 						{"ELASTIC_PASSWORD", "{{.Cred.password}}"},
+						// The image's monitoring sends to Elasticsearch without credentials and fills the logs with 401 errors.
+						{"XPACK_MONITORING_ENABLED", "false"},
 					},
 					DependsOn: []string{"elasticsearch"},
 				},
