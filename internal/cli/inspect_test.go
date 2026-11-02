@@ -26,6 +26,16 @@ func inProjectWithContainers(t *testing.T, cs ...stack.Container) string {
 	return dir
 }
 
+// withFakeLogs replaces log streaming and the hint writer; called reports whether streaming ran.
+func withFakeLogs(t *testing.T) (called *bool, hint *strings.Builder) {
+	t.Helper()
+	called, hint = new(bool), new(strings.Builder)
+	followLogs = func(context.Context, string, io.Writer, ...string) error { *called = true; return nil }
+	hintOut = hint
+	t.Cleanup(func() { hintOut = os.Stderr })
+	return called, hint
+}
+
 func healthy(service string) stack.Container {
 	return stack.Container{Service: service, State: "running", Health: "healthy"}
 }
@@ -193,7 +203,7 @@ func TestEnvQuotesValuesThatContainASingleQuoteWithDoubleQuotes(t *testing.T) {
 }
 
 func TestLogsFollowsTheContainersOfTheNamedService(t *testing.T) {
-	inProjectWithContainers(t)
+	inProjectWithContainers(t, healthy("elasticsearch"))
 	var got []string
 	followLogs = func(_ context.Context, _ string, _ io.Writer, services ...string) error { got = services; return nil }
 	if code, _, errOut := run("logs", "elk"); code != 0 {
@@ -205,7 +215,7 @@ func TestLogsFollowsTheContainersOfTheNamedService(t *testing.T) {
 }
 
 func TestLogsWithNoNameFollowsTheWholeProject(t *testing.T) {
-	inProjectWithContainers(t)
+	inProjectWithContainers(t, healthy("redis"))
 	called, got := false, []string{"x"}
 	followLogs = func(_ context.Context, _ string, _ io.Writer, services ...string) error {
 		called, got = true, services
@@ -227,7 +237,7 @@ func TestLogsFailsListingValidNamesWhenAServiceIsUnknown(t *testing.T) {
 }
 
 func TestLogsExitsCleanlyWhenInterrupted(t *testing.T) {
-	inProjectWithContainers(t)
+	inProjectWithContainers(t, healthy("redis"))
 	followLogs = func(ctx context.Context, _ string, _ io.Writer, _ ...string) error {
 		p, _ := os.FindProcess(os.Getpid())
 		p.Signal(os.Interrupt)
@@ -236,6 +246,35 @@ func TestLogsExitsCleanlyWhenInterrupted(t *testing.T) {
 	}
 	if code, _, errOut := run("logs"); code != 0 || errOut != "" {
 		t.Errorf("code=%d stderr=%q, want a clean exit", code, errOut)
+	}
+}
+
+func TestLogsHintsAndExitsCleanlyWhenTheNamedServiceHasNoContainers(t *testing.T) {
+	inProjectWithContainers(t, healthy("redis"))
+	called, hint := withFakeLogs(t)
+	if code, out, errOut := run("logs", "vault"); code != 0 || out != "" || errOut != "" {
+		t.Errorf("code=%d stdout=%q stderr=%q", code, out, errOut)
+	}
+	if *called || !strings.Contains(hint.String(), "No containers for vault in this project; start it with `devstack up vault`") {
+		t.Errorf("called=%v hint=%q", *called, hint.String())
+	}
+}
+
+func TestLogsHintsAndExitsCleanlyWhenTheProjectHasNoContainers(t *testing.T) {
+	inProjectWithContainers(t)
+	called, hint := withFakeLogs(t)
+	if code, _, _ := run("logs"); code != 0 || *called || !strings.Contains(hint.String(), "No containers in this project; start services with `devstack up`") {
+		t.Errorf("code=%d called=%v hint=%q", code, *called, hint.String())
+	}
+}
+
+func TestStatusAndEnvRejectUnexpectedArguments(t *testing.T) {
+	for _, args := range [][]string{{"status", "extra"}, {"env", "--foo"}} {
+		inProjectWithContainers(t, healthy("redis"))
+		code, out, errOut := run(args...)
+		if code == 0 || out != "" || !strings.Contains(errOut, "usage: devstack "+args[0]) {
+			t.Errorf("%v: code=%d stdout=%q stderr=%q", args, code, out, errOut)
+		}
 	}
 }
 

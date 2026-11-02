@@ -2,10 +2,12 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -16,8 +18,9 @@ import (
 
 // Swapped in tests.
 var (
-	containers = listContainers
-	followLogs = streamLogs
+	containers           = listContainers
+	followLogs           = streamLogs
+	hintOut    io.Writer = os.Stderr
 )
 
 func listContainers(ctx context.Context, dir string) ([]stack.Container, error) {
@@ -124,7 +127,10 @@ func serviceStates(cs []stack.Container) map[string]string {
 	return out
 }
 
-func status(_ []string, stdout io.Writer) error {
+func status(args []string, stdout io.Writer) error {
+	if len(args) > 0 {
+		return errors.New("usage: devstack status")
+	}
 	svcs, err := projectServices()
 	if err != nil {
 		return err
@@ -146,7 +152,10 @@ func status(_ []string, stdout io.Writer) error {
 	return nil
 }
 
-func env(_ []string, stdout io.Writer) error {
+func env(args []string, stdout io.Writer) error {
+	if len(args) > 0 {
+		return errors.New("usage: devstack env")
+	}
 	svcs, err := projectServices()
 	if err != nil {
 		return err
@@ -194,6 +203,19 @@ func logs(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	cs, err := containers(context.Background(), dir)
+	if err != nil {
+		return err
+	}
+	if !hasContainers(cs, containerNames) {
+		if len(args) == 0 {
+			fmt.Fprintln(hintOut, "No containers in this project; start services with `devstack up`")
+		} else {
+			names := strings.Join(args, " ")
+			fmt.Fprintf(hintOut, "No containers for %s in this project; start it with `devstack up %s`\n", names, names)
+		}
+		return nil
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	err = followLogs(ctx, dir, stdout, containerNames...)
@@ -202,4 +224,18 @@ func logs(args []string, stdout io.Writer) error {
 		return nil
 	}
 	return err
+}
+
+// hasContainers reports whether the project has a container of one of the
+// named compose services, or any container when none are named.
+func hasContainers(cs []stack.Container, names []string) bool {
+	if len(names) == 0 {
+		return len(cs) > 0
+	}
+	for _, c := range cs {
+		if slices.Contains(names, c.Service) {
+			return true
+		}
+	}
+	return false
 }
