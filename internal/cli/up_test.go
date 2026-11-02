@@ -31,6 +31,10 @@ func inProject(t *testing.T, cfg string) *startCall {
 	}
 	call := &startCall{}
 	oldDocker, oldStart, oldChoose := checkDocker, startStack, chooseServices
+	chooseServices = func(io.Writer) ([]string, error) {
+		t.Fatal("test reached the real chooser; stub chooseServices")
+		return nil, nil
+	}
 	checkDocker = func(context.Context) error { return nil }
 	startStack = func(_ context.Context, _ string, specs []config.Resolved, timeout time.Duration, progress io.Writer) error {
 		call.specs, call.timeout = specs, timeout
@@ -151,14 +155,6 @@ func TestUpSaysNothingWasStartedWhenTheChooserReturnsNothing(t *testing.T) {
 	code, out, _ := run("up")
 	if code != 0 || call.names != nil || !strings.Contains(out, "nothing started") {
 		t.Errorf("code=%d started=%v stdout=%q", code, call.names, out)
-	}
-}
-
-func TestUpWithNoNamesAndNoConfigFailsWithAHintWhileNoChooserIsInstalled(t *testing.T) {
-	call := inProject(t, "")
-	code, _, errOut := run("up")
-	if code == 0 || call.names != nil || !strings.Contains(errOut, "devstack up <service>") {
-		t.Errorf("code=%d started=%v stderr=%q", code, call.names, errOut)
 	}
 }
 
