@@ -12,7 +12,7 @@ func TestAllReturnsEveryV1ServiceInOrder(t *testing.T) {
 	for _, s := range All() {
 		got = append(got, s.Name)
 	}
-	want := []string{"floci-aws", "postgres", "mysql", "redis", "rabbitmq", "mailpit", "elk", "vault", "kafka", "forgejo"}
+	want := []string{"floci-aws", "postgres", "mysql", "redis", "rabbitmq", "mailpit", "elk", "vault", "kafka", "forgejo", "ollama"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("service names = %v, want %v", got, want)
 	}
@@ -102,7 +102,7 @@ func TestEveryContainerEnvRendersWithDefaultValues(t *testing.T) {
 }
 
 func TestServicesKeepingDataDeclareAVolume(t *testing.T) {
-	for _, name := range []string{"floci-aws", "postgres", "mysql", "redis", "rabbitmq", "mailpit", "kafka", "forgejo"} {
+	for _, name := range []string{"floci-aws", "postgres", "mysql", "redis", "rabbitmq", "mailpit", "kafka", "forgejo", "ollama"} {
 		if v := byName(t, name).Containers[0].Volume; v == "" {
 			t.Errorf("%s: no volume, data would not survive down/up", name)
 		}
@@ -124,6 +124,51 @@ func TestFlociWritesItsStateToDiskInsteadOfMemory(t *testing.T) {
 func TestKibanaWaitsForElasticsearch(t *testing.T) {
 	if got := containerByName(t, "elk", "kibana").DependsOn; !reflect.DeepEqual(got, []string{"elasticsearch"}) {
 		t.Errorf("kibana DependsOn = %v, want [elasticsearch]", got)
+	}
+}
+
+func TestLogstashWaitsForElasticsearch(t *testing.T) {
+	if got := containerByName(t, "elk", "logstash").DependsOn; !reflect.DeepEqual(got, []string{"elasticsearch"}) {
+		t.Errorf("logstash DependsOn = %v, want [elasticsearch]", got)
+	}
+}
+
+func logstashEnv(t *testing.T, key string) string {
+	t.Helper()
+	for _, e := range containerByName(t, "elk", "logstash").Env {
+		if e.Key == key {
+			got, err := Render(e.Template, byName(t, "elk").Defaults())
+			if err != nil {
+				t.Fatal(err)
+			}
+			return got
+		}
+	}
+	t.Fatalf("logstash has no env %s", key)
+	return ""
+}
+
+func TestLogstashPipelineReadsBeatsAndWritesToElasticsearchAndStdout(t *testing.T) {
+	cfg := logstashEnv(t, "CONFIG_STRING")
+	for _, want := range []string{"beats { port => 5044 }", `hosts => ["http://elasticsearch:9200"]`, `user => "elastic"`, "stdout"} {
+		if !strings.Contains(cfg, want) {
+			t.Errorf("pipeline lacks %q:\n%s", want, cfg)
+		}
+	}
+}
+
+func TestLogstashPipelineTakesThePasswordFromTheEnvironmentSoSpecialCharactersSurvive(t *testing.T) {
+	if cfg := logstashEnv(t, "CONFIG_STRING"); !strings.Contains(cfg, `password => "${ELASTIC_PASSWORD}"`) {
+		t.Errorf("pipeline does not reference ${ELASTIC_PASSWORD}:\n%s", cfg)
+	}
+	if got := logstashEnv(t, "ELASTIC_PASSWORD"); got != "changeme" {
+		t.Errorf("ELASTIC_PASSWORD = %q, want the configured password", got)
+	}
+}
+
+func TestLogstashDisablesXPackMonitoringSoLogsHaveNoCredentialErrors(t *testing.T) {
+	if got := logstashEnv(t, "XPACK_MONITORING_ENABLED"); got != "false" {
+		t.Errorf("XPACK_MONITORING_ENABLED = %q, want false", got)
 	}
 }
 
@@ -236,6 +281,49 @@ func TestContainerRefAppendsTagSuffixToVersion(t *testing.T) {
 	c := byName(t, "rabbitmq").Containers[0]
 	if got, want := c.Ref("4"), "rabbitmq:4-management"; got != want {
 		t.Errorf("Ref = %q, want %q", got, want)
+	}
+}
+
+func TestOllamaDefaultsToLlama32AndRendersItsAPIAndModelDetails(t *testing.T) {
+	s := byName(t, "ollama")
+	v := s.Defaults()
+	if !reflect.DeepEqual(v.Models, []string{"llama3.2"}) {
+		t.Fatalf("default models = %v, want [llama3.2]", v.Models)
+	}
+	got := map[string]string{}
+	for _, d := range s.Connection {
+		r, err := Render(d.Template, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[d.Label] = r
+	}
+	if got["API"] != "http://localhost:11434" || got["Models"] != "llama3.2" {
+		t.Errorf("connection = %v", got)
+	}
+}
+
+func TestOllamaModelsDetailListsEveryModelCommaSeparated(t *testing.T) {
+	v := byName(t, "ollama").Defaults()
+	v.Models = []string{"a", "b"}
+	if got, err := Render("{{join .Models \", \"}}", v); err != nil || got != "a, b" {
+		t.Errorf("got %q, %v; want %q", got, err, "a, b")
+	}
+}
+
+func TestOllamaEnvPrintsOllamaHost(t *testing.T) {
+	s := byName(t, "ollama")
+	got, err := Render(s.Env[0].Template, s.Defaults())
+	if err != nil || s.Env[0].Key != "OLLAMA_HOST" || got != "http://localhost:11434" {
+		t.Errorf("%s = %q, %v", s.Env[0].Key, got, err)
+	}
+}
+
+func TestOnlyOllamaDeclaresDefaultModels(t *testing.T) {
+	for _, s := range All() {
+		if has := len(s.Models) > 0; has != (s.Name == "ollama") {
+			t.Errorf("%s: declares models = %v", s.Name, has)
+		}
 	}
 }
 

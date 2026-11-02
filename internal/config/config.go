@@ -35,6 +35,21 @@ type Override struct {
 	Version     *string           `yaml:"version"`
 	Ports       map[string]int    `yaml:"ports"`
 	Credentials map[string]string `yaml:"credentials"`
+	// Models is kept as a node so an explicit `models:` (null) or `[]` is
+	// told apart from no key (zero node); see models.
+	Models yaml.Node `yaml:"models"`
+}
+
+// models returns the configured model names and whether the key was written.
+func (o Override) models() (names []string, set bool, err error) {
+	if o.Models.Kind == 0 {
+		return nil, false, nil
+	}
+	if o.Models.Tag == "!!null" {
+		return nil, true, nil
+	}
+	err = o.Models.Decode(&names)
+	return names, true, err
 }
 
 // Resolved is a selected service with its effective settings: feed Values
@@ -108,6 +123,9 @@ func Resolve(args []string, f *File) ([]Resolved, error) {
 		for k, v := range o.Credentials {
 			r.Values.Cred[k] = v
 		}
+		if names, set, _ := o.models(); set {
+			r.Values.Models = unique(names)
+		}
 		out = append(out, r)
 	}
 	return out, nil
@@ -160,6 +178,18 @@ func (o Override) validate(s catalog.Service) error {
 	if o.Version != nil && *o.Version == "" {
 		return fmt.Errorf("%s: version must not be empty", name)
 	}
+	if models, set, err := o.models(); set {
+		switch {
+		case len(s.Models) == 0:
+			return fmt.Errorf("%s: models is only supported for ollama", name)
+		case err != nil:
+			return fmt.Errorf("%s: models must be a list of names", name)
+		case len(models) == 0:
+			return fmt.Errorf("%s: models must not be empty", name)
+		case slices.ContainsFunc(models, func(m string) bool { return strings.TrimSpace(m) == "" }):
+			return fmt.Errorf("%s: model names must not be empty", name)
+		}
+	}
 	for k, p := range o.Ports {
 		if _, ok := d.Port[k]; !ok {
 			return fmt.Errorf("%s: unknown port %q (valid: %s)", name, k, keys(d.Port))
@@ -191,6 +221,17 @@ func (o Override) validate(s catalog.Service) error {
 		}
 	}
 	return nil
+}
+
+// unique drops repeated names, keeping the first occurrence of each in order.
+func unique(names []string) []string {
+	var out []string
+	for _, n := range names {
+		if !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 func keys[V any](m map[string]V) string {
