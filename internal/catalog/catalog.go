@@ -290,6 +290,41 @@ func All() []Service {
 			Env: []EnvVar{
 				{"MYSQL_URL", "mysql://{{userinfo .Cred.user .Cred.password}}@{{.Host}}:{{.Port.mysql}}/{{.Cred.database}}"},
 			},
+			Replica: &Replica{
+				// Replication needs a server id and GTIDs; binary logging is on by default.
+				WriterEntrypoint: []string{"docker-entrypoint.sh", "mysqld", "--server-id=1", "--gtid-mode=ON", "--enforce-gtid-consistency=ON"},
+				Reader: Container{
+					Name: "mysql-reader", Image: "mysql",
+					Ports: []Port{{"reader", 3306, 3307}},
+					// Healthy only while read-only and with both replication threads running.
+					HealthCheck: []string{"CMD-SHELL", `test "$(MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -h127.0.0.1 -uroot -N -e "SELECT @@super_read_only ` +
+						`AND (SELECT COUNT(*) FROM performance_schema.replication_connection_status WHERE SERVICE_STATE = 'ON') = 1 ` +
+						`AND (SELECT COUNT(*) FROM performance_schema.replication_applier_status WHERE SERVICE_STATE = 'ON') = 1")" = 1`},
+					// No MYSQL_DATABASE: the reader gets it from the writer's binary log, and
+					// creating it here too would make that statement fail.
+					Env:    []EnvVar{{"MYSQL_ROOT_PASSWORD", "{{.Cred.password}}"}},
+					Volume: "/var/lib/mysql",
+					// In the background, once the servers are up: creates a replication
+					// account on the writer (not root, whose password is the user's) and points
+					// the reader at it, replaying the writer's whole log. Done on every start
+					// and idempotent, so an interrupted first start is simply redone. The reader
+					// is made read-only only now because the image's first-start setup writes.
+					Entrypoint: []string{"/bin/sh", "-c", `(until MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -hmysql -uroot -e "CREATE USER IF NOT EXISTS 'devstack_repl'@'%' IDENTIFIED BY 'devstack-repl'; ` +
+						`GRANT REPLICATION SLAVE ON *.* TO 'devstack_repl'@'%'"; do sleep 1; done; ` +
+						`until MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -h127.0.0.1 -uroot -e "SET PERSIST super_read_only = ON; STOP REPLICA; ` +
+						`CHANGE REPLICATION SOURCE TO SOURCE_HOST='mysql', SOURCE_USER='devstack_repl', SOURCE_PASSWORD='devstack-repl', SOURCE_AUTO_POSITION=1, GET_SOURCE_PUBLIC_KEY=1; ` +
+						`START REPLICA"; do sleep 1; done) & ` +
+						`exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-consistency=ON`},
+					DependsOn: []string{"mysql"},
+				},
+				Connection: []Detail{
+					{"Writer URL", "mysql://{{userinfo .Cred.user .Cred.password}}@{{.Host}}:{{.Port.mysql}}/{{.Cred.database}}"},
+					{"Reader URL", "mysql://{{userinfo .Cred.user .Cred.password}}@{{.Host}}:{{.Port.reader}}/{{.Cred.database}}"},
+				},
+				Env: []EnvVar{
+					{"MYSQL_READER_URL", "mysql://{{userinfo .Cred.user .Cred.password}}@{{.Host}}:{{.Port.reader}}/{{.Cred.database}}"},
+				},
+			},
 		},
 		{
 			Name:        "redis",

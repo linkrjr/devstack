@@ -70,6 +70,15 @@ func TestListNotesThatTheReaderPortIsUsedOnlyWithReplication(t *testing.T) {
 	}
 }
 
+func TestListNotesThatTheMySQLReaderPortIsUsedOnlyWithReplication(t *testing.T) {
+	_, out, _ := run("list")
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "mysql") && !strings.Contains(line, "3306,3307 (3307 only with replica)") {
+			t.Errorf("mysql line = %q, want ports 3306,3307 (3307 only with replica)", line)
+		}
+	}
+}
+
 func TestUnknownCommandFailsNamingItAndShowingUsage(t *testing.T) {
 	code, _, errOut := run("bogus")
 	if code == 0 || !strings.Contains(errOut, `unknown command "bogus"`) || !strings.Contains(errOut, "Usage: devstack <command>") {

@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"fmt"
 	"net/url"
 	"os"
 	"os/exec"
@@ -473,5 +474,121 @@ func TestPostgresReaderEntrypointKeepsAFinishedClone(t *testing.T) {
 	runReaderEntrypoint(t, pgdata)
 	if _, err := os.Stat(filepath.Join(pgdata, "keep")); err != nil {
 		t.Errorf("a finished clone was wiped: %v", err)
+	}
+}
+
+func TestMySQLSupportsReplicationWithAReaderOnPort3307(t *testing.T) {
+	s := byName(t, "mysql")
+	if s.Replica == nil {
+		t.Fatal("mysql declares no replication support")
+	}
+	if got := s.Defaults().Port["reader"]; got != 3307 {
+		t.Errorf("default reader port = %d, want 3307", got)
+	}
+}
+
+func TestMySQLWriterEntrypointStartsTheImageEntrypointWithBinaryLoggingForReplication(t *testing.T) {
+	got := byName(t, "mysql").Active(true)
+	if len(got) != 2 || got[0].Name != "mysql" || got[0].Role != "writer" || got[1].Name != "mysql-reader" || got[1].Role != "reader" {
+		t.Fatalf("replicating containers = %+v, want writer mysql then reader mysql-reader", got)
+	}
+	// The entrypoint replaces the image's command, so it must name mysqld itself.
+	if script := strings.Join(got[0].Entrypoint, " "); !strings.Contains(script, "docker-entrypoint.sh mysqld") || !strings.Contains(script, "--gtid-mode=ON") {
+		t.Errorf("writer entrypoint = %q, want docker-entrypoint.sh mysqld with GTIDs on", script)
+	}
+	if !reflect.DeepEqual(got[1].DependsOn, []string{"mysql"}) {
+		t.Errorf("reader depends on %v, want the writer", got[1].DependsOn)
+	}
+}
+
+func TestMySQLReplicatingConnectionShowsWriterAndReaderURLsAndEnvAddsTheReaderURL(t *testing.T) {
+	s := byName(t, "mysql")
+	v := s.Defaults()
+	var urls []string
+	for _, d := range s.ConnectionDetails(true) {
+		r, err := Render(d.Template, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		urls = append(urls, d.Label+"="+r)
+	}
+	want := []string{
+		"Writer URL=mysql://root:mysql@localhost:3306/devstack",
+		"Reader URL=mysql://root:mysql@localhost:3307/devstack",
+	}
+	if !reflect.DeepEqual(urls, want) {
+		t.Errorf("replicating connection = %v, want %v", urls, want)
+	}
+	var keys []string
+	for _, e := range s.EnvVars(true) {
+		keys = append(keys, e.Key)
+	}
+	if !reflect.DeepEqual(keys, []string{"MYSQL_URL", "MYSQL_READER_URL"}) {
+		t.Errorf("replicating env keys = %v", keys)
+	}
+}
+
+func TestMySQLReaderHealthRequiresReadOnlyAndBothReplicationThreadsRunning(t *testing.T) {
+	check := strings.Join(byName(t, "mysql").Replica.Reader.HealthCheck, " ")
+	for _, want := range []string{"super_read_only", "replication_connection_status", "replication_applier_status"} {
+		if !strings.Contains(check, want) {
+			t.Errorf("reader health check %q does not check %s", check, want)
+		}
+	}
+}
+
+func TestMySQLReaderDoesNotCreateTheDatabaseItReplicatesFromTheWriter(t *testing.T) {
+	for _, e := range byName(t, "mysql").Replica.Reader.Env {
+		if e.Key == "MYSQL_DATABASE" {
+			t.Error("reader creating the database itself would conflict with the writer's CREATE DATABASE")
+		}
+	}
+}
+
+// runMySQLReaderEntrypoint runs the reader's entrypoint script with stand-ins
+// for the tools it calls: mysql appends its arguments to a log (and fails the first
+// failures calls, like a server that is not up yet), docker-entrypoint.sh
+// waits for START REPLICA to show up in that log. It returns the log.
+func runMySQLReaderEntrypoint(t *testing.T, failures int) string {
+	t.Helper()
+	dir := t.TempDir()
+	logFile := filepath.Join(dir, "sql.log")
+	stubs := map[string]string{
+		"mysql": fmt.Sprintf(`n=$(cat "$DIR/calls" 2>/dev/null || echo 0); echo $((n+1)) > "$DIR/calls"
+[ "$n" -ge %d ] || exit 1
+echo "$@" >> "$DIR/sql.log"`, failures),
+		"docker-entrypoint.sh": `for i in $(seq 100); do grep -q "START REPLICA" "$DIR/sql.log" 2>/dev/null && exit 0; sleep 0.1; done; exit 1`,
+		"sleep":                "exit 0",
+	}
+	for name, body := range stubs {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command("/bin/sh", "-c", byName(t, "mysql").Replica.Reader.Entrypoint[2])
+	cmd.Env = []string{"PATH=" + dir + ":" + os.Getenv("PATH"), "DIR=" + dir, "MYSQL_ROOT_PASSWORD=p"}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("entrypoint: %v\n%s", err, out)
+	}
+	b, _ := os.ReadFile(logFile)
+	return string(b)
+}
+
+func TestMySQLReaderEntrypointPointsTheReaderAtTheWriterByContainerName(t *testing.T) {
+	if log := runMySQLReaderEntrypoint(t, 0); !strings.Contains(log, "SOURCE_HOST='mysql'") || !strings.Contains(log, "super_read_only") {
+		t.Errorf("reader SQL = %q, want a read-only reader replicating from mysql", log)
+	}
+}
+
+func TestMySQLReaderEntrypointRetriesConfiguringUntilTheServersAreUp(t *testing.T) {
+	if log := runMySQLReaderEntrypoint(t, 3); !strings.Contains(log, "START REPLICA") {
+		t.Errorf("reader SQL = %q, want replication started after retries", log)
+	}
+}
+
+func TestMySQLReplicationAccountIsNotTheRootLogin(t *testing.T) {
+	log := runMySQLReaderEntrypoint(t, 0)
+	if !strings.Contains(log, "CREATE USER IF NOT EXISTS 'devstack_repl'") || strings.Contains(log, "SOURCE_USER='root'") {
+		t.Errorf("reader SQL = %q, want a dedicated devstack_repl account", log)
 	}
 }
