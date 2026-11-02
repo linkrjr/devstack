@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"github.com/linkrjr/infrastructure/internal/catalog"
 	"github.com/linkrjr/infrastructure/internal/config"
@@ -93,6 +95,9 @@ func serviceStates(cs []stack.Container) map[string]string {
 			tallies[name] = t
 		}
 		switch {
+		// "created" is a container Compose has yet to start (waiting on a dependency).
+		case c.State == "created" || c.State == "restarting":
+			t.starting++
 		case c.State != "running":
 			t.stopped++
 		case c.Health == "unhealthy":
@@ -189,5 +194,12 @@ func logs(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return followLogs(context.Background(), dir, stdout, containerNames...)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	err = followLogs(ctx, dir, stdout, containerNames...)
+	if ctx.Err() != nil {
+		// Ctrl-C ends the stream; compose's "exit status 255" is not an error.
+		return nil
+	}
+	return err
 }

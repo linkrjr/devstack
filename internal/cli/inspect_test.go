@@ -13,8 +13,8 @@ import (
 	"github.com/linkrjr/infrastructure/internal/stack"
 )
 
-// inProject runs the test inside a fresh project folder whose stack holds cs.
-func inProject(t *testing.T, cs ...stack.Container) string {
+// inProjectWithContainers runs the test inside a fresh project folder whose stack holds cs.
+func inProjectWithContainers(t *testing.T, cs ...stack.Container) string {
 	t.Helper()
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -38,7 +38,7 @@ func writeConfig(t *testing.T, dir, body string) {
 }
 
 func TestStatusSaysNothingIsRunningWhenTheProjectHasNoContainers(t *testing.T) {
-	inProject(t)
+	inProjectWithContainers(t)
 	code, out, _ := run("status")
 	if code != 0 || !strings.Contains(out, "No services running") {
 		t.Errorf("code=%d out=%q", code, out)
@@ -46,7 +46,7 @@ func TestStatusSaysNothingIsRunningWhenTheProjectHasNoContainers(t *testing.T) {
 }
 
 func TestStatusShowsStateAndConnectionDetailsOfEachService(t *testing.T) {
-	inProject(t, healthy("postgres"), healthy("redis"))
+	inProjectWithContainers(t, healthy("postgres"), healthy("redis"))
 	code, out, errOut := run("status")
 	if code != 0 {
 		t.Fatalf("code=%d stderr=%q", code, errOut)
@@ -69,7 +69,7 @@ func TestStatusMapsContainerStateAndHealthToServiceState(t *testing.T) {
 		"stopped":   {Service: "redis", State: "exited"},
 	}
 	for want, c := range cases {
-		inProject(t, c)
+		inProjectWithContainers(t, c)
 		_, out, _ := run("status")
 		if first := strings.Split(out, "\n")[0]; first != "redis ("+want+")" {
 			t.Errorf("%+v: first line = %q, want state %q", c, first, want)
@@ -78,15 +78,34 @@ func TestStatusMapsContainerStateAndHealthToServiceState(t *testing.T) {
 }
 
 func TestStatusReportsAMultiContainerServiceByItsWorstContainer(t *testing.T) {
-	inProject(t, healthy("elasticsearch"), healthy("logstash"), stack.Container{Service: "kibana", State: "running", Health: "unhealthy"})
+	inProjectWithContainers(t, healthy("elasticsearch"), healthy("logstash"), stack.Container{Service: "kibana", State: "running", Health: "unhealthy"})
 	_, out, _ := run("status")
 	if first := strings.Split(out, "\n")[0]; first != "elk (unhealthy)" {
 		t.Errorf("first line = %q, want elk unhealthy", first)
 	}
 }
 
+func TestStatusReportsAMultiContainerServiceWithACreatedContainerAsStarting(t *testing.T) {
+	inProjectWithContainers(t,
+		stack.Container{Service: "elasticsearch", State: "running", Health: "starting"},
+		stack.Container{Service: "logstash", State: "running", Health: "starting"},
+		stack.Container{Service: "kibana", State: "created"})
+	_, out, _ := run("status")
+	if first := strings.Split(out, "\n")[0]; first != "elk (starting)" {
+		t.Errorf("first line = %q, want elk starting", first)
+	}
+}
+
+func TestStatusReportsARestartingContainerAsStarting(t *testing.T) {
+	inProjectWithContainers(t, stack.Container{Service: "redis", State: "restarting"})
+	_, out, _ := run("status")
+	if first := strings.Split(out, "\n")[0]; first != "redis (starting)" {
+		t.Errorf("first line = %q, want redis starting", first)
+	}
+}
+
 func TestStatusReportsAServiceWithSomeContainersStoppedAsUnhealthy(t *testing.T) {
-	inProject(t, healthy("elasticsearch"), stack.Container{Service: "logstash", State: "exited"}, healthy("kibana"))
+	inProjectWithContainers(t, healthy("elasticsearch"), stack.Container{Service: "logstash", State: "exited"}, healthy("kibana"))
 	_, out, _ := run("status")
 	if first := strings.Split(out, "\n")[0]; first != "elk (unhealthy)" {
 		t.Errorf("first line = %q, want elk unhealthy", first)
@@ -94,7 +113,7 @@ func TestStatusReportsAServiceWithSomeContainersStoppedAsUnhealthy(t *testing.T)
 }
 
 func TestStatusShowsOverriddenValuesFromTheConfigFile(t *testing.T) {
-	dir := inProject(t, healthy("postgres"))
+	dir := inProjectWithContainers(t, healthy("postgres"))
 	writeConfig(t, dir, "services:\n  postgres:\n    ports: {postgres: 5999}\n    credentials: {password: s3cret}\n")
 	_, out, _ := run("status")
 	if !strings.Contains(out, "postgres://postgres:s3cret@localhost:5999/postgres") {
@@ -103,7 +122,7 @@ func TestStatusShowsOverriddenValuesFromTheConfigFile(t *testing.T) {
 }
 
 func TestStatusShowsDetailsOfAServiceStartedFromTheCommandLineThatTheConfigDoesNotList(t *testing.T) {
-	dir := inProject(t, healthy("redis"))
+	dir := inProjectWithContainers(t, healthy("redis"))
 	writeConfig(t, dir, "services:\n  postgres: {}\n")
 	_, out, _ := run("status")
 	if !strings.Contains(out, "redis://localhost:6379") || strings.Contains(out, "postgres") {
@@ -112,7 +131,7 @@ func TestStatusShowsDetailsOfAServiceStartedFromTheCommandLineThatTheConfigDoesN
 }
 
 func TestStatusFailsOnAnInvalidConfigFile(t *testing.T) {
-	dir := inProject(t, healthy("redis"))
+	dir := inProjectWithContainers(t, healthy("redis"))
 	writeConfig(t, dir, "services: [oops")
 	code, _, errOut := run("status")
 	if code == 0 || !strings.Contains(errOut, "devstack.yaml") {
@@ -121,7 +140,7 @@ func TestStatusFailsOnAnInvalidConfigFile(t *testing.T) {
 }
 
 func TestStatusFailsWhenTheContainerListCannotBeRead(t *testing.T) {
-	inProject(t)
+	inProjectWithContainers(t)
 	containers = func(context.Context, string) ([]stack.Container, error) { return nil, errors.New("boom") }
 	if code, _, errOut := run("status"); code == 0 || !strings.Contains(errOut, "boom") {
 		t.Errorf("code=%d stderr=%q", code, errOut)
@@ -129,7 +148,7 @@ func TestStatusFailsWhenTheContainerListCannotBeRead(t *testing.T) {
 }
 
 func TestEnvPrintsKeyValueLinesOfEachRunningService(t *testing.T) {
-	inProject(t, healthy("postgres"), healthy("redis"))
+	inProjectWithContainers(t, healthy("postgres"), healthy("redis"))
 	code, out, _ := run("env")
 	want := "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres\nREDIS_URL=redis://localhost:6379\n"
 	if code != 0 || out != want {
@@ -138,21 +157,21 @@ func TestEnvPrintsKeyValueLinesOfEachRunningService(t *testing.T) {
 }
 
 func TestEnvPrintsNothingAndSucceedsWhenNothingIsRunning(t *testing.T) {
-	inProject(t, stack.Container{Service: "redis", State: "exited"})
+	inProjectWithContainers(t, stack.Container{Service: "redis", State: "exited"})
 	if code, out, errOut := run("env"); code != 0 || out != "" || errOut != "" {
 		t.Errorf("code=%d out=%q stderr=%q", code, out, errOut)
 	}
 }
 
 func TestEnvPrintsNothingWhenTheProjectHasNoContainers(t *testing.T) {
-	inProject(t)
+	inProjectWithContainers(t)
 	if code, out, _ := run("env"); code != 0 || out != "" {
 		t.Errorf("code=%d out=%q", code, out)
 	}
 }
 
 func TestEnvShowsOverriddenValuesFromTheConfigFile(t *testing.T) {
-	dir := inProject(t, healthy("redis"))
+	dir := inProjectWithContainers(t, healthy("redis"))
 	writeConfig(t, dir, "services:\n  redis:\n    ports: {redis: 6400}\n")
 	if _, out, _ := run("env"); out != "REDIS_URL=redis://localhost:6400\n" {
 		t.Errorf("out = %q", out)
@@ -160,7 +179,7 @@ func TestEnvShowsOverriddenValuesFromTheConfigFile(t *testing.T) {
 }
 
 func TestEnvQuotesValuesThatAnEnvFileWouldMisread(t *testing.T) {
-	dir := inProject(t, healthy("vault"))
+	dir := inProjectWithContainers(t, healthy("vault"))
 	writeConfig(t, dir, "services:\n  vault:\n    credentials: {token: 'a b#c'}\n")
 	if _, out, _ := run("env"); !strings.Contains(out, "VAULT_TOKEN='a b#c'\n") {
 		t.Errorf("out = %q", out)
@@ -174,7 +193,7 @@ func TestEnvQuotesValuesThatContainASingleQuoteWithDoubleQuotes(t *testing.T) {
 }
 
 func TestLogsFollowsTheContainersOfTheNamedService(t *testing.T) {
-	inProject(t)
+	inProjectWithContainers(t)
 	var got []string
 	followLogs = func(_ context.Context, _ string, _ io.Writer, services ...string) error { got = services; return nil }
 	if code, _, errOut := run("logs", "elk"); code != 0 {
@@ -186,7 +205,7 @@ func TestLogsFollowsTheContainersOfTheNamedService(t *testing.T) {
 }
 
 func TestLogsWithNoNameFollowsTheWholeProject(t *testing.T) {
-	inProject(t)
+	inProjectWithContainers(t)
 	called, got := false, []string{"x"}
 	followLogs = func(_ context.Context, _ string, _ io.Writer, services ...string) error {
 		called, got = true, services
@@ -198,7 +217,7 @@ func TestLogsWithNoNameFollowsTheWholeProject(t *testing.T) {
 }
 
 func TestLogsFailsListingValidNamesWhenAServiceIsUnknown(t *testing.T) {
-	inProject(t)
+	inProjectWithContainers(t)
 	called := false
 	followLogs = func(context.Context, string, io.Writer, ...string) error { called = true; return nil }
 	code, _, errOut := run("logs", "postgress")
@@ -207,8 +226,21 @@ func TestLogsFailsListingValidNamesWhenAServiceIsUnknown(t *testing.T) {
 	}
 }
 
+func TestLogsExitsCleanlyWhenInterrupted(t *testing.T) {
+	inProjectWithContainers(t)
+	followLogs = func(ctx context.Context, _ string, _ io.Writer, _ ...string) error {
+		p, _ := os.FindProcess(os.Getpid())
+		p.Signal(os.Interrupt)
+		<-ctx.Done()
+		return errors.New("exit status 255")
+	}
+	if code, _, errOut := run("logs"); code != 0 || errOut != "" {
+		t.Errorf("code=%d stderr=%q, want a clean exit", code, errOut)
+	}
+}
+
 func TestLogsFailsWhenDockerIsUnavailable(t *testing.T) {
-	inProject(t)
+	inProjectWithContainers(t)
 	checkDocker = func(context.Context) error { return errors.New("docker is not running") }
 	if code, _, errOut := run("logs"); code == 0 || !strings.Contains(errOut, "docker is not running") {
 		t.Errorf("code=%d stderr=%q", code, errOut)
