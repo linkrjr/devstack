@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/linkrjr/infrastructure/internal/catalog"
 	"github.com/linkrjr/infrastructure/internal/stack"
 )
 
@@ -23,8 +24,8 @@ func TestListPrintsNameVersionPortsAndDescriptionForEachService(t *testing.T) {
 		t.Fatalf("exit code = %d, want 0", code)
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if len(lines) != 11 { // header + 10 services
-		t.Fatalf("got %d lines, want 10:\n%s", len(lines), out)
+	if wantLines := len(catalog.All()) + 1; len(lines) != wantLines { // header + one per service
+		t.Fatalf("got %d lines, want %d:\n%s", len(lines), wantLines, out)
 	}
 	want := map[string][]string{
 		"floci-aws": {"2.4.0", "4566", "Local AWS API emulator"},
