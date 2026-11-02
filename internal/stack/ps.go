@@ -39,3 +39,9 @@ func (s Stack) Containers(ctx context.Context) ([]Container, error) {
 		cs = append(cs, c)
 	}
 }
+
+// Logs follows the logs of the named Compose services, or of the whole
+// project when none are named, until interrupted.
+func (s Stack) Logs(ctx context.Context, stdout, stderr io.Writer, services ...string) error {
+	return s.Compose(ctx, nil, stdout, stderr, append([]string{"logs", "--follow"}, services...)...)
+}

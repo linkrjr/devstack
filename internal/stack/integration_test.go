@@ -44,3 +44,36 @@ func TestEveryCatalogServiceBecomesHealthy(t *testing.T) {
 		})
 	}
 }
+
+func TestContainersAndLogsSeeARunningService(t *testing.T) {
+	ctx := context.Background()
+	if err := CheckDocker(ctx); err != nil {
+		t.Skip(err)
+	}
+	svc := catalog.All()[2] // redis
+	sp := config.Resolved{Service: svc, Version: svc.Version, Values: svc.Defaults()}
+	sp.Values.Port["redis"] += 20000
+	s := Stack{Name: "devstack-itest-ps", run: execDocker}
+	file, err := Definition(s.Name, []config.Resolved{sp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Compose(ctx, file, &bytes.Buffer{}, &bytes.Buffer{}, "down", "--volumes") })
+	if err := s.Compose(ctx, file, &bytes.Buffer{}, &bytes.Buffer{}, "up", "--detach", "--wait"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Neither call passes the definition: Compose must find the project by name alone.
+	cs, err := s.Containers(ctx)
+	if err != nil || len(cs) != 1 || cs[0] != (Container{"redis", "running", "healthy"}) {
+		t.Errorf("Containers = %v, %v", cs, err)
+	}
+	// Logs follows forever, so stop it once the existing output has arrived.
+	var out bytes.Buffer
+	follow, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	_ = s.Logs(follow, &out, &out, "redis")
+	if !bytes.Contains(out.Bytes(), []byte("Redis")) {
+		t.Errorf("Logs output = %q", out.String())
+	}
+}
