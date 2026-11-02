@@ -389,6 +389,38 @@ func TestUpFailsNamingTheModelAndReasonWhenAPullFailsAndStopsPullingTheRest(t *t
 	}
 }
 
+func TestLastLine(t *testing.T) {
+	boom := errors.New("exit status 1")
+	tests := map[string]struct{ out, want string }{
+		"carriage-return progress frames ending in an error": {"pulling 10%\rpulling 90%\rError: pull model manifest: file does not exist\n", "Error: pull model manifest: file does not exist"},
+		"trailing blank lines":                               {"first\nError: boom\n\n", "Error: boom"},
+		"empty output falls back to the exit error":          {"", "exit status 1"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			if got := lastLine(tt.out, boom); got != tt.want {
+				t.Errorf("lastLine = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestUpStreamsOllamaProgressOnlyToATerminal(t *testing.T) {
+	for _, terminal := range []bool{true, false} {
+		old := isTerminal
+		isTerminal = func(io.Writer) bool { return terminal }
+		f := &fakeDocker{snapshots: [][]Container{healthy("ollama")}, pullFails: map[string]string{"a": "pulling 90%\rError: boom"}}
+		progress, err := up(t, f, time.Second, ollamaWithModels(t, "a"))
+		isTerminal = old
+		if got := strings.Contains(progress, "pulling 90%"); got != terminal {
+			t.Errorf("terminal=%v: progress shows ollama output = %v:\n%s", terminal, got, progress)
+		}
+		if err == nil || !strings.HasSuffix(strings.SplitN(err.Error(), " (the ", 2)[0], "Error: boom") {
+			t.Errorf("terminal=%v: error = %v, want ollama's last line", terminal, err)
+		}
+	}
+}
+
 func TestUpPullsModelsOutsideTheHealthTimeout(t *testing.T) {
 	f := &fakeDocker{snapshots: [][]Container{healthy("ollama")}}
 	if _, err := up(t, f, time.Second, ollamaWithModels(t, "a")); err != nil {

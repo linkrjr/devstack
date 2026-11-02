@@ -211,13 +211,7 @@ func TestUpPullsOllamaModelsOnceAndKeepsThemAcrossDown(t *testing.T) {
 		t.Skip(err)
 	}
 	const tiny = "all-minilm" // ~45 MB; needs network access to the Ollama registry
-	var svc catalog.Service
-	for _, c := range catalog.All() {
-		if c.Name == "ollama" {
-			svc = c
-		}
-	}
-	sp := config.Resolved{Service: svc, Version: svc.Version, Values: svc.Defaults()}
+	sp := spec(t, "ollama")
 	sp.Values.Port["api"] += 20000
 	sp.Values.Models = []string{tiny}
 	s := Stack{Name: "devstack-itest-ollama-models", run: execDocker}

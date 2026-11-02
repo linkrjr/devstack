@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/term"
+
 	"github.com/linkrjr/infrastructure/internal/config"
 )
 
@@ -50,13 +52,10 @@ func (s Stack) pullModels(ctx context.Context, specs []config.Resolved, progress
 	return ctx.Err()
 }
 
-func isTerminal(w io.Writer) bool {
+// isTerminal is a variable so tests can stand in for a terminal.
+var isTerminal = func(w io.Writer) bool {
 	f, ok := w.(*os.File)
-	if !ok {
-		return false
-	}
-	fi, err := f.Stat()
-	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+	return ok && term.IsTerminal(int(f.Fd()))
 }
 
 // lastLine is the last non-empty line of ollama's output, or err when there is none.
