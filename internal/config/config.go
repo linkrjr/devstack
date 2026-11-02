@@ -35,8 +35,21 @@ type Override struct {
 	Version     *string           `yaml:"version"`
 	Ports       map[string]int    `yaml:"ports"`
 	Credentials map[string]string `yaml:"credentials"`
-	// Models is a pointer so an explicit empty list is told apart from no key.
-	Models *[]string `yaml:"models"`
+	// Models is kept as a node so an explicit `models:` (null) or `[]` is
+	// told apart from no key (zero node); see models.
+	Models yaml.Node `yaml:"models"`
+}
+
+// models returns the configured model names and whether the key was written.
+func (o Override) models() (names []string, set bool, err error) {
+	if o.Models.Kind == 0 {
+		return nil, false, nil
+	}
+	if o.Models.Tag == "!!null" {
+		return nil, true, nil
+	}
+	err = o.Models.Decode(&names)
+	return names, true, err
 }
 
 // Resolved is a selected service with its effective settings: feed Values
@@ -110,8 +123,8 @@ func Resolve(args []string, f *File) ([]Resolved, error) {
 		for k, v := range o.Credentials {
 			r.Values.Cred[k] = v
 		}
-		if o.Models != nil {
-			r.Values.Models = unique(*o.Models)
+		if names, set, _ := o.models(); set {
+			r.Values.Models = unique(names)
 		}
 		out = append(out, r)
 	}
@@ -165,13 +178,15 @@ func (o Override) validate(s catalog.Service) error {
 	if o.Version != nil && *o.Version == "" {
 		return fmt.Errorf("%s: version must not be empty", name)
 	}
-	if o.Models != nil {
+	if models, set, err := o.models(); set {
 		switch {
 		case len(s.Models) == 0:
 			return fmt.Errorf("%s: models is only supported for ollama", name)
-		case len(*o.Models) == 0:
+		case err != nil:
+			return fmt.Errorf("%s: models must be a list of names", name)
+		case len(models) == 0:
 			return fmt.Errorf("%s: models must not be empty", name)
-		case slices.Contains(*o.Models, ""):
+		case slices.ContainsFunc(models, func(m string) bool { return strings.TrimSpace(m) == "" }):
 			return fmt.Errorf("%s: model names must not be empty", name)
 		}
 	}
