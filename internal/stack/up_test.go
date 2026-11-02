@@ -1,0 +1,303 @@
+package stack
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/linkrjr/infrastructure/internal/catalog"
+	"github.com/linkrjr/infrastructure/internal/config"
+)
+
+func resolved(t *testing.T, name string, ports map[string]int) config.Resolved {
+	t.Helper()
+	for _, s := range catalog.All() {
+		if s.Name == name {
+			r := config.Resolved{Service: s, Version: s.Version, Values: s.Defaults()}
+			for k, v := range ports {
+				r.Values.Port[k] = v
+			}
+			return r
+		}
+	}
+	t.Fatalf("no catalog service %q", name)
+	return config.Resolved{}
+}
+
+func busy(ports ...int) func(int) bool {
+	return func(p int) bool {
+		for _, b := range ports {
+			if p == b {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+func TestPortConflictsNamesThePortTheServiceAndHowToOverrideIt(t *testing.T) {
+	err := portConflicts([]config.Resolved{resolved(t, "postgres", nil)}, nil, busy(5432))
+	if err == nil {
+		t.Fatal("want an error for a port in use")
+	}
+	for _, want := range []string{"5432", "postgres", "devstack.yaml", "ports"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q is missing %q", err, want)
+		}
+	}
+}
+
+func TestPortConflictsPassesWhenAllPortsAreFree(t *testing.T) {
+	if err := portConflicts([]config.Resolved{resolved(t, "rabbitmq", nil)}, nil, busy()); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestPortConflictsListsEveryBusyPort(t *testing.T) {
+	err := portConflicts([]config.Resolved{resolved(t, "rabbitmq", nil)}, nil, busy(5672, 15672))
+	if err == nil || !strings.Contains(err.Error(), "5672") || !strings.Contains(err.Error(), "15672") {
+		t.Errorf("error = %v, want both busy ports", err)
+	}
+}
+
+func TestPortConflictsIgnoresPortsOfContainersAlreadyRunningInTheProject(t *testing.T) {
+	err := portConflicts([]config.Resolved{resolved(t, "postgres", nil)}, map[string]bool{"postgres": true}, busy(5432))
+	if err != nil {
+		t.Errorf("our own running container's port reported as a conflict: %v", err)
+	}
+}
+
+func TestPortConflictsRejectsTheSameHostPortOnTwoServices(t *testing.T) {
+	specs := []config.Resolved{resolved(t, "postgres", map[string]int{"postgres": 7000}), resolved(t, "redis", map[string]int{"redis": 7000})}
+	err := portConflicts(specs, nil, busy())
+	if err == nil || !strings.Contains(err.Error(), "7000") || !strings.Contains(err.Error(), "postgres") || !strings.Contains(err.Error(), "redis") {
+		t.Errorf("error = %v, want port 7000 and both services named", err)
+	}
+}
+
+func TestPortConflictsRejectsTheSameHostPortTwiceWithinOneService(t *testing.T) {
+	err := portConflicts([]config.Resolved{resolved(t, "mailpit", map[string]int{"smtp": 8025})}, nil, busy())
+	if err == nil || !strings.Contains(err.Error(), "8025") {
+		t.Errorf("error = %v, want duplicate port 8025 reported", err)
+	}
+}
+
+// fakeDocker answers `compose ps` from the given container snapshots (the
+// last one repeats) and records every call; `compose up` returns upErr.
+type fakeDocker struct {
+	mu        sync.Mutex
+	snapshots [][]Container
+	upErr     error
+	calls     [][]string
+	upStdin   string
+	polls     int
+	// pullErr is returned by `compose pull`; pullTimed records whether its
+	// context carried a deadline.
+	pullErr   error
+	pullTimed bool
+}
+
+func (f *fakeDocker) run(ctx context.Context, _ string, stdin io.Reader, stdout, _ io.Writer, args ...string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, args)
+	switch {
+	case slices.Contains(args, "pull"):
+		_, f.pullTimed = ctx.Deadline()
+		return f.pullErr
+	case slices.Contains(args, "ps"):
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		snap := f.snapshots[min(f.polls, len(f.snapshots)-1)]
+		f.polls++
+		for _, c := range snap {
+			b, _ := json.Marshal(c)
+			fmt.Fprintf(stdout, "%s\n", b)
+		}
+	case slices.Contains(args, "up"):
+		b, _ := io.ReadAll(stdin)
+		f.upStdin = string(b)
+		return f.upErr
+	}
+	return nil
+}
+
+func (f *fakeDocker) upCalls() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for _, c := range f.calls {
+		if slices.Contains(c, "up") {
+			n++
+		}
+	}
+	return n
+}
+
+func up(t *testing.T, f *fakeDocker, timeout time.Duration, specs ...config.Resolved) (progress string, err error) {
+	t.Helper()
+	return upWithBusy(t, f, timeout, busy(), specs...)
+}
+
+func upWithBusy(t *testing.T, f *fakeDocker, timeout time.Duration, inUse func(int) bool, specs ...config.Resolved) (progress string, err error) {
+	t.Helper()
+	oldPoll, oldBusy := pollInterval, portInUse
+	pollInterval, portInUse = time.Millisecond, inUse
+	t.Cleanup(func() { pollInterval, portInUse = oldPoll, oldBusy })
+	var out bytes.Buffer
+	err = Stack{Name: "p", run: f.run}.Up(context.Background(), specs, timeout, &out)
+	return out.String(), err
+}
+
+func healthy(names ...string) []Container {
+	var cs []Container
+	for _, n := range names {
+		cs = append(cs, Container{Service: n, State: "running", Health: "healthy"})
+	}
+	return cs
+}
+
+func TestUpFailsBeforeStartingAnythingWhenAPortIsInUse(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{nil}}
+	_, err := upWithBusy(t, f, time.Second, busy(5432), resolved(t, "postgres", nil))
+	if err == nil || !strings.Contains(err.Error(), "5432") {
+		t.Errorf("error = %v, want the busy port named", err)
+	}
+	if f.upCalls() != 0 {
+		t.Errorf("compose up ran %d times despite the port conflict", f.upCalls())
+	}
+}
+
+func TestUpStartsOnlyTheNamedServicesWithoutRecreatingRunningOnes(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{healthy("postgres")}}
+	if _, err := up(t, f, time.Second, resolved(t, "postgres", nil)); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, c := range f.calls {
+		if slices.Contains(c, "up") {
+			got = c
+		}
+	}
+	if want := []string{"up", "--detach", "--no-recreate"}; !slices.Equal(got[len(got)-3:], want) {
+		t.Errorf("args = %v, want suffix %v", got, want)
+	}
+	if !strings.Contains(f.upStdin, `"postgres"`) || strings.Contains(f.upStdin, `"redis"`) {
+		t.Errorf("definition must hold exactly the named services:\n%s", f.upStdin)
+	}
+}
+
+func TestUpReportsProgressAndSucceedsOnceTheServiceIsHealthy(t *testing.T) {
+	starting := []Container{{Service: "postgres", State: "running", Health: "starting"}}
+	f := &fakeDocker{snapshots: [][]Container{starting, starting, healthy("postgres")}}
+	progress, err := up(t, f, time.Second, resolved(t, "postgres", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.polls < 3 {
+		t.Errorf("returned after %d polls, before the service was healthy", f.polls)
+	}
+	if !strings.Contains(progress, "postgres: starting") || !strings.Contains(progress, "postgres: healthy") {
+		t.Errorf("progress = %q, want starting then healthy lines", progress)
+	}
+}
+
+func TestUpFailsNamingTheUnhealthyServiceAndWhereToLookWhenTheTimeoutPasses(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{
+		{{Service: "postgres", State: "running", Health: "starting"}, {Service: "redis", State: "running", Health: "healthy"}},
+	}}
+	_, err := up(t, f, 30*time.Millisecond, resolved(t, "postgres", nil), resolved(t, "redis", nil))
+	if err == nil {
+		t.Fatal("want a timeout error")
+	}
+	for _, want := range []string{"postgres", "devstack logs <service>", "memory"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q is missing %q", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), "redis") {
+		t.Errorf("error %q names a healthy service", err)
+	}
+}
+
+func TestUpTreatsAMultiContainerServiceAsHealthyOnlyWhenEveryContainerIs(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{{
+		{Service: "elasticsearch", State: "running", Health: "healthy"},
+		{Service: "logstash", State: "running", Health: "healthy"},
+		{Service: "kibana", State: "running", Health: "starting"},
+	}}}
+	_, err := up(t, f, 30*time.Millisecond, resolved(t, "elk", nil))
+	if err == nil || !strings.Contains(err.Error(), "elk") {
+		t.Errorf("error = %v, want elk reported not healthy", err)
+	}
+}
+
+func TestUpFailsNamingTheServiceWhenComposeUpFails(t *testing.T) {
+	f := &fakeDocker{upErr: errors.New("exit status 1"), snapshots: [][]Container{
+		{{Service: "postgres", State: "running", Health: "starting"}},
+	}}
+	_, err := up(t, f, time.Second, resolved(t, "postgres", nil))
+	if err == nil || !strings.Contains(err.Error(), "postgres") || !strings.Contains(err.Error(), "exit status 1") {
+		t.Errorf("error = %v, want postgres and the compose error", err)
+	}
+}
+
+func TestUpFailsEarlyWhenAContainerReportsUnhealthy(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{
+		{{Service: "postgres", State: "running", Health: "unhealthy"}},
+	}}
+	start := time.Now()
+	_, err := up(t, f, time.Minute, resolved(t, "postgres", nil))
+	if err == nil || !strings.Contains(err.Error(), "postgres") || time.Since(start) > 5*time.Second {
+		t.Errorf("error = %v after %v, want an immediate failure naming postgres", err, time.Since(start))
+	}
+}
+
+func TestUpDoesNotReportAHealthyServiceAsStartingAgainWhenTheTimeoutPasses(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{
+		{{Service: "postgres", State: "running", Health: "starting"}, {Service: "redis", State: "running", Health: "healthy"}},
+	}}
+	progress, _ := up(t, f, 30*time.Millisecond, resolved(t, "postgres", nil), resolved(t, "redis", nil))
+	if strings.Contains(progress, "redis: starting") {
+		t.Errorf("redis went back to starting after being healthy:\n%s", progress)
+	}
+}
+
+func TestUpPullsMissingImagesBeforeStartingWithoutTheHealthTimeout(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{healthy("postgres")}}
+	if _, err := up(t, f, time.Second, resolved(t, "postgres", nil)); err != nil {
+		t.Fatal(err)
+	}
+	pull, start := -1, -1
+	for i, c := range f.calls {
+		switch {
+		case slices.Contains(c, "pull") && slices.Contains(c, "missing"):
+			pull = i
+		case slices.Contains(c, "up"):
+			start = i
+		}
+	}
+	if pull < 0 || pull > start {
+		t.Errorf("pull at call %d, up at %d, want pull first (calls: %v)", pull, start, f.calls)
+	}
+	if f.pullTimed {
+		t.Error("image pull ran under the health timeout")
+	}
+}
+
+func TestUpFailsWithoutStartingWhenPullingImagesFails(t *testing.T) {
+	f := &fakeDocker{pullErr: errors.New("exit status 1"), snapshots: [][]Container{nil}}
+	_, err := up(t, f, time.Second, resolved(t, "postgres", nil))
+	if err == nil || !strings.Contains(err.Error(), "pull") || f.upCalls() != 0 {
+		t.Errorf("error = %v, up calls = %d, want a pull error and no start", err, f.upCalls())
+	}
+}
