@@ -245,3 +245,53 @@ func TestLoadRejectsAFileWithMoreThanOneYAMLDocument(t *testing.T) {
 		t.Fatalf("err = %v, want an error mentioning %s", err, FileName)
 	}
 }
+
+func TestResolveRunsAServiceWithReplicaTrueInTheConfigFileAsWriterAndReader(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  postgres:\n    replica: true\n"))
+	got, err := Resolve(nil, f)
+	if err != nil || len(got) != 1 || !got[0].Replica {
+		t.Fatalf("Resolve = %+v, %v; want postgres with Replica set", got, err)
+	}
+}
+
+func TestResolveRunsAServiceSingleNodeWhenReplicaIsFalseOrAbsent(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  postgres:\n    replica: false\n  redis:\n"))
+	got, err := Resolve(nil, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range got {
+		if r.Replica {
+			t.Errorf("%s runs with a replica, want single node", r.Service.Name)
+		}
+	}
+}
+
+func TestResolveRunsServicesNamedOnTheCommandLineSingleNodeEvenWhenTheFileAsksForAReplica(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  postgres:\n    replica: true\n"))
+	got, err := Resolve([]string{"postgres"}, f)
+	if err != nil || len(got) != 1 || got[0].Replica {
+		t.Fatalf("Resolve = %+v, %v; want postgres single node", got, err)
+	}
+}
+
+func TestResolveRejectsReplicaOnAServiceWithoutReplicationNamingTheServiceAndTheSupportedOnes(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  redis:\n    replica: true\n"))
+	_, err := Resolve(nil, f)
+	if err == nil {
+		t.Fatal("want a config error")
+	}
+	for _, want := range []string{FileName, "redis", "replica", "postgres"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q is missing %q", err, want)
+		}
+	}
+}
+
+func TestResolveAllowsOverridingTheReaderPort(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  postgres:\n    replica: true\n    ports:\n      reader: 6543\n"))
+	got, err := Resolve(nil, f)
+	if err != nil || got[0].Values.Port["reader"] != 6543 {
+		t.Fatalf("Resolve = %+v, %v; want reader port 6543", got, err)
+	}
+}

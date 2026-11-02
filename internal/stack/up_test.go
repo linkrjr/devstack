@@ -301,3 +301,54 @@ func TestUpFailsWithoutStartingWhenPullingImagesFails(t *testing.T) {
 		t.Errorf("error = %v, up calls = %d, want a pull error and no start", err, f.upCalls())
 	}
 }
+
+func replicaPostgres(t *testing.T) config.Resolved {
+	t.Helper()
+	sp := resolved(t, "postgres", nil)
+	sp.Replica = true
+	return sp
+}
+
+func TestPortConflictsChecksTheReaderPortOnlyWhenReplicating(t *testing.T) {
+	if err := portConflicts([]config.Resolved{resolved(t, "postgres", nil)}, nil, busy(5433)); err != nil {
+		t.Errorf("single node reported the reader port: %v", err)
+	}
+	err := portConflicts([]config.Resolved{replicaPostgres(t)}, nil, busy(5433))
+	if err == nil || !strings.Contains(err.Error(), "5433") || !strings.Contains(err.Error(), "reader") {
+		t.Errorf("error = %v, want the reader port 5433 and its key named", err)
+	}
+}
+
+func TestUpWaitsForTheReaderAsWellAsTheWriter(t *testing.T) {
+	writer := Container{Service: "postgres", State: "running", Health: "healthy"}
+	f := &fakeDocker{snapshots: [][]Container{
+		{writer, {Service: "postgres-reader", State: "running", Health: "starting"}},
+		{writer, {Service: "postgres-reader", State: "running", Health: "healthy"}},
+	}}
+	if _, err := up(t, f, time.Second, replicaPostgres(t)); err != nil {
+		t.Fatal(err)
+	}
+	if f.polls < 2 {
+		t.Errorf("returned after %d polls, before the reader was healthy", f.polls)
+	}
+}
+
+func TestUpNamesTheReaderWhenOnlyTheReaderIsNotHealthy(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{
+		{{Service: "postgres", State: "running", Health: "healthy"}, {Service: "postgres-reader", State: "running", Health: "starting"}},
+	}}
+	_, err := up(t, f, 30*time.Millisecond, replicaPostgres(t))
+	if err == nil || !strings.Contains(err.Error(), "postgres (reader)") || strings.Contains(err.Error(), "writer") {
+		t.Errorf("error = %v, want postgres (reader) only", err)
+	}
+}
+
+func TestUpNamesTheWriterWhenTheWriterIsUnhealthy(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{
+		{{Service: "postgres", State: "running", Health: "unhealthy"}},
+	}}
+	_, err := up(t, f, time.Minute, replicaPostgres(t))
+	if err == nil || !strings.Contains(err.Error(), "postgres (writer)") {
+		t.Errorf("error = %v, want postgres (writer)", err)
+	}
+}

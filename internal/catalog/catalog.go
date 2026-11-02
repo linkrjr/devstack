@@ -5,6 +5,7 @@ package catalog
 import (
 	"encoding/json"
 	"net/url"
+	"slices"
 	"strings"
 	"text/template"
 )
@@ -19,6 +20,22 @@ type Service struct {
 	Containers  []Container
 	Connection  []Detail
 	Env         []EnvVar
+	// Replica is non-nil when the service can optionally run as a writer
+	// plus one read-only reader.
+	Replica *Replica
+}
+
+// Replica describes a service's optional replication. The service's first
+// container is the writer; with replication on, it runs with WriterEntrypoint
+// next to Reader. The Reader's ports are the service's reader ports (named
+// "reader"), always part of Ports so they can be overridden and listed.
+type Replica struct {
+	WriterEntrypoint []string
+	Reader           Container
+	// Connection replaces Service.Connection and Env is added to Service.Env
+	// while replicating.
+	Connection []Detail
+	Env        []EnvVar
 }
 
 // Container is one image the service runs. Its tag is Service.Version + TagSuffix.
@@ -38,6 +55,9 @@ type Container struct {
 	Entrypoint []string
 	// DependsOn names containers of the same service that must be healthy first.
 	DependsOn []string
+	// Role is "writer" or "reader" for the containers of a replicating
+	// service, empty otherwise.
+	Role string
 }
 
 // Port is a named port. Host is the default host port; project config
@@ -113,13 +133,46 @@ func Render(tmpl string, v Values) (string, error) {
 	return b.String(), nil
 }
 
-// Ports returns every port of every container, in container order.
+// Ports returns every port of every container, in container order, the
+// reader's included.
 func (s Service) Ports() []Port {
 	var out []Port
 	for _, c := range s.Containers {
 		out = append(out, c.Ports...)
 	}
+	if s.Replica != nil {
+		out = append(out, s.Replica.Reader.Ports...)
+	}
 	return out
+}
+
+// Active returns the containers to run: Containers, or with replication
+// the writer (the first container, given WriterEntrypoint) and the reader.
+func (s Service) Active(replica bool) []Container {
+	if !replica || s.Replica == nil {
+		return s.Containers
+	}
+	writer := s.Containers[0]
+	writer.Entrypoint, writer.Role = s.Replica.WriterEntrypoint, "writer"
+	reader := s.Replica.Reader
+	reader.Role = "reader"
+	return append([]Container{writer}, reader)
+}
+
+// ConnectionDetails returns the connection lines for the chosen mode.
+func (s Service) ConnectionDetails(replica bool) []Detail {
+	if replica && s.Replica != nil {
+		return s.Replica.Connection
+	}
+	return s.Connection
+}
+
+// EnvVars returns the env vars for the chosen mode.
+func (s Service) EnvVars(replica bool) []EnvVar {
+	if replica && s.Replica != nil {
+		return append(slices.Clone(s.Env), s.Replica.Env...)
+	}
+	return s.Env
 }
 
 // All returns the built-in services in display order. Health checks are
@@ -172,6 +225,40 @@ func All() []Service {
 			},
 			Env: []EnvVar{
 				{"DATABASE_URL", "postgres://{{userinfo .Cred.user .Cred.password}}@{{.Host}}:{{.Port.postgres}}/{{.Cred.database}}"},
+			},
+			Replica: &Replica{
+				// The image's pg_hba.conf has no rule for replication connections, so
+				// the writer gets its own that adds one.
+				WriterEntrypoint: []string{"/bin/sh", "-c", `printf 'local all all trust\nhost all all all scram-sha-256\nhost replication all all scram-sha-256\n' > /tmp/pg_hba.conf ` +
+					`&& exec docker-entrypoint.sh postgres -c hba_file=/tmp/pg_hba.conf`},
+				Reader: Container{
+					Name: "postgres-reader", Image: "postgres",
+					Ports: []Port{{"reader", 5432, 5433}},
+					// Healthy only while streaming from the writer.
+					HealthCheck: []string{"CMD-SHELL", `test "$(psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "select pg_is_in_recovery() and exists(select 1 from pg_stat_wal_receiver where status = 'streaming')")" = t`},
+					Env: []EnvVar{
+						{"POSTGRES_USER", "{{.Cred.user}}"},
+						{"POSTGRES_PASSWORD", "{{.Cred.password}}"},
+						{"POSTGRES_DB", "{{.Cred.database}}"},
+					},
+					Volume: "/var/lib/postgresql",
+					// Clones the writer on first start (retrying until it accepts
+					// connections), then starts as its standby. The clone's
+					// standby.signal keeps it read-only.
+					Entrypoint: []string{"/bin/sh", "-c", `mkdir -p "$PGDATA" && chown postgres:postgres "$PGDATA" && chmod 700 "$PGDATA" ` +
+						`&& if [ ! -s "$PGDATA/PG_VERSION" ]; then ` +
+						`until PGPASSWORD="$POSTGRES_PASSWORD" gosu postgres pg_basebackup -h postgres -U "$POSTGRES_USER" -D "$PGDATA" -R -X stream; do ` +
+						`rm -rf "$PGDATA"/*; sleep 1; done; fi ` +
+						`&& exec docker-entrypoint.sh postgres`},
+					DependsOn: []string{"postgres"},
+				},
+				Connection: []Detail{
+					{"Writer URL", "postgres://{{userinfo .Cred.user .Cred.password}}@{{.Host}}:{{.Port.postgres}}/{{.Cred.database}}"},
+					{"Reader URL", "postgres://{{userinfo .Cred.user .Cred.password}}@{{.Host}}:{{.Port.reader}}/{{.Cred.database}}"},
+				},
+				Env: []EnvVar{
+					{"DATABASE_READER_URL", "postgres://{{userinfo .Cred.user .Cred.password}}@{{.Host}}:{{.Port.reader}}/{{.Cred.database}}"},
+				},
 			},
 		},
 		{

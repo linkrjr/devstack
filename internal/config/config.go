@@ -35,6 +35,9 @@ type Override struct {
 	Version     *string           `yaml:"version"`
 	Ports       map[string]int    `yaml:"ports"`
 	Credentials map[string]string `yaml:"credentials"`
+	// Replica asks for a writer plus a read-only reader; only services
+	// with catalog.Service.Replica support it.
+	Replica *bool `yaml:"replica"`
 }
 
 // Resolved is a selected service with its effective settings: feed Values
@@ -43,7 +46,20 @@ type Resolved struct {
 	Service catalog.Service
 	Version string
 	Values  catalog.Values
+	// Replica runs the service as writer and reader (see catalog.Service.Replica).
+	// Resolve sets it only for services selected by the config file, never for
+	// names given in args; callers that ask the user may set it.
+	Replica bool
 }
+
+// Containers are the containers this selection runs.
+func (r Resolved) Containers() []catalog.Container { return r.Service.Active(r.Replica) }
+
+// Connection are the connection details this selection shows.
+func (r Resolved) Connection() []catalog.Detail { return r.Service.ConnectionDetails(r.Replica) }
+
+// Env are the env vars this selection prints.
+func (r Resolved) Env() []catalog.EnvVar { return r.Service.EnvVars(r.Replica) }
 
 // Load reads FileName from dir. It returns nil, nil when there is no file.
 func Load(dir string) (*File, error) {
@@ -83,7 +99,8 @@ func Resolve(args []string, f *File) ([]Resolved, error) {
 	}
 
 	names := args
-	if len(names) == 0 {
+	fromFile := len(args) == 0
+	if fromFile {
 		for n := range overrides {
 			names = append(names, n)
 		}
@@ -108,6 +125,7 @@ func Resolve(args []string, f *File) ([]Resolved, error) {
 		for k, v := range o.Credentials {
 			r.Values.Cred[k] = v
 		}
+		r.Replica = fromFile && o.Replica != nil && *o.Replica
 		out = append(out, r)
 	}
 	return out, nil
@@ -160,6 +178,9 @@ func (o Override) validate(s catalog.Service) error {
 	if o.Version != nil && *o.Version == "" {
 		return fmt.Errorf("%s: version must not be empty", name)
 	}
+	if o.Replica != nil && s.Replica == nil {
+		return fmt.Errorf("%s: replica is not supported (only %s)", name, replicaServices())
+	}
 	for k, p := range o.Ports {
 		if _, ok := d.Port[k]; !ok {
 			return fmt.Errorf("%s: unknown port %q (valid: %s)", name, k, keys(d.Port))
@@ -188,6 +209,17 @@ func (o Override) validate(s catalog.Service) error {
 		}
 	}
 	return nil
+}
+
+// replicaServices names the catalog services that support replica.
+func replicaServices() string {
+	var names []string
+	for _, s := range catalog.All() {
+		if s.Replica != nil {
+			names = append(names, s.Name)
+		}
+	}
+	return strings.Join(names, ", ")
 }
 
 func keys[V any](m map[string]V) string {

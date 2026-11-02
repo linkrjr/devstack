@@ -285,3 +285,67 @@ func TestLogsFailsWhenDockerIsUnavailable(t *testing.T) {
 		t.Errorf("code=%d stderr=%q", code, errOut)
 	}
 }
+
+func TestStatusShowsWriterAndReaderURLsWhenTheProjectRunsAReader(t *testing.T) {
+	inProjectWithContainers(t, healthy("postgres"), healthy("postgres-reader"))
+	_, out, _ := run("status")
+	for _, want := range []string{"postgres (running)", "Writer URL: postgres://postgres:postgres@localhost:5432/postgres", "Reader URL: postgres://postgres:postgres@localhost:5433/postgres"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestStatusShowsASingleURLWhenTheProjectRunsNoReader(t *testing.T) {
+	dir := inProjectWithContainers(t, healthy("postgres"))
+	writeConfig(t, dir, "services:\n  postgres:\n    replica: true\n")
+	_, out, _ := run("status")
+	if strings.Contains(out, "Reader URL") {
+		t.Errorf("status shows a reader that is not running:\n%s", out)
+	}
+}
+
+func TestStatusShowsTheWorseStateOfWriterAndReader(t *testing.T) {
+	inProjectWithContainers(t, healthy("postgres"), stack.Container{Service: "postgres-reader", State: "running", Health: "unhealthy"})
+	_, out, _ := run("status")
+	if first := strings.Split(out, "\n")[0]; first != "postgres (unhealthy)" {
+		t.Errorf("first line = %q, want postgres (unhealthy)", first)
+	}
+}
+
+func TestStatusReportsAStoppedReaderNextToARunningWriterAsUnhealthy(t *testing.T) {
+	inProjectWithContainers(t, healthy("postgres"), stack.Container{Service: "postgres-reader", State: "exited"})
+	_, out, _ := run("status")
+	if first := strings.Split(out, "\n")[0]; first != "postgres (unhealthy)" {
+		t.Errorf("first line = %q, want postgres (unhealthy)", first)
+	}
+}
+
+func TestEnvAddsTheReaderURLWhenTheProjectRunsAReader(t *testing.T) {
+	inProjectWithContainers(t, healthy("postgres"), healthy("postgres-reader"))
+	_, out, _ := run("env")
+	want := "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres\nDATABASE_READER_URL=postgres://postgres:postgres@localhost:5433/postgres\n"
+	if out != want {
+		t.Errorf("env = %q, want %q", out, want)
+	}
+}
+
+func TestEnvPrintsOnlyTheWriterURLWhenTheProjectRunsNoReader(t *testing.T) {
+	inProjectWithContainers(t, healthy("postgres"))
+	_, out, _ := run("env")
+	if strings.Contains(out, "DATABASE_READER_URL") {
+		t.Errorf("env has a reader key without a reader:\n%s", out)
+	}
+}
+
+func TestLogsFollowsWriterAndReaderOfAReplicatingService(t *testing.T) {
+	inProjectWithContainers(t, healthy("postgres"), healthy("postgres-reader"))
+	var got []string
+	followLogs = func(_ context.Context, _ string, _ io.Writer, services ...string) error { got = services; return nil }
+	if code, _, errOut := run("logs", "postgres"); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	if want := []string{"postgres", "postgres-reader"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("followed %v, want %v", got, want)
+	}
+}

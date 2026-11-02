@@ -58,6 +58,15 @@ func TestNoArgumentsPrintsUsageAndExitsZero(t *testing.T) {
 	}
 }
 
+func TestListNotesThatTheReaderPortIsUsedOnlyWithReplication(t *testing.T) {
+	_, out, _ := run("list")
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "postgres") && !strings.Contains(line, "5432,5433 (5433 only with replica)") {
+			t.Errorf("postgres line = %q, want ports 5432,5433 (5433 only with replica)", line)
+		}
+	}
+}
+
 func TestUnknownCommandFailsNamingItAndShowingUsage(t *testing.T) {
 	code, _, errOut := run("bogus")
 	if code == 0 || !strings.Contains(errOut, `unknown command "bogus"`) || !strings.Contains(errOut, "Usage: devstack <command>") {

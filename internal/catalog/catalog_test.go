@@ -220,3 +220,81 @@ func containerByName(t *testing.T, service, container string) Container {
 	t.Fatalf("no container %q in %q", container, service)
 	return Container{}
 }
+
+func service(t *testing.T, name string) Service {
+	t.Helper()
+	for _, s := range All() {
+		if s.Name == name {
+			return s
+		}
+	}
+	t.Fatalf("no service %q", name)
+	return Service{}
+}
+
+func TestPostgresSupportsReplicationWithAReaderOnPort5433(t *testing.T) {
+	s := service(t, "postgres")
+	if s.Replica == nil {
+		t.Fatal("postgres declares no replication support")
+	}
+	if got := s.Defaults().Port["reader"]; got != 5433 {
+		t.Errorf("default reader port = %d, want 5433", got)
+	}
+}
+
+func TestServicesWithoutReplicationDeclareNone(t *testing.T) {
+	if service(t, "redis").Replica != nil {
+		t.Error("redis must not support replication")
+	}
+}
+
+func TestActiveContainersAreTheSingleNodeOnesWhenNotReplicating(t *testing.T) {
+	s := service(t, "postgres")
+	got := s.Active(false)
+	if len(got) != 1 || got[0].Name != "postgres" || got[0].Role != "" || len(got[0].Entrypoint) != 0 {
+		t.Errorf("single-node containers = %+v, want the plain postgres container", got)
+	}
+}
+
+func TestActiveContainersAreAWriterAndAReaderWhenReplicating(t *testing.T) {
+	got := service(t, "postgres").Active(true)
+	if len(got) != 2 || got[0].Name != "postgres" || got[0].Role != "writer" || got[1].Name != "postgres-reader" || got[1].Role != "reader" {
+		t.Fatalf("replicating containers = %+v, want writer postgres then reader postgres-reader", got)
+	}
+	if len(got[0].Entrypoint) == 0 {
+		t.Error("the writer must be configured to accept replication connections")
+	}
+	if !reflect.DeepEqual(got[1].DependsOn, []string{"postgres"}) {
+		t.Errorf("reader depends on %v, want the writer", got[1].DependsOn)
+	}
+}
+
+func TestReplicatingConnectionShowsWriterAndReaderURLsAndEnvAddsTheReaderURL(t *testing.T) {
+	s := service(t, "postgres")
+	v := s.Defaults()
+	var urls []string
+	for _, d := range s.ConnectionDetails(true) {
+		r, err := Render(d.Template, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		urls = append(urls, d.Label+"="+r)
+	}
+	want := []string{
+		"Writer URL=postgres://postgres:postgres@localhost:5432/postgres",
+		"Reader URL=postgres://postgres:postgres@localhost:5433/postgres",
+	}
+	if !reflect.DeepEqual(urls, want) {
+		t.Errorf("replicating connection = %v, want %v", urls, want)
+	}
+	var keys []string
+	for _, e := range s.EnvVars(true) {
+		keys = append(keys, e.Key)
+	}
+	if !reflect.DeepEqual(keys, []string{"DATABASE_URL", "DATABASE_READER_URL"}) {
+		t.Errorf("replicating env keys = %v", keys)
+	}
+	if got := s.EnvVars(false); len(got) != 1 || got[0].Key != "DATABASE_URL" {
+		t.Errorf("single-node env = %v, want only DATABASE_URL", got)
+	}
+}
