@@ -1,0 +1,193 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/linkrjr/infrastructure/internal/catalog"
+	"github.com/linkrjr/infrastructure/internal/config"
+	"github.com/linkrjr/infrastructure/internal/stack"
+)
+
+// Swapped in tests.
+var (
+	containers = listContainers
+	followLogs = streamLogs
+)
+
+func listContainers(ctx context.Context, dir string) ([]stack.Container, error) {
+	return stack.ForDir(dir).Containers(ctx)
+}
+
+func streamLogs(ctx context.Context, dir string, stdout io.Writer, services ...string) error {
+	return stack.ForDir(dir).Logs(ctx, stdout, stdout, services...)
+}
+
+// projectService is a catalog service present in the current project's
+// stack, with its effective settings and state.
+type projectService struct {
+	config.Resolved
+	State string
+}
+
+// projectServices lists the services in the current folder's stack in
+// catalog order. Overrides come from the folder's devstack.yaml.
+func projectServices() ([]projectService, error) {
+	dir, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
+	cs, err := containers(context.Background(), dir)
+	if err != nil {
+		return nil, err
+	}
+	states := serviceStates(cs)
+	if len(states) == 0 {
+		return nil, nil
+	}
+	var names []string
+	for n := range states {
+		names = append(names, n)
+	}
+	file, err := config.Load(dir)
+	if err != nil {
+		return nil, err
+	}
+	// Naming the services makes them win over the file's service list, so a
+	// service started from the command line still gets the file's overrides.
+	resolved, err := config.Resolve(names, file)
+	if err != nil {
+		return nil, err
+	}
+	var out []projectService
+	for _, r := range resolved {
+		out = append(out, projectService{r, states[r.Service.Name]})
+	}
+	return out, nil
+}
+
+// serviceStates folds container states into one state per catalog service:
+// running, starting, unhealthy or stopped. Containers that belong to no
+// catalog service are ignored.
+func serviceStates(cs []stack.Container) map[string]string {
+	owner := map[string]string{}
+	for _, s := range catalog.All() {
+		for _, c := range s.Containers {
+			owner[c.Name] = s.Name
+		}
+	}
+	// running, starting, unhealthy, stopped counts per service.
+	type tally struct{ running, starting, unhealthy, stopped int }
+	tallies := map[string]*tally{}
+	for _, c := range cs {
+		name, ok := owner[c.Service]
+		if !ok {
+			continue
+		}
+		t := tallies[name]
+		if t == nil {
+			t = &tally{}
+			tallies[name] = t
+		}
+		switch {
+		case c.State != "running":
+			t.stopped++
+		case c.Health == "unhealthy":
+			t.unhealthy++
+		case c.Health == "starting":
+			t.starting++
+		default:
+			t.running++
+		}
+	}
+	out := map[string]string{}
+	for name, t := range tallies {
+		switch {
+		case t.unhealthy > 0 || (t.stopped > 0 && t.running+t.starting > 0):
+			out[name] = "unhealthy"
+		case t.stopped > 0:
+			out[name] = "stopped"
+		case t.starting > 0:
+			out[name] = "starting"
+		default:
+			out[name] = "running"
+		}
+	}
+	return out
+}
+
+func status(_ []string, stdout io.Writer) error {
+	svcs, err := projectServices()
+	if err != nil {
+		return err
+	}
+	if len(svcs) == 0 {
+		fmt.Fprintln(stdout, "No services running in this project.")
+		return nil
+	}
+	for _, s := range svcs {
+		fmt.Fprintf(stdout, "%s (%s)\n", s.Service.Name, s.State)
+		for _, d := range s.Service.Connection {
+			v, err := catalog.Render(d.Template, s.Values)
+			if err != nil {
+				return fmt.Errorf("%s %s: %w", s.Service.Name, d.Label, err)
+			}
+			fmt.Fprintf(stdout, "  %s: %s\n", d.Label, v)
+		}
+	}
+	return nil
+}
+
+func env(_ []string, stdout io.Writer) error {
+	svcs, err := projectServices()
+	if err != nil {
+		return err
+	}
+	for _, s := range svcs {
+		if s.State == "stopped" {
+			continue
+		}
+		for _, e := range s.Service.Env {
+			v, err := catalog.Render(e.Template, s.Values)
+			if err != nil {
+				return fmt.Errorf("%s %s: %w", s.Service.Name, e.Key, err)
+			}
+			fmt.Fprintln(stdout, envLine(e.Key, v))
+		}
+	}
+	return nil
+}
+
+// envLine is KEY=VALUE for a .env file, quoted only when the value would be misread.
+func envLine(key, value string) string {
+	if !strings.ContainsAny(value, " \t#'\"$\\`") {
+		return key + "=" + value
+	}
+	if !strings.Contains(value, "'") {
+		return key + "='" + value + "'"
+	}
+	return key + `="` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "$", `\$`).Replace(value) + `"`
+}
+
+func logs(args []string, stdout io.Writer) error {
+	var containerNames []string
+	if len(args) > 0 {
+		svcs, err := config.Resolve(args, nil)
+		if err != nil {
+			return err
+		}
+		for _, s := range svcs {
+			for _, c := range s.Service.Containers {
+				containerNames = append(containerNames, c.Name)
+			}
+		}
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	return followLogs(context.Background(), dir, stdout, containerNames...)
+}
