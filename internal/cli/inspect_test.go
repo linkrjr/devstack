@@ -166,6 +166,21 @@ func TestEnvPrintsKeyValueLinesOfEachRunningService(t *testing.T) {
 	}
 }
 
+func TestEnvPrintsOllamaHostForOllama(t *testing.T) {
+	inProjectWithContainers(t, healthy("ollama"))
+	if _, out, _ := run("env"); out != "OLLAMA_HOST=http://localhost:11434\n" {
+		t.Errorf("out = %q", out)
+	}
+}
+
+func TestStatusListsTheConfiguredOllamaModels(t *testing.T) {
+	dir := inProjectWithContainers(t, healthy("ollama"))
+	writeConfig(t, dir, "services:\n  ollama:\n    models: [llama3.2, qwen3]\n")
+	if _, out, _ := run("status"); !strings.Contains(out, "  Models: llama3.2, qwen3\n") {
+		t.Errorf("out = %q", out)
+	}
+}
+
 func TestEnvPrintsNothingAndSucceedsWhenNothingIsRunning(t *testing.T) {
 	inProjectWithContainers(t, stack.Container{Service: "redis", State: "exited"})
 	if code, out, errOut := run("env"); code != 0 || out != "" || errOut != "" {

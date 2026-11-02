@@ -5,6 +5,11 @@ package stack
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -121,5 +126,81 @@ func TestPostgresReplicaStreamsWritesToAReadOnlyReader(t *testing.T) {
 	}
 	if out, err := psql("postgres-reader", "insert into t values (1)"); err == nil || !strings.Contains(out, "read-only") {
 		t.Errorf("write to the reader = %q, %v; want a read-only transaction error", out, err)
+	}
+}
+
+// sendBeatsEvent writes one event as a Lumberjack v2 frame and waits for the acknowledgement.
+func sendBeatsEvent(t *testing.T, addr, message string) {
+	t.Helper()
+	conn, err := net.DialTimeout("tcp", addr, 10*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
+	payload := fmt.Sprintf(`{"message":%q}`, message)
+	var frame bytes.Buffer
+	frame.WriteString("2W")
+	_ = binary.Write(&frame, binary.BigEndian, uint32(1)) // window size
+	frame.WriteString("2J")
+	_ = binary.Write(&frame, binary.BigEndian, uint32(1)) // sequence number
+	_ = binary.Write(&frame, binary.BigEndian, uint32(len(payload)))
+	frame.WriteString(payload)
+	if _, err := conn.Write(frame.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	ack := make([]byte, 6)
+	if _, err := io.ReadFull(conn, ack); err != nil || string(ack[:2]) != "2A" {
+		t.Fatalf("beats ack = %q, %v", ack, err)
+	}
+}
+
+func TestLogstashForwardsABeatsEventToElasticsearchAndTheLogs(t *testing.T) {
+	ctx := context.Background()
+	if err := CheckDocker(ctx); err != nil {
+		t.Skip(err)
+	}
+	sp := spec(t, "elk")
+	for name, port := range sp.Values.Port {
+		sp.Values.Port[name] = port + 20000
+	}
+	s := Stack{Name: "devstack-itest-elk-forward", run: execDocker}
+	file, err := Definition(s.Name, []config.Resolved{sp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Compose(ctx, file, &bytes.Buffer{}, &bytes.Buffer{}, "down", "--volumes") })
+	var out bytes.Buffer
+	up, cancel := context.WithTimeout(ctx, 6*time.Minute)
+	defer cancel()
+	if err := s.Compose(up, file, &out, &out, "up", "--detach", "--wait", "--wait-timeout", "300"); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+
+	marker := fmt.Sprintf("devstackmarker%d", time.Now().UnixNano())
+	sendBeatsEvent(t, fmt.Sprintf("127.0.0.1:%d", sp.Values.Port["logstash"]), marker)
+
+	search := fmt.Sprintf("http://127.0.0.1:%d/_search?q=message:%s", sp.Values.Port["elasticsearch"], marker)
+	deadline := time.Now().Add(60 * time.Second)
+	inElasticsearch, inLogs := false, false
+	for time.Now().Before(deadline) && !(inElasticsearch && inLogs) {
+		time.Sleep(2 * time.Second)
+		if req, err := http.NewRequest(http.MethodGet, search, nil); err == nil {
+			req.SetBasicAuth("elastic", sp.Values.Cred["password"])
+			if resp, err := http.DefaultClient.Do(req); err == nil {
+				body, _ := io.ReadAll(resp.Body)
+				resp.Body.Close()
+				inElasticsearch = strings.Contains(string(body), `"value":1`)
+			}
+		}
+		var logs bytes.Buffer
+		_ = s.Compose(ctx, file, &logs, &logs, "logs", "--no-color", "logstash")
+		inLogs = strings.Contains(logs.String(), marker)
+	}
+	if !inElasticsearch {
+		t.Errorf("event %s was not found in Elasticsearch", marker)
+	}
+	if !inLogs {
+		t.Errorf("event %s was not printed in the logstash logs", marker)
 	}
 }
