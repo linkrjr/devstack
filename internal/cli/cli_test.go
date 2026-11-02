@@ -38,6 +38,7 @@ func TestListPrintsNameVersionPortsAndDescriptionForEachService(t *testing.T) {
 		"vault":     {"1.21", "8200", "Vault"},
 		"kafka":     {"4.2.2", "9092", "Kafka"},
 		"forgejo":   {"17", "3000,2222", "git forge"},
+		"ollama":    {"0.40.13", "11434", "LLM"},
 	}
 	for _, line := range lines[1:] {
 		name := strings.Fields(line)[0]

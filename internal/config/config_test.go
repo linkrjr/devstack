@@ -245,3 +245,55 @@ func TestLoadRejectsAFileWithMoreThanOneYAMLDocument(t *testing.T) {
 		t.Fatalf("err = %v, want an error mentioning %s", err, FileName)
 	}
 }
+
+func TestResolveUsesTheDefaultOllamaModelWhenNoneAreConfigured(t *testing.T) {
+	got, err := Resolve([]string{"ollama"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"llama3.2"}; !reflect.DeepEqual(got[0].Values.Models, want) {
+		t.Errorf("models = %v, want %v", got[0].Values.Models, want)
+	}
+}
+
+func TestResolveCarriesConfiguredModelsInOrderPullingDuplicatesOnce(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  ollama:\n    models: [b, a, b, c, a]\n"))
+	got, err := Resolve(nil, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"b", "a", "c"}; !reflect.DeepEqual(got[0].Values.Models, want) {
+		t.Errorf("models = %v, want %v", got[0].Values.Models, want)
+	}
+}
+
+func TestResolveDoesNotShareTheCatalogDefaultModelsBetweenCalls(t *testing.T) {
+	first, _ := Resolve([]string{"ollama"}, nil)
+	first[0].Values.Models[0] = "changed"
+	second, _ := Resolve([]string{"ollama"}, nil)
+	if second[0].Values.Models[0] != "llama3.2" {
+		t.Errorf("default models were mutated: %v", second[0].Values.Models)
+	}
+}
+
+func TestResolveRejectsInvalidModelsNamingTheService(t *testing.T) {
+	tests := map[string]struct{ body, want string }{
+		"models on a service that takes none": {"services:\n  redis:\n    models: [llama3.2]\n", "redis: models is only supported for ollama"},
+		"empty models list":                   {"services:\n  ollama:\n    models: []\n", "ollama: models must not be empty"},
+		"blank model name":                    {"services:\n  ollama:\n    models: [\"\"]\n", "ollama: model names must not be empty"},
+		"whitespace-only model name":          {"services:\n  ollama:\n    models: [\"  \"]\n", "ollama: model names must not be empty"},
+		"models key with no value":            {"services:\n  ollama:\n    models:\n", "ollama: models must not be empty"},
+		"models that is not a list":           {"services:\n  ollama:\n    models: llama3.2\n", "ollama: models must be a list of names"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			f, err := Load(writeConfig(t, tt.body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Resolve(nil, f); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want it to contain %q", err, tt.want)
+			}
+		})
+	}
+}
