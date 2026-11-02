@@ -255,7 +255,14 @@ func All() []Service {
 					Name: "logstash", Image: "docker.elastic.co/logstash/logstash",
 					Ports:       []Port{{"logstash", 5044, 5044}},
 					HealthCheck: []string{"CMD-SHELL", "curl -fs http://localhost:9600"},
-					Env:         []EnvVar{{"LS_JAVA_OPTS", "-Xms256m -Xmx256m"}},
+					Env: []EnvVar{
+						{"LS_JAVA_OPTS", "-Xms256m -Xmx256m"},
+						// Logstash substitutes ${ELASTIC_PASSWORD} itself, so the password needs no quoting here.
+						{"CONFIG_STRING", `input { beats { port => 5044 } } ` +
+							`output { elasticsearch { hosts => ["http://elasticsearch:9200"] user => "elastic" password => "${ELASTIC_PASSWORD}" } stdout { } }`},
+						{"ELASTIC_PASSWORD", "{{.Cred.password}}"},
+					},
+					DependsOn: []string{"elasticsearch"},
 				},
 				{
 					Name: "kibana", Image: "docker.elastic.co/kibana/kibana",

@@ -127,6 +127,45 @@ func TestKibanaWaitsForElasticsearch(t *testing.T) {
 	}
 }
 
+func TestLogstashWaitsForElasticsearch(t *testing.T) {
+	if got := containerByName(t, "elk", "logstash").DependsOn; !reflect.DeepEqual(got, []string{"elasticsearch"}) {
+		t.Errorf("logstash DependsOn = %v, want [elasticsearch]", got)
+	}
+}
+
+func logstashEnv(t *testing.T, key string) string {
+	t.Helper()
+	for _, e := range containerByName(t, "elk", "logstash").Env {
+		if e.Key == key {
+			got, err := Render(e.Template, byName(t, "elk").Defaults())
+			if err != nil {
+				t.Fatal(err)
+			}
+			return got
+		}
+	}
+	t.Fatalf("logstash has no env %s", key)
+	return ""
+}
+
+func TestLogstashPipelineReadsBeatsAndWritesToElasticsearchAndStdout(t *testing.T) {
+	cfg := logstashEnv(t, "CONFIG_STRING")
+	for _, want := range []string{"beats { port => 5044 }", `hosts => ["http://elasticsearch:9200"]`, `user => "elastic"`, "stdout"} {
+		if !strings.Contains(cfg, want) {
+			t.Errorf("pipeline lacks %q:\n%s", want, cfg)
+		}
+	}
+}
+
+func TestLogstashPipelineTakesThePasswordFromTheEnvironmentSoSpecialCharactersSurvive(t *testing.T) {
+	if cfg := logstashEnv(t, "CONFIG_STRING"); !strings.Contains(cfg, `password => "${ELASTIC_PASSWORD}"`) {
+		t.Errorf("pipeline does not reference ${ELASTIC_PASSWORD}:\n%s", cfg)
+	}
+	if got := logstashEnv(t, "ELASTIC_PASSWORD"); got != "changeme" {
+		t.Errorf("ELASTIC_PASSWORD = %q, want the configured password", got)
+	}
+}
+
 func TestKibanaPasswordIsRenderedAsAJSONStringSoQuotesAndBackslashesSurvive(t *testing.T) {
 	c := containerByName(t, "elk", "kibana")
 	v := byName(t, "elk").Defaults()
