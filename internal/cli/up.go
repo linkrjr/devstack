@@ -90,7 +90,7 @@ func printConnectionDetails(w io.Writer, specs []config.Resolved) error {
 	fmt.Fprintln(w, "\nAll services are healthy.")
 	for _, sp := range specs {
 		fmt.Fprintf(w, "\n%s\n", sp.Service.Name)
-		for _, d := range sp.Service.Connection {
+		for _, d := range sp.Connection() {
 			v, err := catalog.Render(d.Template, sp.Values)
 			if err != nil {
 				return fmt.Errorf("%s %s: %w", sp.Service.Name, d.Label, err)

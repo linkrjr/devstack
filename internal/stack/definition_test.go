@@ -172,3 +172,56 @@ func TestDefinitionFailsOnATemplateThatDoesNotRender(t *testing.T) {
 		t.Error("want error for missing credential, got nil")
 	}
 }
+
+func replicating(t *testing.T, name string) config.Resolved {
+	t.Helper()
+	sp := spec(t, name)
+	sp.Replica = true
+	return sp
+}
+
+func TestDefinitionHasOnlyTheWriterWhenNotReplicating(t *testing.T) {
+	f := definition(t, "p", spec(t, "postgres"))
+	if _, ok := f.Services["postgres-reader"]; ok || len(f.Services["postgres"].Entrypoint) != 0 {
+		t.Errorf("single-node definition = %+v, want a plain postgres only", f.Services)
+	}
+}
+
+func TestDefinitionAddsAReaderWithItsOwnVolumeAndPortWhenReplicating(t *testing.T) {
+	f := definition(t, "p", replicating(t, "postgres"))
+	reader, ok := f.Services["postgres-reader"]
+	if !ok {
+		t.Fatalf("no postgres-reader in %v", f.Services)
+	}
+	if !reflect.DeepEqual(reader.Ports, []string{"127.0.0.1:5433:5432"}) {
+		t.Errorf("reader ports = %v", reader.Ports)
+	}
+	if !reflect.DeepEqual(reader.Volumes, []string{"postgres-reader-data:/var/lib/postgresql"}) || f.Services["postgres"].Volumes[0] != "postgres-data:/var/lib/postgresql" {
+		t.Errorf("volumes: reader %v, writer %v; want separate volumes, the writer's name unchanged", reader.Volumes, f.Services["postgres"].Volumes)
+	}
+	if _, ok := f.Volumes["postgres-reader-data"]; !ok {
+		t.Errorf("top-level volumes = %v, want postgres-reader-data", f.Volumes)
+	}
+}
+
+func TestDefinitionMakesTheReaderWaitForAHealthyWriter(t *testing.T) {
+	f := definition(t, "p", replicating(t, "postgres"))
+	if got := f.Services["postgres-reader"].DependsOn["postgres"].Condition; got != "service_healthy" {
+		t.Errorf("reader depends_on condition = %q, want service_healthy", got)
+	}
+}
+
+func TestDefinitionPublishesTheOverriddenReaderPort(t *testing.T) {
+	sp := replicating(t, "postgres")
+	sp.Values.Port["reader"] = 6543
+	if got := definition(t, "p", sp).Services["postgres-reader"].Ports; !reflect.DeepEqual(got, []string{"127.0.0.1:6543:5432"}) {
+		t.Errorf("reader ports = %v", got)
+	}
+}
+
+func TestDefinitionKeepsDollarSignsOfTheReaderScriptsLiteral(t *testing.T) {
+	f := definition(t, "p", replicating(t, "postgres"))
+	if script := f.Services["postgres-reader"].Entrypoint[2]; !strings.Contains(script, `"$$PGDATA"`) {
+		t.Errorf("reader entrypoint %q does not escape $PGDATA for Compose", script)
+	}
+}
