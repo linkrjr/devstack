@@ -12,7 +12,7 @@ func TestAllReturnsEveryV1ServiceInOrder(t *testing.T) {
 	for _, s := range All() {
 		got = append(got, s.Name)
 	}
-	want := []string{"floci-aws", "postgres", "redis", "rabbitmq", "mailpit", "elk", "vault", "kafka", "forgejo"}
+	want := []string{"floci-aws", "postgres", "redis", "rabbitmq", "mailpit", "elk", "vault", "kafka", "forgejo", "ollama"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("service names = %v, want %v", got, want)
 	}
@@ -102,7 +102,7 @@ func TestEveryContainerEnvRendersWithDefaultValues(t *testing.T) {
 }
 
 func TestServicesKeepingDataDeclareAVolume(t *testing.T) {
-	for _, name := range []string{"floci-aws", "postgres", "redis", "rabbitmq", "mailpit", "kafka", "forgejo"} {
+	for _, name := range []string{"floci-aws", "postgres", "redis", "rabbitmq", "mailpit", "kafka", "forgejo", "ollama"} {
 		if v := byName(t, name).Containers[0].Volume; v == "" {
 			t.Errorf("%s: no volume, data would not survive down/up", name)
 		}
@@ -196,6 +196,49 @@ func TestContainerRefAppendsTagSuffixToVersion(t *testing.T) {
 	c := byName(t, "rabbitmq").Containers[0]
 	if got, want := c.Ref("4"), "rabbitmq:4-management"; got != want {
 		t.Errorf("Ref = %q, want %q", got, want)
+	}
+}
+
+func TestOllamaDefaultsToLlama32AndRendersItsAPIAndModelDetails(t *testing.T) {
+	s := byName(t, "ollama")
+	v := s.Defaults()
+	if !reflect.DeepEqual(v.Models, []string{"llama3.2"}) {
+		t.Fatalf("default models = %v, want [llama3.2]", v.Models)
+	}
+	got := map[string]string{}
+	for _, d := range s.Connection {
+		r, err := Render(d.Template, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[d.Label] = r
+	}
+	if got["API"] != "http://localhost:11434" || got["Models"] != "llama3.2" {
+		t.Errorf("connection = %v", got)
+	}
+}
+
+func TestOllamaModelsDetailListsEveryModelCommaSeparated(t *testing.T) {
+	v := byName(t, "ollama").Defaults()
+	v.Models = []string{"a", "b"}
+	if got, err := Render("{{join .Models \", \"}}", v); err != nil || got != "a, b" {
+		t.Errorf("got %q, %v; want %q", got, err, "a, b")
+	}
+}
+
+func TestOllamaEnvPrintsOllamaHost(t *testing.T) {
+	s := byName(t, "ollama")
+	got, err := Render(s.Env[0].Template, s.Defaults())
+	if err != nil || s.Env[0].Key != "OLLAMA_HOST" || got != "http://localhost:11434" {
+		t.Errorf("%s = %q, %v", s.Env[0].Key, got, err)
+	}
+}
+
+func TestOnlyOllamaDeclaresDefaultModels(t *testing.T) {
+	for _, s := range All() {
+		if has := len(s.Models) > 0; has != (s.Name == "ollama") {
+			t.Errorf("%s: declares models = %v", s.Name, has)
+		}
 	}
 }
 

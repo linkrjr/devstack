@@ -23,8 +23,8 @@ func TestListPrintsNameVersionPortsAndDescriptionForEachService(t *testing.T) {
 		t.Fatalf("exit code = %d, want 0", code)
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if len(lines) != 10 { // header + 9 services
-		t.Fatalf("got %d lines, want 10:\n%s", len(lines), out)
+	if len(lines) != 11 { // header + 10 services
+		t.Fatalf("got %d lines, want 11:\n%s", len(lines), out)
 	}
 	want := map[string][]string{
 		"floci-aws": {"2.4.0", "4566", "Local AWS API emulator"},
@@ -36,6 +36,7 @@ func TestListPrintsNameVersionPortsAndDescriptionForEachService(t *testing.T) {
 		"vault":     {"1.21", "8200", "Vault"},
 		"kafka":     {"4.2.2", "9092", "Kafka"},
 		"forgejo":   {"17", "3000,2222", "git forge"},
+		"ollama":    {"0.40.13", "11434", "LLM"},
 	}
 	for _, line := range lines[1:] {
 		name := strings.Fields(line)[0]

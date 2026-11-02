@@ -35,6 +35,8 @@ type Override struct {
 	Version     *string           `yaml:"version"`
 	Ports       map[string]int    `yaml:"ports"`
 	Credentials map[string]string `yaml:"credentials"`
+	// Models is a pointer so an explicit empty list is told apart from no key.
+	Models *[]string `yaml:"models"`
 }
 
 // Resolved is a selected service with its effective settings: feed Values
@@ -108,6 +110,9 @@ func Resolve(args []string, f *File) ([]Resolved, error) {
 		for k, v := range o.Credentials {
 			r.Values.Cred[k] = v
 		}
+		if o.Models != nil {
+			r.Values.Models = unique(*o.Models)
+		}
 		out = append(out, r)
 	}
 	return out, nil
@@ -160,6 +165,16 @@ func (o Override) validate(s catalog.Service) error {
 	if o.Version != nil && *o.Version == "" {
 		return fmt.Errorf("%s: version must not be empty", name)
 	}
+	if o.Models != nil {
+		switch {
+		case len(s.Models) == 0:
+			return fmt.Errorf("%s: models is only supported for ollama", name)
+		case len(*o.Models) == 0:
+			return fmt.Errorf("%s: models must not be empty", name)
+		case slices.Contains(*o.Models, ""):
+			return fmt.Errorf("%s: model names must not be empty", name)
+		}
+	}
 	for k, p := range o.Ports {
 		if _, ok := d.Port[k]; !ok {
 			return fmt.Errorf("%s: unknown port %q (valid: %s)", name, k, keys(d.Port))
@@ -188,6 +203,17 @@ func (o Override) validate(s catalog.Service) error {
 		}
 	}
 	return nil
+}
+
+// unique drops repeated names, keeping the first occurrence of each in order.
+func unique(names []string) []string {
+	var out []string
+	for _, n := range names {
+		if !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 func keys[V any](m map[string]V) string {
