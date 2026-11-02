@@ -66,7 +66,8 @@ func portConflicts(specs []config.Resolved, running map[string]bool, inUse func(
 // pollInterval is how often Up checks container health; swapped in tests.
 var pollInterval = 2 * time.Second
 
-// Up starts the services in specs and returns once every one is healthy.
+// Up starts the services in specs and returns once every one is healthy and
+// every model they list is pulled; pulling is not bound by timeout.
 // Containers already running are left alone, and their ports are not
 // treated as conflicts. Progress lines go to progress.
 func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Duration, progress io.Writer) error {
@@ -140,7 +141,7 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 			if composeErr != nil {
 				return fmt.Errorf("docker compose up failed: %w: %s", composeErr, strings.TrimSpace(composeOut.String()))
 			}
-			return nil
+			return s.pullModels(parent, specs, progress)
 		}
 		if parent.Err() != nil {
 			return parent.Err()

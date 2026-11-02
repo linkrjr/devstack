@@ -357,6 +357,7 @@ func TestResolveRejectsInvalidModelsNamingTheService(t *testing.T) {
 		"empty models list":                   {"services:\n  ollama:\n    models: []\n", "ollama: models must not be empty"},
 		"blank model name":                    {"services:\n  ollama:\n    models: [\"\"]\n", "ollama: model names must not be empty"},
 		"whitespace-only model name":          {"services:\n  ollama:\n    models: [\"  \"]\n", "ollama: model names must not be empty"},
+		"model name starting with a dash":     {"services:\n  ollama:\n    models: [\"-x\"]\n", `ollama: model name "-x" must not start with "-"`},
 		"models key with no value":            {"services:\n  ollama:\n    models:\n", "ollama: models must not be empty"},
 		"models that is not a list":           {"services:\n  ollama:\n    models: llama3.2\n", "ollama: models must be a list of names"},
 	}

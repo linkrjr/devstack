@@ -227,6 +227,12 @@ func (o Override) validate(s catalog.Service) error {
 		case slices.ContainsFunc(models, func(m string) bool { return strings.TrimSpace(m) == "" }):
 			return fmt.Errorf("%s: model names must not be empty", name)
 		}
+		// ollama would read a leading dash as one of its own flags.
+		for _, m := range models {
+			if strings.HasPrefix(strings.TrimSpace(m), "-") {
+				return fmt.Errorf("%s: model name %q must not start with \"-\"", name, m)
+			}
+		}
 	}
 	for k, p := range o.Ports {
 		if _, ok := d.Port[k]; !ok {
