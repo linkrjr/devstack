@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -37,7 +38,7 @@ func portConflicts(specs []config.Resolved, running map[string]bool, inUse func(
 	seen := map[int]owner{}
 	var problems []string
 	for _, sp := range specs {
-		for _, c := range sp.Service.Containers {
+		for _, c := range sp.Containers() {
 			if running[c.Name] {
 				continue
 			}
@@ -147,11 +148,11 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 		}
 		switch {
 		case errors.Is(ctx.Err(), context.DeadlineExceeded):
-			return notHealthy(specs, states, fmt.Sprintf("not healthy within %s", timeout))
+			return notHealthy(specs, cs, composeFinished, fmt.Sprintf("not healthy within %s", timeout))
 		case composeErr != nil:
-			return notHealthy(specs, states, fmt.Sprintf("docker compose up failed: %v: %s", composeErr, strings.TrimSpace(composeOut.String())))
+			return notHealthy(specs, cs, composeFinished, fmt.Sprintf("docker compose up failed: %v: %s", composeErr, strings.TrimSpace(composeOut.String())))
 		case containsState(states, "unhealthy"):
-			return notHealthy(specs, states, "health check failed")
+			return notHealthy(specs, cs, composeFinished, "health check failed")
 		}
 		select {
 		case composeErr = <-upDone:
@@ -167,30 +168,51 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 // "healthy" when all its containers are, "unhealthy" when one reports so
 // (or has exited after compose finished), otherwise "starting".
 func serviceStates(specs []config.Resolved, cs []Container, composeFinished bool) map[string]string {
-	byName := map[string]Container{}
-	for _, c := range cs {
-		byName[c.Service] = c
-	}
 	states := map[string]string{}
 	for _, sp := range specs {
 		st := "healthy"
-		for _, c := range sp.Service.Containers {
-			got, ok := byName[c.Name]
-			switch {
-			case ok && got.Health == "unhealthy", ok && composeFinished && got.State != "running" && got.State != "created":
-				st = "unhealthy"
-			case !ok || got.State != "running" || got.Health != "healthy":
-				if st != "unhealthy" {
-					st = "starting"
-				}
-			}
-			if st == "unhealthy" {
-				break
+		for _, c := range containerStates(sp, cs, composeFinished) {
+			if c.state == "unhealthy" || (c.state == "starting" && st == "healthy") {
+				st = c.state
 			}
 		}
 		states[sp.Service.Name] = st
 	}
 	return states
+}
+
+// containerState is the state of one container a service runs; role is
+// the container's catalog.Container.Role.
+type containerState struct {
+	role, state string
+	// waiting is set for a container that has not started because a
+	// container it depends on is not healthy yet.
+	waiting bool
+}
+
+// containerStates is the state of each container the service runs.
+func containerStates(sp config.Resolved, cs []Container, composeFinished bool) []containerState {
+	byName := map[string]Container{}
+	for _, c := range cs {
+		byName[c.Service] = c
+	}
+	var out []containerState
+	state := map[string]string{}
+	for _, c := range sp.Containers() {
+		got, ok := byName[c.Name]
+		st := "healthy"
+		switch {
+		case ok && got.Health == "unhealthy", ok && composeFinished && got.State != "running" && got.State != "created":
+			st = "unhealthy"
+		case !ok || got.State != "running" || got.Health != "healthy":
+			st = "starting"
+		}
+		state[c.Name] = st
+		waiting := st == "starting" && !(ok && got.State == "running")
+		waiting = waiting && slices.ContainsFunc(c.DependsOn, func(d string) bool { return state[d] != "healthy" })
+		out = append(out, containerState{c.Role, st, waiting})
+	}
+	return out
 }
 
 func allHealthy(states map[string]string) bool {
@@ -211,12 +233,27 @@ func containsState(states map[string]string, want string) bool {
 	return false
 }
 
-func notHealthy(specs []config.Resolved, states map[string]string, why string) error {
+// notHealthy names the services that are not healthy, and for a replicating
+// one whether its writer, reader or both.
+func notHealthy(specs []config.Resolved, cs []Container, composeFinished bool, why string) error {
 	var names []string
 	for _, sp := range specs {
-		if states[sp.Service.Name] != "healthy" {
-			names = append(names, sp.Service.Name)
+		name := sp.Service.Name
+		worst := serviceStates([]config.Resolved{sp}, cs, composeFinished)[name]
+		if worst == "healthy" {
+			continue
 		}
+		// The failed container is the cause; ones merely waiting are not named.
+		var roles []string
+		for _, c := range containerStates(sp, cs, composeFinished) {
+			if c.state == worst && c.role != "" && !c.waiting {
+				roles = append(roles, c.role)
+			}
+		}
+		if len(roles) > 0 {
+			name += " (" + strings.Join(roles, ", ") + ")"
+		}
+		names = append(names, name)
 	}
 	return fmt.Errorf("%s: %s. Check `devstack logs <service>` and Docker's memory allocation (Docker Desktop, OrbStack or Colima settings)", strings.Join(names, ", "), why)
 }

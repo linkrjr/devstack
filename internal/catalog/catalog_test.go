@@ -2,6 +2,9 @@ package catalog
 
 import (
 	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -307,4 +310,128 @@ func containerByName(t *testing.T, service, container string) Container {
 	}
 	t.Fatalf("no container %q in %q", container, service)
 	return Container{}
+}
+
+func TestPostgresSupportsReplicationWithAReaderOnPort5433(t *testing.T) {
+	s := byName(t, "postgres")
+	if s.Replica == nil {
+		t.Fatal("postgres declares no replication support")
+	}
+	if got := s.Defaults().Port["reader"]; got != 5433 {
+		t.Errorf("default reader port = %d, want 5433", got)
+	}
+}
+
+func TestServicesWithoutReplicationDeclareNone(t *testing.T) {
+	if byName(t, "redis").Replica != nil {
+		t.Error("redis must not support replication")
+	}
+}
+
+func TestActiveContainersAreTheSingleNodeOnesWhenNotReplicating(t *testing.T) {
+	s := byName(t, "postgres")
+	got := s.Active(false)
+	if len(got) != 1 || got[0].Name != "postgres" || got[0].Role != "" || len(got[0].Entrypoint) != 0 {
+		t.Errorf("single-node containers = %+v, want the plain postgres container", got)
+	}
+}
+
+func TestActiveContainersAreAWriterAndAReaderWhenReplicating(t *testing.T) {
+	got := byName(t, "postgres").Active(true)
+	if len(got) != 2 || got[0].Name != "postgres" || got[0].Role != "writer" || got[1].Name != "postgres-reader" || got[1].Role != "reader" {
+		t.Fatalf("replicating containers = %+v, want writer postgres then reader postgres-reader", got)
+	}
+	if len(got[0].Entrypoint) == 0 {
+		t.Error("the writer must be configured to accept replication connections")
+	}
+	if !reflect.DeepEqual(got[1].DependsOn, []string{"postgres"}) {
+		t.Errorf("reader depends on %v, want the writer", got[1].DependsOn)
+	}
+}
+
+func TestReplicatingConnectionShowsWriterAndReaderURLsAndEnvAddsTheReaderURL(t *testing.T) {
+	s := byName(t, "postgres")
+	v := s.Defaults()
+	var urls []string
+	for _, d := range s.ConnectionDetails(true) {
+		r, err := Render(d.Template, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		urls = append(urls, d.Label+"="+r)
+	}
+	want := []string{
+		"Writer URL=postgres://postgres:postgres@localhost:5432/postgres",
+		"Reader URL=postgres://postgres:postgres@localhost:5433/postgres",
+	}
+	if !reflect.DeepEqual(urls, want) {
+		t.Errorf("replicating connection = %v, want %v", urls, want)
+	}
+	var keys []string
+	for _, e := range s.EnvVars(true) {
+		keys = append(keys, e.Key)
+	}
+	if !reflect.DeepEqual(keys, []string{"DATABASE_URL", "DATABASE_READER_URL"}) {
+		t.Errorf("replicating env keys = %v", keys)
+	}
+	if got := s.EnvVars(false); len(got) != 1 || got[0].Key != "DATABASE_URL" {
+		t.Errorf("single-node env = %v, want only DATABASE_URL", got)
+	}
+}
+
+// runReaderEntrypoint runs the postgres reader's entrypoint script against a
+// data dir, with stand-ins for the tools it calls: pg_basebackup refuses a
+// non-empty dir as the real one does, and the final exec leaves a marker.
+func runReaderEntrypoint(t *testing.T, pgdata string) {
+	t.Helper()
+	bin := t.TempDir()
+	stubs := map[string]string{
+		"chown": "exit 0",
+		"gosu":  `shift; exec "$@"`,
+		"pg_basebackup": `while [ $# -gt 0 ]; do [ "$1" = -D ] && dir=$2; shift; done
+[ -z "$(ls -A "$dir")" ] || exit 1
+touch "$dir/PG_VERSION" "$dir/standby.signal"`,
+		"docker-entrypoint.sh": `touch "$PGDATA/started"`,
+	}
+	for name, body := range stubs {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script := byName(t, "postgres").Replica.Reader.Entrypoint[2]
+	cmd := exec.Command("/bin/sh", "-c", script)
+	cmd.Env = []string{"PATH=" + bin + ":" + os.Getenv("PATH"), "PGDATA=" + pgdata, "POSTGRES_USER=u", "POSTGRES_PASSWORD=p"}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("entrypoint: %v\n%s", err, out)
+	}
+}
+
+func dataDirWith(t *testing.T, files ...string) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "data")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if err := os.WriteFile(filepath.Join(dir, f), []byte("x\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func TestPostgresReaderEntrypointClonesAgainWhenAnInterruptedCloneLeftPGVersionButNoStandbySignal(t *testing.T) {
+	pgdata := dataDirWith(t, "PG_VERSION")
+	runReaderEntrypoint(t, pgdata)
+	if _, err := os.Stat(filepath.Join(pgdata, "standby.signal")); err != nil {
+		t.Errorf("reader started without a complete clone: %v", err)
+	}
+}
+
+func TestPostgresReaderEntrypointKeepsAFinishedClone(t *testing.T) {
+	pgdata := dataDirWith(t, "PG_VERSION", "standby.signal", "keep")
+	runReaderEntrypoint(t, pgdata)
+	if _, err := os.Stat(filepath.Join(pgdata, "keep")); err != nil {
+		t.Errorf("a finished clone was wiped: %v", err)
+	}
 }

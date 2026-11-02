@@ -19,7 +19,7 @@ import (
 // Model names go to ollama as exec arguments, never through a shell.
 func (s Stack) pullModels(ctx context.Context, specs []config.Resolved, progress io.Writer) error {
 	for _, sp := range specs {
-		container := sp.Service.Containers[0].Name
+		container := sp.Containers()[0].Name
 		for _, model := range sp.Values.Models {
 			exec := func(stdout io.Writer, verb string) error {
 				return s.Compose(ctx, nil, stdout, stdout, "exec", "-T", container, "ollama", verb, model)
