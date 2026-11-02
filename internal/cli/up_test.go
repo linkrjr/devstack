@@ -31,9 +31,9 @@ func inProject(t *testing.T, cfg string) *startCall {
 	}
 	call := &startCall{}
 	oldDocker, oldStart, oldChoose := checkDocker, startStack, chooseServices
-	chooseServices = func(io.Writer) ([]string, error) {
+	chooseServices = func(io.Writer) ([]string, []string, error) {
 		t.Fatal("test reached the real chooser; stub chooseServices")
-		return nil, nil
+		return nil, nil, nil
 	}
 	checkDocker = func(context.Context) error { return nil }
 	startStack = func(_ context.Context, _ string, specs []config.Resolved, timeout time.Duration, progress io.Writer) error {
@@ -140,7 +140,7 @@ func TestUpPassesTheTimeoutWithADefaultOf120Seconds(t *testing.T) {
 
 func TestUpWithNoNamesAndNoConfigAsksTheChooserAndStartsWhatItReturns(t *testing.T) {
 	call := inProject(t, "")
-	chooseServices = func(io.Writer) ([]string, error) { return []string{"vault"}, nil }
+	chooseServices = func(io.Writer) ([]string, []string, error) { return []string{"vault"}, nil, nil }
 	if code, _, errOut := run("up"); code != 0 {
 		t.Fatalf("code=%d stderr=%q", code, errOut)
 	}
@@ -149,9 +149,32 @@ func TestUpWithNoNamesAndNoConfigAsksTheChooserAndStartsWhatItReturns(t *testing
 	}
 }
 
+func TestUpStartsChecklistServicesAsReplicasOnlyWhenTheUserSaidYes(t *testing.T) {
+	call := inProject(t, "")
+	chooseServices = func(io.Writer) ([]string, []string, error) {
+		return []string{"postgres", "redis"}, []string{"postgres"}, nil
+	}
+	if code, _, errOut := run("up"); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	for _, sp := range call.specs {
+		if want := sp.Service.Name == "postgres"; sp.Replica != want {
+			t.Errorf("%s: Replica=%v, want %v", sp.Service.Name, sp.Replica, want)
+		}
+	}
+}
+
+func TestUpWithNamesOnTheCommandLineStaysSingleNode(t *testing.T) {
+	call := inProject(t, "")
+	run("up", "postgres")
+	if len(call.specs) != 1 || call.specs[0].Replica {
+		t.Errorf("specs = %+v, want one single-node postgres", call.specs)
+	}
+}
+
 func TestUpSaysNothingWasStartedWhenTheChooserReturnsNothing(t *testing.T) {
 	call := inProject(t, "")
-	chooseServices = func(io.Writer) ([]string, error) { return nil, nil }
+	chooseServices = func(io.Writer) ([]string, []string, error) { return nil, nil, nil }
 	code, out, _ := run("up")
 	if code != 0 || call.names != nil || !strings.Contains(out, "nothing started") {
 		t.Errorf("code=%d started=%v stdout=%q", code, call.names, out)

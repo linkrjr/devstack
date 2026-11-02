@@ -57,6 +57,61 @@ func TestRunChecklistRowsNeverWrapOnNarrowTerminals(t *testing.T) {
 	}
 }
 
+func TestAskReplicas(t *testing.T) {
+	svcs := []catalog.Service{
+		{Name: "a", Replica: &catalog.Replica{}},
+		{Name: "b"},
+		{Name: "c", Replica: &catalog.Replica{}},
+	}
+	all := []string{"a", "b", "c"}
+	cases := map[string]struct {
+		keys    []string
+		names   []string
+		want    []string
+		ok      bool
+		prompts int
+	}{
+		"enter means no":                  {[]string{"\r", "\r"}, all, nil, true, 2},
+		"n means no":                      {[]string{"n", "N"}, all, nil, true, 2},
+		"y then enter":                    {[]string{"y", "\r"}, all, []string{"a"}, true, 2},
+		"capital Y":                       {[]string{"\r", "Y"}, all, []string{"c"}, true, 2},
+		"both yes":                        {[]string{"y", "y"}, all, []string{"a", "c"}, true, 2},
+		"coalesced keys":                  {[]string{"y\r"}, all, []string{"a"}, true, 2},
+		"other keys are ignored":          {[]string{"x", "\x1b[A", "y", "\r"}, all, []string{"a"}, true, 2},
+		"only checked services are asked": {[]string{"y"}, []string{"c", "b"}, []string{"c"}, true, 1},
+		"no capable service, no prompt":   {nil, []string{"b"}, nil, true, 0},
+		"esc cancels":                     {[]string{"y", "\x1b"}, all, nil, false, 2},
+		"ctrl-c cancels":                  {[]string{"\x03"}, all, nil, false, 1},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			var out strings.Builder
+			got, ok, err := askReplicas(&keyReader{keys: c.keys}, &out, svcs, c.names)
+			if err != nil || ok != c.ok || !reflect.DeepEqual(got, c.want) {
+				t.Fatalf("got %v, %v, %v; want %v, %v", got, ok, err, c.want, c.ok)
+			}
+			if n := strings.Count(out.String(), "with a read replica? [y/N]"); n != c.prompts {
+				t.Errorf("asked %d times, want %d: %q", n, c.prompts, out.String())
+			}
+		})
+	}
+}
+
+func TestAskReplicasPromptNamesTheService(t *testing.T) {
+	var out strings.Builder
+	askReplicas(&keyReader{keys: []string{"\r"}}, &out, []catalog.Service{{Name: "postgres", Replica: &catalog.Replica{}}}, []string{"postgres"})
+	if want := "Run postgres with a read replica? [y/N]"; !strings.Contains(out.String(), want) {
+		t.Errorf("output %q lacks %q", out.String(), want)
+	}
+}
+
+func TestAskReplicasFailsWhenInputEnds(t *testing.T) {
+	_, ok, err := askReplicas(&keyReader{}, io.Discard, []catalog.Service{{Name: "a", Replica: &catalog.Replica{}}}, []string{"a"})
+	if ok || err == nil {
+		t.Errorf("got ok=%v err=%v, want an error", ok, err)
+	}
+}
+
 // keyReader returns one key per Read, like a terminal does.
 type keyReader struct{ keys []string }
 
@@ -76,7 +131,7 @@ func TestInteractiveChooseFailsWithAHintWhenInputIsNotATerminal(t *testing.T) {
 	}
 	defer r.Close()
 	defer w.Close()
-	names, err := interactiveChoose(r, io.Discard)
+	names, _, err := interactiveChoose(r, io.Discard)
 	if names != nil || err == nil || !strings.Contains(err.Error(), "devstack up <service>") {
 		t.Errorf("got %v, %v; want a hint to pass service names", names, err)
 	}
