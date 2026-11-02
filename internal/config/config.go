@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 
@@ -149,6 +151,10 @@ func (f *File) validate() error {
 	return nil
 }
 
+// minPasswordLen is the shortest password a service accepts; shorter ones
+// make it fail to start with no hint of the cause.
+var minPasswordLen = map[string]int{"elk": 6, "forgejo": 8}
+
 func (o Override) validate(s catalog.Service) error {
 	name, d := s.Name, s.Defaults()
 	if o.Version != nil && *o.Version == "" {
@@ -168,6 +174,14 @@ func (o Override) validate(s catalog.Service) error {
 		}
 		if v == "" {
 			return fmt.Errorf("%s: credential %q must not be empty", name, k)
+		}
+		if n := minPasswordLen[name]; k == "password" && utf8.RuneCountInString(v) < n {
+			return fmt.Errorf("%s: credential %q must be at least %d characters", name, k, n)
+		}
+		// Kibana's docker entrypoint word-splits env-derived settings, so
+		// whitespace in the password leaves kibana_system unable to log in.
+		if name == "elk" && k == "password" && strings.ContainsFunc(v, unicode.IsSpace) {
+			return fmt.Errorf("%s: credential %q must not contain whitespace", name, k)
 		}
 		if name == "elk" && k == "user" {
 			return fmt.Errorf(`elk: credential "user" cannot be overridden (Elasticsearch's built-in superuser is always %q); only "password" can be changed`, d.Cred[k])

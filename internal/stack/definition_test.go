@@ -1,0 +1,174 @@
+package stack
+
+import (
+	"encoding/json"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/linkrjr/infrastructure/internal/catalog"
+	"github.com/linkrjr/infrastructure/internal/config"
+)
+
+type parsedFile struct {
+	Name     string                   `json:"name"`
+	Services map[string]parsedService `json:"services"`
+	Volumes  map[string]struct{}      `json:"volumes"`
+}
+
+type parsedService struct {
+	Image       string            `json:"image"`
+	Ports       []string          `json:"ports"`
+	Environment map[string]string `json:"environment"`
+	Volumes     []string          `json:"volumes"`
+	Entrypoint  []string          `json:"entrypoint"`
+	Labels      map[string]string `json:"labels"`
+	DependsOn   map[string]struct {
+		Condition string `json:"condition"`
+	} `json:"depends_on"`
+	Healthcheck struct {
+		Test []string `json:"test"`
+	} `json:"healthcheck"`
+}
+
+func spec(t *testing.T, name string) config.Resolved {
+	t.Helper()
+	for _, s := range catalog.All() {
+		if s.Name == name {
+			return config.Resolved{Service: s, Version: s.Version, Values: s.Defaults()}
+		}
+	}
+	t.Fatalf("no service %q", name)
+	return config.Resolved{}
+}
+
+func definition(t *testing.T, project string, specs ...config.Resolved) parsedFile {
+	t.Helper()
+	b, err := Definition(project, specs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f parsedFile
+	if err := json.Unmarshal(b, &f); err != nil {
+		t.Fatalf("definition is not valid JSON: %v\n%s", err, b)
+	}
+	return f
+}
+
+func TestDefinitionNamesTheComposeProject(t *testing.T) {
+	if got := definition(t, "devstack-api-abc123", spec(t, "redis")).Name; got != "devstack-api-abc123" {
+		t.Errorf("name = %q", got)
+	}
+}
+
+func TestDefinitionContainsOnlyTheRequestedServices(t *testing.T) {
+	f := definition(t, "p", spec(t, "redis"), spec(t, "mailpit"))
+	if len(f.Services) != 2 || f.Services["redis"].Image == "" || f.Services["mailpit"].Image == "" {
+		t.Errorf("services = %v, want exactly redis and mailpit", f.Services)
+	}
+}
+
+func TestDefinitionCreatesOneComposeServiceForEveryContainerOfAService(t *testing.T) {
+	f := definition(t, "p", spec(t, "elk"))
+	for _, name := range []string{"elasticsearch", "logstash", "kibana"} {
+		if _, ok := f.Services[name]; !ok {
+			t.Errorf("missing compose service %q in %v", name, f.Services)
+		}
+	}
+}
+
+func TestDefinitionUsesTheRequestedVersionInTheImageTag(t *testing.T) {
+	s := spec(t, "rabbitmq")
+	s.Version = "3.13"
+	if got, want := definition(t, "p", s).Services["rabbitmq"].Image, "rabbitmq:3.13-management"; got != want {
+		t.Errorf("image = %q, want %q", got, want)
+	}
+}
+
+func TestDefinitionPublishesPortsOnLoopbackOnly(t *testing.T) {
+	got := definition(t, "p", spec(t, "rabbitmq")).Services["rabbitmq"].Ports
+	want := []string{"127.0.0.1:5672:5672", "127.0.0.1:15672:15672"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ports = %v, want %v", got, want)
+	}
+}
+
+func TestDefinitionPublishesTheOverriddenHostPort(t *testing.T) {
+	s := spec(t, "redis")
+	s.Values.Port["redis"] = 6380
+	if got, want := definition(t, "p", s).Services["redis"].Ports, []string{"127.0.0.1:6380:6379"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("ports = %v, want %v", got, want)
+	}
+}
+
+func TestDefinitionRendersContainerEnvFromOverriddenCredentials(t *testing.T) {
+	s := spec(t, "postgres")
+	s.Values.Cred["password"] = "hunter2"
+	if got := definition(t, "p", s).Services["postgres"].Environment["POSTGRES_PASSWORD"]; got != "hunter2" {
+		t.Errorf("POSTGRES_PASSWORD = %q", got)
+	}
+}
+
+func TestDefinitionEscapesDollarSignsSoComposeDoesNotInterpolateThem(t *testing.T) {
+	s := spec(t, "postgres")
+	s.Values.Cred["password"] = "pa$word"
+	svc := definition(t, "p", s).Services["postgres"]
+	if got := svc.Environment["POSTGRES_PASSWORD"]; got != "pa$$word" {
+		t.Errorf("POSTGRES_PASSWORD = %q, want pa$$word", got)
+	}
+	if got := strings.Join(svc.Healthcheck.Test, " "); !strings.Contains(got, `"$$POSTGRES_USER"`) {
+		t.Errorf("health check = %q, want $ escaped", got)
+	}
+}
+
+func TestDefinitionEscapesDollarSignsInEntrypointsSoComposeDoesNotInterpolateThem(t *testing.T) {
+	entrypoint := strings.Join(definition(t, "p", spec(t, "elk")).Services["kibana"].Entrypoint, " ")
+	if !strings.Contains(entrypoint, "$$ELASTIC_PASSWORD") || strings.Contains(strings.ReplaceAll(entrypoint, "$$", ""), "$") {
+		t.Errorf("entrypoint = %q, want every $ doubled", entrypoint)
+	}
+}
+
+func TestDefinitionKeepsDataInANamedVolumeDeclaredAtTopLevel(t *testing.T) {
+	f := definition(t, "p", spec(t, "postgres"))
+	if got, want := f.Services["postgres"].Volumes, []string{"postgres-data:/var/lib/postgresql"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("volumes = %v, want %v", got, want)
+	}
+	if _, ok := f.Volumes["postgres-data"]; !ok {
+		t.Errorf("top-level volumes = %v, missing postgres-data", f.Volumes)
+	}
+}
+
+func TestDefinitionMountsNothingForContainersWithoutData(t *testing.T) {
+	f := definition(t, "p", spec(t, "vault"))
+	if len(f.Services["vault"].Volumes) != 0 || len(f.Volumes) != 0 {
+		t.Errorf("vault got volumes %v / %v", f.Services["vault"].Volumes, f.Volumes)
+	}
+}
+
+func TestDefinitionWaitsForDependenciesToBeHealthy(t *testing.T) {
+	dep := definition(t, "p", spec(t, "elk")).Services["kibana"].DependsOn["elasticsearch"]
+	if dep.Condition != "service_healthy" {
+		t.Errorf("kibana depends_on elasticsearch condition = %q", dep.Condition)
+	}
+}
+
+func TestDefinitionLabelsEachContainerWithItsCatalogService(t *testing.T) {
+	if got := definition(t, "p", spec(t, "elk")).Services["kibana"].Labels["devstack.service"]; got != "elk" {
+		t.Errorf("label devstack.service = %q, want elk", got)
+	}
+}
+
+func TestDefinitionSetsTheHealthCheckFromTheCatalog(t *testing.T) {
+	got := definition(t, "p", spec(t, "redis")).Services["redis"].Healthcheck.Test
+	if want := []string{"CMD", "redis-cli", "ping"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("health check = %v, want %v", got, want)
+	}
+}
+
+func TestDefinitionFailsOnATemplateThatDoesNotRender(t *testing.T) {
+	s := spec(t, "postgres")
+	delete(s.Values.Cred, "password")
+	if _, err := Definition("p", []config.Resolved{s}); err == nil {
+		t.Error("want error for missing credential, got nil")
+	}
+}

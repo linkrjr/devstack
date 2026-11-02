@@ -2,6 +2,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"sort"
@@ -10,6 +11,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/linkrjr/infrastructure/internal/catalog"
+	"github.com/linkrjr/infrastructure/internal/stack"
 )
 
 type command func(args []string, stdout io.Writer) error
@@ -18,6 +20,9 @@ type command func(args []string, stdout io.Writer) error
 var commands = map[string]command{
 	"list": list,
 }
+
+// checkDocker is swapped in tests.
+var checkDocker = stack.CheckDocker
 
 // Run executes devstack with args (without the program name) and returns the exit code.
 func Run(args []string, stdout, stderr io.Writer) int {
@@ -35,6 +40,12 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "devstack: unknown command %q\n", args[0])
 		usage(stderr)
 		return 1
+	}
+	if args[0] != "list" {
+		if err := checkDocker(context.Background()); err != nil {
+			fmt.Fprintf(stderr, "devstack: %v\n", err)
+			return 1
+		}
 	}
 	if err := cmd(args[1:], stdout); err != nil {
 		fmt.Fprintf(stderr, "devstack: %v\n", err)

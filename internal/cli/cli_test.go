@@ -2,8 +2,13 @@ package cli
 
 import (
 	"bytes"
+	"context"
+	"errors"
+	"io"
 	"strings"
 	"testing"
+
+	"github.com/linkrjr/infrastructure/internal/stack"
 )
 
 func run(args ...string) (code int, stdout, stderr string) {
@@ -66,5 +71,36 @@ func TestHelpFlagsPrintUsageToStdoutAndExitZero(t *testing.T) {
 		if code != 0 || !strings.Contains(out, "Usage: devstack <command>") || errOut != "" {
 			t.Errorf("%s: code=%d stdout=%q stderr=%q", arg, code, out, errOut)
 		}
+	}
+}
+
+func withFakeCommand(t *testing.T, dockerErr error) *bool {
+	t.Helper()
+	ran := false
+	commands["fake"] = func([]string, io.Writer) error { ran = true; return nil }
+	checkDocker = func(context.Context) error { return dockerErr }
+	t.Cleanup(func() { delete(commands, "fake"); checkDocker = stack.CheckDocker })
+	return &ran
+}
+
+func TestCommandFailsBeforeRunningWhenDockerIsUnavailable(t *testing.T) {
+	ran := withFakeCommand(t, errors.New("docker is not running: start Docker Desktop, OrbStack or Colima"))
+	code, _, errOut := run("fake")
+	if code == 0 || *ran || !strings.Contains(errOut, "docker is not running") {
+		t.Errorf("code=%d ran=%v stderr=%q", code, *ran, errOut)
+	}
+}
+
+func TestCommandRunsWhenDockerIsAvailable(t *testing.T) {
+	ran := withFakeCommand(t, nil)
+	if code, _, errOut := run("fake"); code != 0 || !*ran {
+		t.Errorf("code=%d ran=%v stderr=%q", code, *ran, errOut)
+	}
+}
+
+func TestListWorksWithoutDocker(t *testing.T) {
+	withFakeCommand(t, errors.New("docker is not installed"))
+	if code, _, errOut := run("list"); code != 0 {
+		t.Errorf("code=%d stderr=%q", code, errOut)
 	}
 }
