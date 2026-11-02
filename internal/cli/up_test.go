@@ -172,3 +172,30 @@ func TestUpFailsImmediatelyWhenDockerIsUnavailable(t *testing.T) {
 		t.Errorf("code=%d started=%v stderr=%q", code, call.names, errOut)
 	}
 }
+
+func TestUpAcceptsFlagsAfterServiceNames(t *testing.T) {
+	call := inProject(t, "")
+	code, _, errOut := run("up", "redis", "--timeout", "45s", "postgres")
+	if code != 0 || call.timeout != 45*time.Second || strings.Join(call.names, ",") != "postgres,redis" {
+		t.Errorf("code=%d timeout=%v started=%v stderr=%q", code, call.timeout, call.names, errOut)
+	}
+}
+
+func TestUpWithAnEmptyConfigFileSaysTheFileListsNoServices(t *testing.T) {
+	call := inProject(t, "services: {}\n")
+	code, _, errOut := run("up")
+	if code == 0 || call.names != nil || !strings.Contains(errOut, config.FileName+" lists no services") {
+		t.Errorf("code=%d started=%v stderr=%q", code, call.names, errOut)
+	}
+}
+
+func TestUpWhenInterruptedSaysStartedContainersKeepRunningAndHowToStopThem(t *testing.T) {
+	inProject(t, "")
+	startStack = func(context.Context, string, []config.Resolved, time.Duration, io.Writer) error {
+		return context.Canceled
+	}
+	code, _, errOut := run("up", "redis")
+	if code == 0 || strings.Contains(errOut, "context canceled") || !strings.Contains(errOut, "interrupted") || !strings.Contains(errOut, "devstack down") {
+		t.Errorf("code=%d stderr=%q", code, errOut)
+	}
+}

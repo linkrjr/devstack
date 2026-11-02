@@ -33,8 +33,17 @@ func up(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("up", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	timeout := fs.Duration("timeout", defaultUpTimeout, "how long to wait for services to become healthy")
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("usage: devstack up [--timeout 120s] [service...]: %w", err)
+	// flag stops at the first service name, so parse again after each one.
+	var names []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			return fmt.Errorf("usage: devstack up [--timeout 120s] [service...]: %w", err)
+		}
+		if fs.NArg() == 0 {
+			break
+		}
+		names = append(names, fs.Arg(0))
+		args = fs.Args()[1:]
 	}
 	if *timeout <= 0 {
 		return errors.New("--timeout must be greater than zero")
@@ -48,11 +57,14 @@ func up(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	specs, err := config.Resolve(fs.Args(), file)
+	specs, err := config.Resolve(names, file)
 	if err != nil {
 		return err
 	}
 	if len(specs) == 0 {
+		if file != nil {
+			return errors.New(config.FileName + " lists no services: add some under `services:` or run `devstack up <service>...`")
+		}
 		names, err := chooseServices(stdout)
 		if err != nil {
 			return err
@@ -69,6 +81,9 @@ func up(args []string, stdout io.Writer) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	if err := startStack(ctx, dir, specs, *timeout, stdout); err != nil {
+		if errors.Is(err, context.Canceled) {
+			return errors.New("interrupted: containers already created keep running (a later `devstack up` picks them up); `devstack down` stops them")
+		}
 		return err
 	}
 	return printConnectionDetails(stdout, specs)

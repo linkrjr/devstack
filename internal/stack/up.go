@@ -85,8 +85,19 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 		return err
 	}
 
+	// Pulling missing images can take far longer than a health check, so it
+	// runs before the health timeout starts.
 	parent := ctx
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	fmt.Fprintln(progress, "  pulling missing images")
+	var pullOut bytes.Buffer
+	if err := s.Compose(parent, file, &pullOut, &pullOut, "pull", "--policy", "missing", "--quiet"); err != nil {
+		if parent.Err() != nil {
+			return parent.Err()
+		}
+		return fmt.Errorf("docker compose pull failed: %w: %s", err, strings.TrimSpace(pullOut.String()))
+	}
+
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	var composeOut bytes.Buffer
 	upDone := make(chan error, 1)
@@ -101,8 +112,10 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 	tick := time.NewTicker(pollInterval)
 	defer tick.Stop()
 	for {
-		cs, err := s.Containers(ctx)
-		if err != nil && ctx.Err() == nil {
+		// Poll with the parent context so the final snapshot after the
+		// timeout still works and healthy services are not misreported.
+		cs, err := s.Containers(parent)
+		if err != nil && parent.Err() == nil {
 			return err
 		}
 		states := serviceStates(specs, cs, composeFinished)

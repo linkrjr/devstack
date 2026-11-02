@@ -99,14 +99,24 @@ type fakeDocker struct {
 	calls     [][]string
 	upStdin   string
 	polls     int
+	// pullErr is returned by `compose pull`; pullTimed records whether its
+	// context carried a deadline.
+	pullErr   error
+	pullTimed bool
 }
 
-func (f *fakeDocker) run(_ context.Context, _ string, stdin io.Reader, stdout, _ io.Writer, args ...string) error {
+func (f *fakeDocker) run(ctx context.Context, _ string, stdin io.Reader, stdout, _ io.Writer, args ...string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, args)
 	switch {
+	case slices.Contains(args, "pull"):
+		_, f.pullTimed = ctx.Deadline()
+		return f.pullErr
 	case slices.Contains(args, "ps"):
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		snap := f.snapshots[min(f.polls, len(f.snapshots)-1)]
 		f.polls++
 		for _, c := range snap {
@@ -249,5 +259,45 @@ func TestUpFailsEarlyWhenAContainerReportsUnhealthy(t *testing.T) {
 	_, err := up(t, f, time.Minute, resolved(t, "postgres", nil))
 	if err == nil || !strings.Contains(err.Error(), "postgres") || time.Since(start) > 5*time.Second {
 		t.Errorf("error = %v after %v, want an immediate failure naming postgres", err, time.Since(start))
+	}
+}
+
+func TestUpDoesNotReportAHealthyServiceAsStartingAgainWhenTheTimeoutPasses(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{
+		{{Service: "postgres", State: "running", Health: "starting"}, {Service: "redis", State: "running", Health: "healthy"}},
+	}}
+	progress, _ := up(t, f, 30*time.Millisecond, resolved(t, "postgres", nil), resolved(t, "redis", nil))
+	if strings.Contains(progress, "redis: starting") {
+		t.Errorf("redis went back to starting after being healthy:\n%s", progress)
+	}
+}
+
+func TestUpPullsMissingImagesBeforeStartingWithoutTheHealthTimeout(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{healthy("postgres")}}
+	if _, err := up(t, f, time.Second, resolved(t, "postgres", nil)); err != nil {
+		t.Fatal(err)
+	}
+	pull, start := -1, -1
+	for i, c := range f.calls {
+		switch {
+		case slices.Contains(c, "pull") && slices.Contains(c, "missing"):
+			pull = i
+		case slices.Contains(c, "up"):
+			start = i
+		}
+	}
+	if pull < 0 || pull > start {
+		t.Errorf("pull at call %d, up at %d, want pull first (calls: %v)", pull, start, f.calls)
+	}
+	if f.pullTimed {
+		t.Error("image pull ran under the health timeout")
+	}
+}
+
+func TestUpFailsWithoutStartingWhenPullingImagesFails(t *testing.T) {
+	f := &fakeDocker{pullErr: errors.New("exit status 1"), snapshots: [][]Container{nil}}
+	_, err := up(t, f, time.Second, resolved(t, "postgres", nil))
+	if err == nil || !strings.Contains(err.Error(), "pull") || f.upCalls() != 0 {
+		t.Errorf("error = %v, up calls = %d, want a pull error and no start", err, f.upCalls())
 	}
 }

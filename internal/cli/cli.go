@@ -20,6 +20,7 @@ type command func(args []string, stdout io.Writer) error
 var commands = map[string]command{
 	"list": list,
 	"up":   up,
+	"down": down,
 }
 
 // checkDocker is swapped in tests.
