@@ -71,7 +71,7 @@ func containerService(sp config.Resolved, c catalog.Container) (composeService, 
 		Healthcheck: composeHealthcheck{
 			Test:     escapeAll(c.HealthCheck),
 			Interval: "2s", Timeout: "5s", Retries: 5,
-			// Failed probes do not count while the service boots; T4's timeout decides when to give up.
+			// Probe failures during boot do not count; Up's timeout, not Docker's, decides when to give up.
 			StartPeriod: "120s",
 		},
 	}

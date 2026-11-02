@@ -16,7 +16,7 @@ import (
 
 type command func(args []string, stdout io.Writer) error
 
-// commands is the dispatch table; later commands register here.
+// commands is the dispatch table; a new subcommand is added here.
 var commands = map[string]command{
 	"list":   list,
 	"up":     up,
