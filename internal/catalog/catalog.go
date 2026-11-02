@@ -5,6 +5,7 @@ package catalog
 import (
 	"encoding/json"
 	"net/url"
+	"slices"
 	"strings"
 	"text/template"
 )
@@ -19,6 +20,9 @@ type Service struct {
 	Containers  []Container
 	Connection  []Detail
 	Env         []EnvVar
+	// Models are the default model names; only services that pull models
+	// (ollama) set them, and the project config's `models` key replaces them.
+	Models []string
 }
 
 // Container is one image the service runs. Its tag is Service.Version + TagSuffix.
@@ -73,17 +77,18 @@ func (c Container) Ref(version string) string {
 	return c.Image + ":" + version + c.TagSuffix
 }
 
-// Values feeds Detail and EnvVar templates: {{.Host}}, {{.Port.<name>}}
-// and {{.Cred.<name>}}.
+// Values feeds Detail and EnvVar templates: {{.Host}}, {{.Port.<name>}},
+// {{.Cred.<name>}} and {{.Models}}.
 type Values struct {
-	Host string
-	Port map[string]int
-	Cred map[string]string
+	Host   string
+	Port   map[string]int
+	Cred   map[string]string
+	Models []string
 }
 
 // Defaults returns the service's default ports and credentials.
 func (s Service) Defaults() Values {
-	v := Values{Host: "localhost", Port: map[string]int{}, Cred: map[string]string{}}
+	v := Values{Host: "localhost", Port: map[string]int{}, Cred: map[string]string{}, Models: slices.Clone(s.Models)}
 	for _, p := range s.Ports() {
 		v.Port[p.Name] = p.Host
 	}
@@ -94,8 +99,10 @@ func (s Service) Defaults() Values {
 }
 
 // funcs are available to templates; userinfo percent-escapes credentials
-// so they stay valid inside a URL, json renders a string as a JSON string literal.
+// so they stay valid inside a URL, json renders a string as a JSON string literal,
+// join joins a string list.
 var funcs = template.FuncMap{
+	"join":     strings.Join,
 	"json":     func(s string) (string, error) { b, err := json.Marshal(s); return string(b), err },
 	"userinfo": func(user, pass string) string { return url.UserPassword(user, pass).String() },
 }
@@ -376,6 +383,23 @@ func All() []Service {
 				{"FORGEJO_URL", "http://{{.Host}}:{{.Port.http}}"},
 				{"FORGEJO_SSH_URL", "ssh://git@{{.Host}}:{{.Port.ssh}}"},
 			},
+		},
+		{
+			Name:        "ollama",
+			Description: "Ollama local LLM server (CPU only) with models pulled on up",
+			Version:     "0.40.13",
+			Models:      []string{"llama3.2"},
+			Containers: []Container{{
+				Name: "ollama", Image: "ollama/ollama",
+				Ports:       []Port{{"api", 11434, 11434}},
+				HealthCheck: []string{"CMD", "ollama", "list"},
+				Volume:      "/root/.ollama",
+			}},
+			Connection: []Detail{
+				{"API", "http://{{.Host}}:{{.Port.api}}"},
+				{"Models", `{{join .Models ", "}}`},
+			},
+			Env: []EnvVar{{"OLLAMA_HOST", "http://{{.Host}}:{{.Port.api}}"}},
 		},
 	}
 }
