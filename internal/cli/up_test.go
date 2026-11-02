@@ -1,0 +1,201 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/linkrjr/infrastructure/internal/config"
+)
+
+type startCall struct {
+	names   []string
+	specs   []config.Resolved
+	timeout time.Duration
+}
+
+// inProject runs in a fresh project folder (with devstack.yaml when cfg is
+// not empty) with Docker "available" and stack start recorded, not run.
+func inProject(t *testing.T, cfg string) *startCall {
+	t.Helper()
+	t.Chdir(t.TempDir())
+	if cfg != "" {
+		if err := os.WriteFile(filepath.Join(".", config.FileName), []byte(cfg), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	call := &startCall{}
+	oldDocker, oldStart, oldChoose := checkDocker, startStack, chooseServices
+	checkDocker = func(context.Context) error { return nil }
+	startStack = func(_ context.Context, _ string, specs []config.Resolved, timeout time.Duration, progress io.Writer) error {
+		call.specs, call.timeout = specs, timeout
+		for _, sp := range specs {
+			call.names = append(call.names, sp.Service.Name)
+		}
+		return nil
+	}
+	t.Cleanup(func() { checkDocker, startStack, chooseServices = oldDocker, oldStart, oldChoose })
+	return call
+}
+
+func TestUpStartsExactlyTheNamedServices(t *testing.T) {
+	call := inProject(t, "")
+	if code, _, errOut := run("up", "redis", "postgres"); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	if got := strings.Join(call.names, ","); got != "postgres,redis" {
+		t.Errorf("started %q, want postgres,redis", got)
+	}
+}
+
+func TestUpWithoutNamesStartsTheServicesInTheConfigFile(t *testing.T) {
+	call := inProject(t, "services:\n  mailpit:\n  vault:\n")
+	if code, _, errOut := run("up"); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	if got := strings.Join(call.names, ","); got != "mailpit,vault" {
+		t.Errorf("started %q, want mailpit,vault", got)
+	}
+}
+
+func TestUpNamesOnTheCommandLineWinOverTheConfigFile(t *testing.T) {
+	call := inProject(t, "services:\n  mailpit:\n")
+	run("up", "redis")
+	if got := strings.Join(call.names, ","); got != "redis" {
+		t.Errorf("started %q, want only redis", got)
+	}
+}
+
+func TestUpFailsBeforeStartingAnythingAndListsValidNamesForAnUnknownService(t *testing.T) {
+	call := inProject(t, "")
+	code, _, errOut := run("up", "postgres", "mysql")
+	if code == 0 || call.names != nil || !strings.Contains(errOut, "mysql") || !strings.Contains(errOut, "valid:") {
+		t.Errorf("code=%d started=%v stderr=%q", code, call.names, errOut)
+	}
+}
+
+func TestUpFailsBeforeStartingAnythingWhenTheConfigFileIsInvalid(t *testing.T) {
+	call := inProject(t, "services:\n  postgres:\n    colour: red\n")
+	code, _, errOut := run("up")
+	if code == 0 || call.names != nil || !strings.Contains(errOut, config.FileName) {
+		t.Errorf("code=%d started=%v stderr=%q", code, call.names, errOut)
+	}
+}
+
+func TestUpUsesTheConfigOverridesAndPrintsThemInTheConnectionDetails(t *testing.T) {
+	call := inProject(t, "services:\n  postgres:\n    ports: {postgres: 6543}\n    credentials: {password: s3cret}\n")
+	code, out, _ := run("up")
+	if code != 0 {
+		t.Fatal(out)
+	}
+	if call.specs[0].Values.Port["postgres"] != 6543 {
+		t.Errorf("start got port %d, want 6543", call.specs[0].Values.Port["postgres"])
+	}
+	if !strings.Contains(out, "postgres") || !strings.Contains(out, "localhost:6543") || !strings.Contains(out, "s3cret") {
+		t.Errorf("output lacks the overridden connection details:\n%s", out)
+	}
+}
+
+func TestUpPrintsConnectionDetailsForEveryStartedServiceIncludingWebUIs(t *testing.T) {
+	inProject(t, "")
+	_, out, _ := run("up", "rabbitmq", "redis")
+	for _, want := range []string{"rabbitmq", "amqp://guest:guest@localhost:5672/", "Web UI: http://localhost:15672", "redis://localhost:6379"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestUpPrintsNoConnectionDetailsWhenStartingFails(t *testing.T) {
+	inProject(t, "")
+	startStack = func(context.Context, string, []config.Resolved, time.Duration, io.Writer) error {
+		return errors.New("postgres: not healthy")
+	}
+	code, out, errOut := run("up", "postgres")
+	if code == 0 || strings.Contains(out, "localhost") || !strings.Contains(errOut, "postgres: not healthy") {
+		t.Errorf("code=%d stdout=%q stderr=%q", code, out, errOut)
+	}
+}
+
+func TestUpPassesTheTimeoutWithADefaultOf120Seconds(t *testing.T) {
+	call := inProject(t, "")
+	run("up", "redis")
+	if call.timeout != 120*time.Second {
+		t.Errorf("default timeout = %v, want 2m0s", call.timeout)
+	}
+	run("up", "--timeout", "30s", "redis")
+	if call.timeout != 30*time.Second {
+		t.Errorf("timeout = %v, want 30s", call.timeout)
+	}
+}
+
+func TestUpWithNoNamesAndNoConfigAsksTheChooserAndStartsWhatItReturns(t *testing.T) {
+	call := inProject(t, "")
+	chooseServices = func(io.Writer) ([]string, error) { return []string{"vault"}, nil }
+	if code, _, errOut := run("up"); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	if got := strings.Join(call.names, ","); got != "vault" {
+		t.Errorf("started %q, want vault", got)
+	}
+}
+
+func TestUpSaysNothingWasStartedWhenTheChooserReturnsNothing(t *testing.T) {
+	call := inProject(t, "")
+	chooseServices = func(io.Writer) ([]string, error) { return nil, nil }
+	code, out, _ := run("up")
+	if code != 0 || call.names != nil || !strings.Contains(out, "nothing started") {
+		t.Errorf("code=%d started=%v stdout=%q", code, call.names, out)
+	}
+}
+
+func TestUpWithNoNamesAndNoConfigFailsWithAHintWhileNoChooserIsInstalled(t *testing.T) {
+	call := inProject(t, "")
+	code, _, errOut := run("up")
+	if code == 0 || call.names != nil || !strings.Contains(errOut, "devstack up <service>") {
+		t.Errorf("code=%d started=%v stderr=%q", code, call.names, errOut)
+	}
+}
+
+func TestUpFailsImmediatelyWhenDockerIsUnavailable(t *testing.T) {
+	call := inProject(t, "")
+	checkDocker = func(context.Context) error {
+		return errors.New("docker is not running: start Docker Desktop, OrbStack or Colima")
+	}
+	code, _, errOut := run("up", "redis")
+	if code == 0 || call.names != nil || !strings.Contains(errOut, "docker is not running") {
+		t.Errorf("code=%d started=%v stderr=%q", code, call.names, errOut)
+	}
+}
+
+func TestUpAcceptsFlagsAfterServiceNames(t *testing.T) {
+	call := inProject(t, "")
+	code, _, errOut := run("up", "redis", "--timeout", "45s", "postgres")
+	if code != 0 || call.timeout != 45*time.Second || strings.Join(call.names, ",") != "postgres,redis" {
+		t.Errorf("code=%d timeout=%v started=%v stderr=%q", code, call.timeout, call.names, errOut)
+	}
+}
+
+func TestUpWithAnEmptyConfigFileSaysTheFileListsNoServices(t *testing.T) {
+	call := inProject(t, "services: {}\n")
+	code, _, errOut := run("up")
+	if code == 0 || call.names != nil || !strings.Contains(errOut, config.FileName+" lists no services") {
+		t.Errorf("code=%d started=%v stderr=%q", code, call.names, errOut)
+	}
+}
+
+func TestUpWhenInterruptedSaysStartedContainersKeepRunningAndHowToStopThem(t *testing.T) {
+	inProject(t, "")
+	startStack = func(context.Context, string, []config.Resolved, time.Duration, io.Writer) error {
+		return context.Canceled
+	}
+	code, _, errOut := run("up", "redis")
+	if code == 0 || strings.Contains(errOut, "context canceled") || !strings.Contains(errOut, "interrupted") || !strings.Contains(errOut, "devstack down") {
+		t.Errorf("code=%d stderr=%q", code, errOut)
+	}
+}
