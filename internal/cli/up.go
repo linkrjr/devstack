@@ -21,11 +21,8 @@ var startStack = func(ctx context.Context, dir string, specs []config.Resolved, 
 }
 
 // chooseServices is the seam for `up` with no names and no config file: it
-// returns the services to start, none meaning the user chose nothing. The
-// interactive checklist replaces it.
-var chooseServices = func(io.Writer) ([]string, error) {
-	return nil, errors.New("no services given and no " + config.FileName + " found: run `devstack up <service>...` (see `devstack list`)")
-}
+// returns the services to start, none meaning the user chose nothing.
+var chooseServices = interactiveChoose
 
 const defaultUpTimeout = 120 * time.Second
 
