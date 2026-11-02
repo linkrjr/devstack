@@ -23,12 +23,13 @@ func TestListPrintsNameVersionPortsAndDescriptionForEachService(t *testing.T) {
 		t.Fatalf("exit code = %d, want 0", code)
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if len(lines) != 10 { // header + 9 services
-		t.Fatalf("got %d lines, want 10:\n%s", len(lines), out)
+	if len(lines) != 11 { // header + 10 services
+		t.Fatalf("got %d lines, want 11:\n%s", len(lines), out)
 	}
 	want := map[string][]string{
 		"floci-aws": {"2.4.0", "4566", "Local AWS API emulator"},
 		"postgres":  {"18", "5432", "PostgreSQL"},
+		"mysql":     {"8.4", "3306", "MySQL"},
 		"redis":     {"8", "6379", "Redis"},
 		"rabbitmq":  {"4", "5672,15672", "RabbitMQ"},
 		"mailpit":   {"v1", "1025,8025", "SMTP catcher"},

@@ -175,6 +175,29 @@ func All() []Service {
 			},
 		},
 		{
+			Name:        "mysql",
+			Description: "MySQL relational database",
+			Version:     "8.4",
+			Credentials: []Credential{{"user", "root"}, {"password", "mysql"}, {"database", "devstack"}},
+			Containers: []Container{{
+				Name: "mysql", Image: "mysql",
+				Ports: []Port{{"mysql", 3306, 3306}},
+				// Over TCP, so it fails during the image's temporary socket-only init server.
+				HealthCheck: []string{"CMD-SHELL", `MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -h127.0.0.1 -uroot -D"$MYSQL_DATABASE" -e 'SELECT 1'`},
+				Env: []EnvVar{
+					{"MYSQL_ROOT_PASSWORD", "{{.Cred.password}}"},
+					{"MYSQL_DATABASE", "{{.Cred.database}}"},
+				},
+				Volume: "/var/lib/mysql",
+			}},
+			Connection: []Detail{
+				{"URL", "mysql://{{userinfo .Cred.user .Cred.password}}@{{.Host}}:{{.Port.mysql}}/{{.Cred.database}}"},
+			},
+			Env: []EnvVar{
+				{"MYSQL_URL", "mysql://{{userinfo .Cred.user .Cred.password}}@{{.Host}}:{{.Port.mysql}}/{{.Cred.database}}"},
+			},
+		},
+		{
 			Name:        "redis",
 			Description: "Redis in-memory key-value store",
 			Version:     "8",

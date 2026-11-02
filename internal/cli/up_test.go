@@ -77,8 +77,8 @@ func TestUpNamesOnTheCommandLineWinOverTheConfigFile(t *testing.T) {
 
 func TestUpFailsBeforeStartingAnythingAndListsValidNamesForAnUnknownService(t *testing.T) {
 	call := inProject(t, "")
-	code, _, errOut := run("up", "postgres", "mysql")
-	if code == 0 || call.names != nil || !strings.Contains(errOut, "mysql") || !strings.Contains(errOut, "valid:") {
+	code, _, errOut := run("up", "postgres", "oracle")
+	if code == 0 || call.names != nil || !strings.Contains(errOut, "oracle") || !strings.Contains(errOut, "valid:") {
 		t.Errorf("code=%d started=%v stderr=%q", code, call.names, errOut)
 	}
 }
