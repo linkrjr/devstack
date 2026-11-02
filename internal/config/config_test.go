@@ -102,11 +102,11 @@ func TestResolveReturnsNoServicesWhenNeitherArgsNorConfigSelectAny(t *testing.T)
 }
 
 func TestResolveRejectsUnknownCommandLineNamesListingValidOnes(t *testing.T) {
-	_, err := Resolve([]string{"postgres", "mysql", "oracle"}, nil)
+	_, err := Resolve([]string{"postgres", "cassandra", "oracle"}, nil)
 	if err == nil {
 		t.Fatal("want an error")
 	}
-	for _, want := range []string{"mysql", "oracle", "floci-aws", "forgejo"} {
+	for _, want := range []string{"cassandra", "oracle", "floci-aws", "forgejo"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q should mention %q", err, want)
 		}
@@ -117,15 +117,15 @@ func TestResolveRejectsUnknownCommandLineNamesListingValidOnes(t *testing.T) {
 }
 
 func TestResolveRejectsUnknownNamesInTheConfigFile(t *testing.T) {
-	f, _ := Load(writeConfig(t, "services:\n  mysql:\n"))
+	f, _ := Load(writeConfig(t, "services:\n  cassandra:\n"))
 	_, err := Resolve(nil, f)
-	if err == nil || !strings.Contains(err.Error(), "mysql") || !strings.Contains(err.Error(), "postgres") {
-		t.Fatalf("err = %v, want unknown mysql and the valid names", err)
+	if err == nil || !strings.Contains(err.Error(), "cassandra") || !strings.Contains(err.Error(), "postgres") {
+		t.Fatalf("err = %v, want unknown cassandra and the valid names", err)
 	}
 }
 
 func TestResolveRejectsUnknownNamesInTheConfigFileEvenWhenArgsOverrideIt(t *testing.T) {
-	f, _ := Load(writeConfig(t, "services:\n  mysql:\n"))
+	f, _ := Load(writeConfig(t, "services:\n  cassandra:\n"))
 	if _, err := Resolve([]string{"redis"}, f); err == nil {
 		t.Fatal("want an error: the config file is invalid whatever the arguments say")
 	}
@@ -197,6 +197,7 @@ func TestResolveRejectsOverridesThatDoNotExistForTheService(t *testing.T) {
 func TestResolveRejectsOverridesWithAClearReasonNamingTheService(t *testing.T) {
 	tests := map[string]struct{ body, want string }{
 		"elk user is fixed":          {"services:\n  elk:\n    credentials:\n      user: admin\n", `elk: credential "user" cannot be overridden`},
+		"mysql user is fixed":        {"services:\n  mysql:\n    credentials:\n      user: app\n", `mysql: credential "user" cannot be overridden`},
 		"elk password too short":     {"services:\n  elk:\n    credentials:\n      password: abc12\n", `elk: credential "password" must be at least 6 characters`},
 		"forgejo password too short": {"services:\n  forgejo:\n    credentials:\n      password: abc1234\n", `forgejo: credential "password" must be at least 8 characters`},
 		"elk password with a space":  {"services:\n  elk:\n    credentials:\n      password: \"sp ace1\"\n", `elk: credential "password" must not contain whitespace`},
@@ -243,6 +244,80 @@ func TestLoadRejectsAFileWithMoreThanOneYAMLDocument(t *testing.T) {
 	_, err := Load(writeConfig(t, "services:\n  redis:\n---\nservices:\n  postgres:\n"))
 	if err == nil || !strings.Contains(err.Error(), FileName) {
 		t.Fatalf("err = %v, want an error mentioning %s", err, FileName)
+	}
+}
+
+func TestResolveRunsAServiceWithReplicaTrueInTheConfigFileAsWriterAndReader(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  postgres:\n    replica: true\n"))
+	got, err := Resolve(nil, f)
+	if err != nil || len(got) != 1 || !got[0].Replica {
+		t.Fatalf("Resolve = %+v, %v; want postgres with Replica set", got, err)
+	}
+}
+
+func TestResolveRunsAServiceSingleNodeWhenReplicaIsFalseOrAbsent(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  postgres:\n    replica: false\n  redis:\n"))
+	got, err := Resolve(nil, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range got {
+		if r.Replica {
+			t.Errorf("%s runs with a replica, want single node", r.Service.Name)
+		}
+	}
+}
+
+func TestResolveRunsServicesNamedOnTheCommandLineSingleNodeEvenWhenTheFileAsksForAReplica(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  postgres:\n    replica: true\n"))
+	got, err := Resolve([]string{"postgres"}, f)
+	if err != nil || len(got) != 1 || got[0].Replica {
+		t.Fatalf("Resolve = %+v, %v; want postgres single node", got, err)
+	}
+}
+
+func TestResolveRejectsReplicaOnAServiceWithoutReplicationNamingTheServiceAndTheSupportedOnes(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  redis:\n    replica: true\n"))
+	_, err := Resolve(nil, f)
+	if err == nil {
+		t.Fatal("want a config error")
+	}
+	for _, want := range []string{FileName, "redis", "replica", "postgres"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q is missing %q", err, want)
+		}
+	}
+}
+
+func TestResolveRejectsAReplicaKeyWithNoValueOnAServiceWithoutReplication(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  redis:\n    replica:\n"))
+	_, err := Resolve(nil, f)
+	if err == nil || !strings.Contains(err.Error(), "redis") || !strings.Contains(err.Error(), "replica") {
+		t.Fatalf("err = %v, want a replica config error naming redis", err)
+	}
+}
+
+func TestResolveRunsAServiceSingleNodeWhenReplicaHasNoValue(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  postgres:\n    replica:\n"))
+	got, err := Resolve(nil, f)
+	if err != nil || len(got) != 1 || got[0].Replica {
+		t.Fatalf("Resolve = %+v, %v; want postgres single node", got, err)
+	}
+}
+
+func TestResolveRejectsAReplicaValueThatIsNotABoolean(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  postgres:\n    replica: maybe\n"))
+	_, err := Resolve(nil, f)
+	if err == nil || !strings.Contains(err.Error(), "replica must be true or false") {
+		t.Fatalf("err = %v, want replica must be true or false", err)
+	}
+}
+
+func TestResolveAllowsOverridingTheReaderPort(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  postgres:\n    replica: true\n    ports:\n      reader: 6543\n"))
+	got, err := Resolve(nil, f)
+	if err != nil || got[0].Values.Port["reader"] != 6543 {
+		t.Fatalf("Resolve = %+v, %v; want reader port 6543", got, err)
 	}
 }
 

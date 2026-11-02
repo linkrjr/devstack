@@ -69,6 +69,9 @@ func projectServices() ([]projectService, error) {
 	}
 	var out []projectService
 	for _, r := range resolved {
+		// Replication is a startup choice the config file may not record, so
+		// the running reader is what says the service is replicating.
+		r.Replica = r.Service.Replica != nil && hasContainers(cs, []string{r.Service.Replica.Reader.Name})
 		out = append(out, projectService{r, states[r.Service.Name]})
 	}
 	return out, nil
@@ -80,7 +83,7 @@ func projectServices() ([]projectService, error) {
 func serviceStates(cs []stack.Container) map[string]string {
 	owner := map[string]string{}
 	for _, s := range catalog.All() {
-		for _, c := range s.Containers {
+		for _, c := range s.Active(true) {
 			owner[c.Name] = s.Name
 		}
 	}
@@ -141,7 +144,7 @@ func status(args []string, stdout io.Writer) error {
 	}
 	for _, s := range svcs {
 		fmt.Fprintf(stdout, "%s (%s)\n", s.Service.Name, s.State)
-		for _, d := range s.Service.Connection {
+		for _, d := range s.Connection() {
 			v, err := catalog.Render(d.Template, s.Values)
 			if err != nil {
 				return fmt.Errorf("%s %s: %w", s.Service.Name, d.Label, err)
@@ -164,7 +167,7 @@ func env(args []string, stdout io.Writer) error {
 		if s.State == "stopped" {
 			continue
 		}
-		for _, e := range s.Service.Env {
+		for _, e := range s.Env() {
 			v, err := catalog.Render(e.Template, s.Values)
 			if err != nil {
 				return fmt.Errorf("%s %s: %w", s.Service.Name, e.Key, err)
@@ -187,16 +190,11 @@ func envLine(key, value string) string {
 }
 
 func logs(args []string, stdout io.Writer) error {
-	var containerNames []string
+	var svcs []config.Resolved
 	if len(args) > 0 {
-		svcs, err := config.Resolve(args, nil)
-		if err != nil {
+		var err error
+		if svcs, err = config.Resolve(args, nil); err != nil {
 			return err
-		}
-		for _, s := range svcs {
-			for _, c := range s.Service.Containers {
-				containerNames = append(containerNames, c.Name)
-			}
 		}
 	}
 	dir, err := os.Getwd()
@@ -206,6 +204,15 @@ func logs(args []string, stdout io.Writer) error {
 	cs, err := containers(context.Background(), dir)
 	if err != nil {
 		return err
+	}
+	var containerNames []string
+	for _, s := range svcs {
+		for _, c := range s.Service.Active(true) {
+			// A reader exists only in projects started with replication.
+			if c.Role != "reader" || hasContainers(cs, []string{c.Name}) {
+				containerNames = append(containerNames, c.Name)
+			}
+		}
 	}
 	if !hasContainers(cs, containerNames) {
 		if len(args) == 0 {

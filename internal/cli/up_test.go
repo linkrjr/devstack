@@ -77,8 +77,8 @@ func TestUpNamesOnTheCommandLineWinOverTheConfigFile(t *testing.T) {
 
 func TestUpFailsBeforeStartingAnythingAndListsValidNamesForAnUnknownService(t *testing.T) {
 	call := inProject(t, "")
-	code, _, errOut := run("up", "postgres", "mysql")
-	if code == 0 || call.names != nil || !strings.Contains(errOut, "mysql") || !strings.Contains(errOut, "valid:") {
+	code, _, errOut := run("up", "postgres", "oracle")
+	if code == 0 || call.names != nil || !strings.Contains(errOut, "oracle") || !strings.Contains(errOut, "valid:") {
 		t.Errorf("code=%d started=%v stderr=%q", code, call.names, errOut)
 	}
 }
@@ -193,5 +193,34 @@ func TestUpWhenInterruptedSaysStartedContainersKeepRunningAndHowToStopThem(t *te
 	code, _, errOut := run("up", "redis")
 	if code == 0 || strings.Contains(errOut, "context canceled") || !strings.Contains(errOut, "interrupted") || !strings.Contains(errOut, "devstack down") {
 		t.Errorf("code=%d stderr=%q", code, errOut)
+	}
+}
+
+func TestUpWithReplicaTrueInTheConfigStartsAReplicaAndPrintsWriterAndReaderURLs(t *testing.T) {
+	call := inProject(t, "services:\n  postgres:\n    replica: true\n")
+	code, out, errOut := run("up")
+	if code != 0 || !call.specs[0].Replica {
+		t.Fatalf("code=%d replica=%v stderr=%q", code, call.specs[0].Replica, errOut)
+	}
+	for _, want := range []string{"Writer URL: postgres://postgres:postgres@localhost:5432/postgres", "Reader URL: postgres://postgres:postgres@localhost:5433/postgres"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestUpWithTheServiceNamedOnTheCommandLineStartsSingleNodeAndPrintsOneURL(t *testing.T) {
+	call := inProject(t, "services:\n  postgres:\n    replica: true\n")
+	_, out, _ := run("up", "postgres")
+	if call.specs[0].Replica || strings.Contains(out, "Reader URL") || !strings.Contains(out, "URL: postgres://") {
+		t.Errorf("replica=%v, output:\n%s", call.specs[0].Replica, out)
+	}
+}
+
+func TestUpFailsBeforeStartingWhenReplicaIsSetOnAServiceWithoutReplication(t *testing.T) {
+	call := inProject(t, "services:\n  redis:\n    replica: true\n")
+	code, _, errOut := run("up")
+	if code == 0 || len(call.names) != 0 || !strings.Contains(errOut, "devstack:") || !strings.Contains(errOut, "redis") {
+		t.Errorf("code=%d started=%v stderr=%q", code, call.names, errOut)
 	}
 }

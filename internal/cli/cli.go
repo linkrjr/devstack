@@ -76,7 +76,13 @@ func list(_ []string, stdout io.Writer) error {
 		for _, p := range s.Ports() {
 			ports = append(ports, strconv.Itoa(p.Host))
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", s.Name, s.Version, strings.Join(ports, ","), s.Description)
+		portCol := strings.Join(ports, ",")
+		if s.Replica != nil {
+			for _, p := range s.Replica.Reader.Ports {
+				portCol += fmt.Sprintf(" (%d only with replica)", p.Host)
+			}
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", s.Name, s.Version, portCol, s.Description)
 	}
 	return tw.Flush()
 }

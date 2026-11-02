@@ -24,12 +24,13 @@ func TestListPrintsNameVersionPortsAndDescriptionForEachService(t *testing.T) {
 		t.Fatalf("exit code = %d, want 0", code)
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if wantLines := len(catalog.All()) + 1; len(lines) != wantLines { // header + one per service
-		t.Fatalf("got %d lines, want %d:\n%s", len(lines), wantLines, out)
+	if want := len(catalog.All()) + 1; len(lines) != want { // header + one line per service
+		t.Fatalf("got %d lines, want %d:\n%s", len(lines), want, out)
 	}
 	want := map[string][]string{
 		"floci-aws": {"2.4.0", "4566", "Local AWS API emulator"},
 		"postgres":  {"18", "5432", "PostgreSQL"},
+		"mysql":     {"8.4", "3306", "MySQL"},
 		"mongodb":   {"8", "27017", "MongoDB"},
 		"redis":     {"8", "6379", "Redis"},
 		"rabbitmq":  {"4", "5672,15672", "RabbitMQ"},
@@ -58,6 +59,15 @@ func TestNoArgumentsPrintsUsageAndExitsZero(t *testing.T) {
 	code, out, _ := run()
 	if code != 0 || !strings.Contains(out, "Usage: devstack <command>") || !strings.Contains(out, "list") {
 		t.Errorf("code=%d out=%q", code, out)
+	}
+}
+
+func TestListNotesThatTheReaderPortIsUsedOnlyWithReplication(t *testing.T) {
+	_, out, _ := run("list")
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "postgres") && !strings.Contains(line, "5432,5433 (5433 only with replica)") {
+			t.Errorf("postgres line = %q, want ports 5432,5433 (5433 only with replica)", line)
+		}
 	}
 }
 

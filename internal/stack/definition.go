@@ -44,7 +44,7 @@ type composeHealthcheck struct {
 func Definition(project string, specs []config.Resolved) ([]byte, error) {
 	f := composeFile{Name: project, Services: map[string]composeService{}}
 	for _, sp := range specs {
-		for _, c := range sp.Service.Containers {
+		for _, c := range sp.Containers() {
 			svc, err := containerService(sp, c)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", sp.Service.Name, err)
