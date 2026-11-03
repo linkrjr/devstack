@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/linkrjr/infrastructure/internal/catalog"
 	"github.com/linkrjr/infrastructure/internal/stack"
 )
 
@@ -36,7 +37,7 @@ func projectCompose(stdout io.Writer) error {
 			continue
 		}
 		for _, e := range s.Env() {
-			v, err := s.Service.RenderInNetwork(e, s.Values)
+			v, err := renderInNetwork(s, e)
 			if err != nil {
 				return fmt.Errorf("%s %s: %w", s.Service.Name, e.Key, err)
 			}
@@ -63,6 +64,18 @@ services:
     external: true
 `, env.String(), stack.ForDir(dir).Network())
 	return nil
+}
+
+// renderInNetwork renders e for the app container. A service on the host has
+// no container name, so the app reaches it through the host gateway on the
+// host's port.
+func renderInNetwork(s projectService, e catalog.EnvVar) (string, error) {
+	if !s.Host {
+		return s.Service.RenderInNetwork(e, s.Values)
+	}
+	v := s.Values
+	v.Host = "host.docker.internal"
+	return catalog.Render(e.Template, v)
 }
 
 // yamlString is v as a quoted YAML scalar (JSON strings are valid YAML),

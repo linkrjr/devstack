@@ -189,7 +189,7 @@ services:
 
 ## `project compose` output
 
-`devstack project compose` prints a Compose file to stdout (redirect it yourself, for example to `compose.app.yaml`). It has one `app` service with `build: .`, `host.docker.internal` mapped to the host gateway, and the project's stack network declared as external under its real name, so start the stack with `devstack up` first. Its `environment:` block has the keys `devstack env` prints, with values that reach each service by its container name and container port (for example `REDIS_URL: redis://redis:6379`, `KAFKA_BROKERS: kafka:19092`). Stopped services are left out, and with no service that has a container the command fails and prints nothing. Edit the build context, ports and command in the output to suit your app.
+`devstack project compose` prints a Compose file to stdout (redirect it yourself, for example to `compose.app.yaml`). It has one `app` service with `build: .`, `host.docker.internal` mapped to the host gateway, and the project's stack network declared as external under its real name, so start the stack with `devstack up` first. Its `environment:` block has the keys `devstack env` prints, with values that reach each service by its container name and container port (for example `REDIS_URL: redis://redis:6379`, `KAFKA_BROKERS: kafka:19092`). Stopped services are left out. Ollama on the host (`host: true`, no Ollama container) is included and reached as `http://host.docker.internal:<api port>`. With no service that has a container the command fails and prints nothing. Edit the build context, ports and command in the output to suit your app.
 
 ## Testing
 

@@ -128,3 +128,22 @@ func TestProjectComposeRejectsUnknownSubcommands(t *testing.T) {
 		t.Errorf("code=%d stderr=%q", code, errOut)
 	}
 }
+
+func TestProjectComposeReachesHostOllamaThroughHostDockerInternal(t *testing.T) {
+	dir := inProjectWithContainers(t, healthy("redis"))
+	writeConfig(t, dir, "services:\n  redis:\n  ollama:\n    host: true\n    ports:\n      api: 11500\n")
+	withHostOllama(t, true)
+	_, out, errOut := run("project", "compose")
+	if !strings.Contains(out, `OLLAMA_HOST: "http://host.docker.internal:11500"`) {
+		t.Errorf("output lacks the host Ollama URL:\n%s\nstderr=%q", out, errOut)
+	}
+}
+
+func TestProjectComposeKeepsAContainerOllamaOnItsContainerNameEvenWhenTheFileSaysHost(t *testing.T) {
+	dir := inProjectWithContainers(t, healthy("ollama"))
+	writeConfig(t, dir, hostOllamaConfig)
+	withHostOllama(t, true)
+	if _, out, _ := run("project", "compose"); !strings.Contains(out, `OLLAMA_HOST: "http://ollama:11434"`) {
+		t.Errorf("output lacks the container Ollama URL:\n%s", out)
+	}
+}
