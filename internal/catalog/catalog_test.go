@@ -703,7 +703,9 @@ func TestMySQLReaderCopyDoesNotExpandGlobsInADatabaseName(t *testing.T) {
 	}
 }
 
-func TestMySQLReaderCopyReadsDatabaseNamesRawSoABackslashSurvives(t *testing.T) {
+// Pins only the listing: the names reach mysqldump unescaped (tab names need it).
+// mysqldump --routines still fails on a backslash name, a documented limitation.
+func TestMySQLReaderCopyListsDatabaseNamesRaw(t *testing.T) {
 	log := runMySQLReaderEntrypoint(t, 0, `DATABASES=b\s`)
 	if !strings.Contains(log, `[--] [b\s]`) {
 		t.Errorf("reader SQL = %q, want the name unescaped", log)
