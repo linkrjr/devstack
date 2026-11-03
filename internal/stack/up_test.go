@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -617,13 +618,42 @@ func TestUpWithHostOllamaFailsWithAHintToStartOllamaWhenTheHostAPIDoesNotAnswer(
 
 func TestUpWithHostOllamaFailsWithTheOllamaHostHintWhenAContainerCannotReachIt(t *testing.T) {
 	api := &fakeOllama{pullLines: []string{`{"status":"success"}`}}
-	f := &fakeDocker{snapshots: [][]Container{nil}, runErr: errors.New("exit status 1")}
+	f := &fakeDocker{snapshots: [][]Container{nil}, runErr: exec.Command("sh", "-c", "exit 1").Run()}
 	_, err := up(t, f, time.Second, hostOllamaSpec(t, serveOllama(t, api), "m"))
 	if err == nil || !strings.Contains(err.Error(), "OLLAMA_HOST=0.0.0.0") || !strings.Contains(err.Error(), "host.docker.internal") {
 		t.Fatalf("err = %v, want the OLLAMA_HOST=0.0.0.0 hint", err)
 	}
 	if len(api.pulled) != 0 {
 		t.Errorf("models were pulled after the container check failed: %v", api.pulled)
+	}
+}
+
+func TestUpWithHostOllamaFailsWithDockerOutputAndNoOllamaHostHintWhenTheCheckContainerCannotRun(t *testing.T) {
+	exit125 := exec.Command("sh", "-c", "exit 125").Run()
+	f := &fakeDocker{snapshots: [][]Container{nil}, runErr: exit125}
+	_, err := up(t, f, time.Second, hostOllamaSpec(t, serveOllama(t, &fakeOllama{})))
+	if err == nil || strings.Contains(err.Error(), "OLLAMA_HOST=0.0.0.0") || !strings.Contains(err.Error(), "cannot run") {
+		t.Fatalf("err = %v, want a docker failure without the OLLAMA_HOST hint", err)
+	}
+}
+
+func TestUpWithHostOllamaFailsAskingForDownWhenAnOllamaContainerAlreadyExists(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{{{Service: "ollama", State: "running"}}}}
+	api := &fakeOllama{pullLines: []string{`{"status":"success"}`}}
+	_, err := up(t, f, time.Second, hostOllamaSpec(t, serveOllama(t, api), "m"))
+	if err == nil || !strings.Contains(err.Error(), "devstack down") {
+		t.Fatalf("err = %v, want a request to run devstack down first", err)
+	}
+	if len(api.pulled) != 0 || reachCheck(f) != "" {
+		t.Errorf("host Ollama was used despite the leftover container: pulled=%v", api.pulled)
+	}
+}
+
+func TestUpWithHostOllamaAndOtherServicesDoesNotReportOllamaHealthy(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{healthy("postgres")}}
+	progress, err := up(t, f, time.Second, resolved(t, "postgres", nil), hostOllamaSpec(t, serveOllama(t, &fakeOllama{})))
+	if err != nil || strings.Contains(progress, "ollama: healthy") {
+		t.Errorf("err=%v progress=%q, want no healthy line for the host Ollama", err, progress)
 	}
 }
 

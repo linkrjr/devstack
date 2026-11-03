@@ -388,11 +388,11 @@ func TestResolveRunsOllamaOnTheHostWhenHostIsTrueInTheConfigFile(t *testing.T) {
 	}
 }
 
-func TestResolveKeepsHostForOllamaNamedOnTheCommandLine(t *testing.T) {
+func TestResolveRunsOllamaNamedOnTheCommandLineInAContainerEvenWhenHostIsTrue(t *testing.T) {
 	f, _ := Load(writeConfig(t, "services:\n  ollama:\n    host: true\n"))
 	got, err := Resolve([]string{"ollama"}, f)
-	if err != nil || len(got) != 1 || !got[0].Host {
-		t.Fatalf("Resolve = %+v, %v; want ollama with Host set", got, err)
+	if err != nil || len(got) != 1 || got[0].Host || len(got[0].Containers()) != 1 {
+		t.Fatalf("Resolve = %+v, %v; want ollama in a container", got, err)
 	}
 }
 

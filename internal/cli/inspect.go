@@ -52,19 +52,22 @@ func projectServices() ([]projectService, error) {
 	if err != nil {
 		return nil, err
 	}
+	states := serviceStates(cs)
 	file, err := config.Load(dir)
 	if err != nil {
-		return nil, err
+		return nil, noContainersOr(states, err)
 	}
-	states := serviceStates(cs)
-	// A service on the host has no container, so only the config says it exists.
+	// A service on the host has no container, so only the config says it
+	// exists; a container, if there is one, wins.
 	fromFile, err := config.Resolve(nil, file)
 	if err != nil {
-		return nil, err
+		return nil, noContainersOr(states, err)
 	}
+	onHost := map[string]bool{}
 	for _, r := range fromFile {
-		if r.Host {
+		if _, ok := states[r.Service.Name]; r.Host && !ok {
 			states[r.Service.Name] = hostState(r)
+			onHost[r.Service.Name] = true
 		}
 	}
 	if len(states) == 0 {
@@ -85,9 +88,19 @@ func projectServices() ([]projectService, error) {
 		// Replication is a startup choice the config file may not record, so
 		// the running reader is what says the service is replicating.
 		r.Replica = r.Service.Replica != nil && hasContainers(cs, []string{r.Service.Replica.Reader.Name})
+		r.Host = onHost[r.Service.Name]
 		out = append(out, projectService{r, states[r.Service.Name]})
 	}
 	return out, nil
+}
+
+// noContainersOr is err, except that a project with no containers has
+// nothing to inspect and so nothing to fail on.
+func noContainersOr(states map[string]string, err error) error {
+	if len(states) == 0 {
+		return nil
+	}
+	return err
 }
 
 // hostState is "running" when the host service answers, else "unreachable".

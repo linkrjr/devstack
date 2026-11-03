@@ -89,8 +89,7 @@ type Resolved struct {
 	// names given in args; callers that ask the user may set it.
 	Replica bool
 	// Host runs the service on the host, with no container (see catalog.Service.Host).
-	// Unlike Replica, Resolve sets it for names given in args too, since where
-	// a service runs is not a single-node choice.
+	// Like Replica, Resolve sets it only for services selected by the config file.
 	Host bool
 }
 
@@ -179,7 +178,8 @@ func Resolve(args []string, f *File) ([]Resolved, error) {
 		}
 		on, _, _ := o.replica() // validated above
 		r.Replica = fromFile && on
-		r.Host, _, _ = o.host() // validated above
+		on, _, _ = o.host() // validated above
+		r.Host = fromFile && on
 		if names, set, _ := o.models(); set {
 			r.Values.Models = unique(names)
 		}

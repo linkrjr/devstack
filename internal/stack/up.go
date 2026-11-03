@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -81,11 +82,10 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 	for _, c := range existing {
 		running[c.Service] = c.State == "running"
 	}
-	if err := portConflicts(specs, running, portInUse); err != nil {
+	if err := checkNoHostContainers(specs, running); err != nil {
 		return err
 	}
-	file, err := Definition(s.Name, specs)
-	if err != nil {
+	if err := portConflicts(specs, running, portInUse); err != nil {
 		return err
 	}
 	if err := s.checkHostOllama(ctx, specs, timeout, progress); err != nil {
@@ -94,6 +94,10 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 	// A stack of host services only has nothing for Compose to run.
 	if !slices.ContainsFunc(specs, func(sp config.Resolved) bool { return len(sp.Containers()) > 0 }) {
 		return s.pullModels(ctx, specs, progress)
+	}
+	file, err := Definition(s.Name, specs)
+	if err != nil {
+		return err
 	}
 
 	// Pulling missing images can take far longer than a health check, so it
@@ -136,6 +140,9 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 				continue
 			}
 			last[name] = st
+			if sp.Host {
+				continue
+			}
 			if st == "healthy" {
 				fmt.Fprintf(progress, "  %s: healthy (%s)\n", name, time.Since(began).Round(time.Second))
 			} else {
@@ -267,6 +274,22 @@ func notHealthy(specs []config.Resolved, cs []Container, composeFinished bool, w
 	return fmt.Errorf("%s: %s. Check `devstack logs <service>` and Docker's memory allocation (Docker Desktop, OrbStack or Colima settings)", strings.Join(names, ", "), why)
 }
 
+// checkNoHostContainers fails when a service meant for the host still has a
+// container, which would answer the host checks in its place.
+func checkNoHostContainers(specs []config.Resolved, existing map[string]bool) error {
+	for _, sp := range specs {
+		if !sp.Host {
+			continue
+		}
+		for _, c := range sp.Service.Active(true) {
+			if _, ok := existing[c.Name]; ok {
+				return fmt.Errorf("%s: a container for it exists but devstack.yaml runs it on the host: run `devstack down` first", sp.Service.Name)
+			}
+		}
+	}
+	return nil
+}
+
 // reachCheckImage runs the container side of the host Ollama check; busybox
 // is a few MB and has wget.
 const reachCheckImage = "busybox:1.37"
@@ -296,6 +319,12 @@ func (s Stack) checkHostOllama(ctx context.Context, specs []config.Resolved, tim
 			return ctx.Err()
 		}
 		if err != nil {
+			// docker itself exits 125-127 when it cannot run the container;
+			// a lower exit code is wget not getting an answer.
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() >= 125 {
+				return fmt.Errorf("%s: cannot run the %s container that checks %s: %s", name, reachCheckImage, url, lastLine(out.String(), err))
+			}
 			return fmt.Errorf("%s: a container cannot reach %s: set OLLAMA_HOST=0.0.0.0 for the host Ollama and restart it: %s", name, url, lastLine(out.String(), err))
 		}
 		fmt.Fprintf(progress, "  %s: host Ollama reachable on port %d\n", name, port)

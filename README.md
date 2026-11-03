@@ -169,7 +169,7 @@ services:
     models: [llama3.2]
 ```
 
-- `up` starts no `ollama` container and does not publish or port-check the API port. `ports: api:` is the port the host Ollama listens on (default 11434). `host` on any other service fails with a config error. Unlike `replica`, `host` also applies to `devstack up ollama`.
+- `up` starts no `ollama` container and does not publish or port-check the API port. `ports: api:` is the port the host Ollama listens on (default 11434). `host` on any other service fails with a config error. Like `replica`, `host` applies only when `up` runs without names: `devstack up ollama` starts a container. A running `ollama` container wins over `host: true` in `status` and `env`, and `up` with `host: true` fails until you run `devstack down` to remove it.
 - Devstack never starts or stops the host Ollama. `down` and `down --volumes` leave it alone.
 - Before anything is pulled, `up` checks that the host API answers on the `api` port, then that a short-lived container (`busybox`, with `host.docker.internal` mapped to the host gateway) can reach `http://host.docker.internal:<port>`. Both checks must pass within `--timeout`. If the first fails, start Ollama on the host. If the second fails, set `OLLAMA_HOST=0.0.0.0` for the host Ollama and restart it, because by default it only listens on localhost.
 - `up` then pulls the missing `models` into the host Ollama through its HTTP API, with the same `ready`, `pulling` and `pulled` lines and failure rules as in a container. Models stay in the host Ollama after a failure.

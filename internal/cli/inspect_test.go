@@ -411,11 +411,42 @@ func TestStatusListsHostOllamaNextToTheProjectsContainers(t *testing.T) {
 	}
 }
 
-func TestStatusIgnoresALeftoverOllamaContainerWhenTheConfigRunsOllamaOnTheHost(t *testing.T) {
+func TestStatusShowsARunningOllamaContainerInsteadOfHostWhenTheConfigRunsOllamaOnTheHost(t *testing.T) {
 	writeConfig(t, inProjectWithContainers(t, healthy("ollama")), hostOllamaConfig)
 	withHostOllama(t, false)
-	if _, out, _ := run("status"); !strings.Contains(out, "ollama (unreachable, host)") || strings.Count(out, "ollama (") != 1 {
-		t.Errorf("out = %q, want one host-backed ollama", out)
+	if _, out, _ := run("status"); !strings.Contains(out, "ollama (running)") || strings.Contains(out, "host)") || strings.Count(out, "ollama (") != 1 {
+		t.Errorf("out = %q, want one container-backed ollama", out)
+	}
+}
+
+func TestEnvPrintsOllamaHostFromTheRunningContainerWhenTheConfigRunsOllamaOnTheHost(t *testing.T) {
+	writeConfig(t, inProjectWithContainers(t, healthy("ollama")), "services:\n  ollama:\n    host: true\n    ports:\n      api: 12000\n")
+	withHostOllama(t, false)
+	if _, out, _ := run("env"); out != "OLLAMA_HOST=http://localhost:12000\n" {
+		t.Errorf("out = %q", out)
+	}
+}
+
+func TestStatusSaysNothingIsRunningWhenTheConfigIsBrokenAndTheProjectHasNoContainers(t *testing.T) {
+	writeConfig(t, inProjectWithContainers(t), "services: [\n")
+	code, out, errOut := run("status")
+	if code != 0 || !strings.Contains(out, "No services running") {
+		t.Errorf("code=%d out=%q stderr=%q", code, out, errOut)
+	}
+}
+
+func TestEnvPrintsNothingWhenTheConfigIsBrokenAndTheProjectHasNoContainers(t *testing.T) {
+	writeConfig(t, inProjectWithContainers(t), "services:\n  redis:\n    host: true\n")
+	code, out, errOut := run("env")
+	if code != 0 || out != "" {
+		t.Errorf("code=%d out=%q stderr=%q", code, out, errOut)
+	}
+}
+
+func TestStatusFailsWhenTheConfigIsBrokenAndTheProjectHasContainers(t *testing.T) {
+	writeConfig(t, inProjectWithContainers(t, healthy("redis")), "services:\n  redis:\n    host: true\n")
+	if code, _, errOut := run("status"); code == 0 || !strings.Contains(errOut, "host is not supported") {
+		t.Errorf("code=%d stderr=%q, want the config error", code, errOut)
 	}
 }
 
