@@ -579,7 +579,8 @@ func TestMySQLReaderDoesNotCreateTheDatabaseItReplicatesFromTheWriter(t *testing
 // the script asks (replication configured: only when the environment says
 // CONFIGURED=1; user databases: one per line of DATABASES, default devstack),
 // mysqldump logs each argument in brackets and fails the first DUMP_FAILURES
-// calls, docker-entrypoint.sh waits for START REPLICA to show up in that log. env
+// calls, docker-entrypoint.sh waits for START REPLICA to show up in that log (polling with the
+// real sleep for up to 30s; the sleep stub only speeds up the script under test). env
 // adds to the script's environment. It returns the log followed by the script's
 // own output.
 func runMySQLReaderEntrypoint(t *testing.T, failures int, env ...string) string {
@@ -601,7 +602,7 @@ esac`, failures),
 printf mysqldump >> "$DIR/sql.log"; for a; do printf ' [%s]' "$a" >> "$DIR/sql.log"; done; echo >> "$DIR/sql.log"
 [ "$n" -ge "${DUMP_FAILURES:-0}" ]`,
 		"sha256sum":            "exec cksum", // not on macOS; any digest that follows its input will do
-		"docker-entrypoint.sh": `for i in $(seq 100); do grep -q "START REPLICA" "$DIR/sql.log" 2>/dev/null && exit 0; sleep 0.1; done; exit 1`,
+		"docker-entrypoint.sh": `for i in $(seq 300); do grep -q "START REPLICA" "$DIR/sql.log" 2>/dev/null && exit 0; /bin/sleep 0.1; done; exit 1`,
 		"sleep":                "exit 0",
 	}
 	for name, body := range stubs {
