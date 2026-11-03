@@ -401,3 +401,43 @@ func TestUpPullsOllamaModelsOnceAndKeepsThemAcrossDown(t *testing.T) {
 		t.Errorf("containers after the failed pull = %v, %v", cs, err)
 	}
 }
+
+func TestContainersResolveHostDockerInternalAndKafkaServesTheHostAndTheStackNetwork(t *testing.T) {
+	ctx := context.Background()
+	if err := CheckDocker(ctx); err != nil {
+		t.Skip(err)
+	}
+	sp := spec(t, "kafka")
+	sp.Values.Port["broker"] += 20000
+	s := Stack{Name: "devstack-itest-kafka-net", run: execDocker}
+	file, err := Definition(s.Name, []config.Resolved{sp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Compose(ctx, file, &bytes.Buffer{}, &bytes.Buffer{}, "down", "--volumes") })
+	up, cancel := context.WithTimeout(ctx, 6*time.Minute)
+	defer cancel()
+	var out bytes.Buffer
+	if err := s.Compose(up, file, &out, &out, "up", "--detach", "--wait", "--wait-timeout", "300"); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+
+	var o bytes.Buffer
+	if err := s.Compose(ctx, nil, &o, &o, "exec", "-T", "kafka", "getent", "hosts", "host.docker.internal"); err != nil {
+		t.Errorf("host.docker.internal does not resolve in a devstack container: %v: %s", err, o.String())
+	}
+
+	// From a second container on the stack network, through the in-network listener.
+	o.Reset()
+	if err := s.Compose(ctx, file, &o, &o, "run", "--rm", "--no-deps", "-T", "--entrypoint", "/opt/kafka/bin/kafka-broker-api-versions.sh",
+		"kafka", "--bootstrap-server", fmt.Sprintf("kafka:%d", sp.Service.InternalPorts["broker"])); err != nil {
+		t.Errorf("kafka not reachable at kafka:19092 from the stack network: %v: %s", err, o.String())
+	}
+
+	// From the host, through the published port.
+	conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", sp.Values.Port["broker"]), 5*time.Second)
+	if err != nil {
+		t.Fatalf("kafka not reachable from the host: %v", err)
+	}
+	conn.Close()
+}

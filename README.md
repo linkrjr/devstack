@@ -107,7 +107,8 @@ Default host ports are published on `127.0.0.1` only.
 
 - `elk` runs Elasticsearch, Logstash and Kibana as one service. Logstash receives beats on 5044 and sends every event to Elasticsearch (as `elastic`, into the default data stream, for example `logs-generic-default`, which a Kibana data view can find) and to stdout, shown by `devstack logs elk`. A stack started before this change needs `devstack down` and `devstack up` to get the new pipeline.
 - `vault` runs in dev mode with no data volume, so its secrets are lost on `down`.
-- `kafka` is a single KRaft node advertised at `localhost:9092`.
+- `kafka` is a single KRaft node advertised at `localhost:9092` to the host. Containers on the stack network reach it at `kafka:19092`.
+- Every container devstack starts maps `host.docker.internal` to the host.
 - `forgejo` creates its admin account from `user` and `password`, and serves git over SSH on host port 2222.
 - `mongodb` is a single node with no replica set.
 - `ollama` runs on the CPU only. Its models are described in [Ollama models](#ollama-models).

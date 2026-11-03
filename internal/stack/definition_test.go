@@ -23,6 +23,7 @@ type parsedService struct {
 	Volumes     []string          `json:"volumes"`
 	Entrypoint  []string          `json:"entrypoint"`
 	Labels      map[string]string `json:"labels"`
+	ExtraHosts  []string          `json:"extra_hosts"`
 	DependsOn   map[string]struct {
 		Condition string `json:"condition"`
 	} `json:"depends_on"`
@@ -233,5 +234,27 @@ func TestDefinitionPublishesTheMySQLReaderOnHostPort3307AndKeepsItsScriptDollars
 	}
 	if script := reader.Entrypoint[2]; !strings.Contains(script, `"$$MYSQL_ROOT_PASSWORD"`) {
 		t.Errorf("reader entrypoint %q does not escape $MYSQL_ROOT_PASSWORD for Compose", script)
+	}
+}
+
+func TestDefinitionMapsHostDockerInternalToTheHostGatewayOnEveryContainer(t *testing.T) {
+	f := definition(t, "p", spec(t, "elk"), replicating(t, "postgres"))
+	for name, svc := range f.Services {
+		if want := []string{"host.docker.internal:host-gateway"}; !reflect.DeepEqual(svc.ExtraHosts, want) {
+			t.Errorf("%s extra_hosts = %v, want %v", name, svc.ExtraHosts, want)
+		}
+	}
+}
+
+func TestDefinitionAdvertisesKafkaToTheHostAndToTheStackNetwork(t *testing.T) {
+	env := definition(t, "p", spec(t, "kafka")).Services["kafka"].Environment
+	if got, want := env["KAFKA_ADVERTISED_LISTENERS"], "PLAINTEXT://localhost:9092,INTERNAL://kafka:19092"; got != want {
+		t.Errorf("KAFKA_ADVERTISED_LISTENERS = %q, want %q", got, want)
+	}
+	if got, want := env["KAFKA_LISTENERS"], "PLAINTEXT://:9092,INTERNAL://:19092,CONTROLLER://:9093"; got != want {
+		t.Errorf("KAFKA_LISTENERS = %q, want %q", got, want)
+	}
+	if got, want := env["KAFKA_LISTENER_SECURITY_PROTOCOL_MAP"], "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,INTERNAL:PLAINTEXT"; got != want {
+		t.Errorf("KAFKA_LISTENER_SECURITY_PROTOCOL_MAP = %q, want %q", got, want)
 	}
 }
