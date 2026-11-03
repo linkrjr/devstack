@@ -18,6 +18,7 @@ import (
 type fakeOllama struct {
 	present   map[string]bool
 	pullLines []string
+	tags      string // /api/tags answer, `{"models":[]}` when empty
 	pulled    []string
 }
 
@@ -26,7 +27,10 @@ func (f *fakeOllama) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	switch r.URL.Path {
 	case "/api/tags":
-		fmt.Fprint(w, `{"models":[]}`)
+		if f.tags == "" {
+			f.tags = `{"models":[]}`
+		}
+		fmt.Fprint(w, f.tags)
 	case "/api/show":
 		if !f.present[body.Model] {
 			http.Error(w, `{"error":"model not found"}`, http.StatusNotFound)

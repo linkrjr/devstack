@@ -31,6 +31,8 @@ Run `devstack` from the project folder. Commands act only on that folder's stack
 | `devstack status` | Lists the project's services with their state (`running`, `starting`, `unhealthy`, `stopped`) and connection details. |
 | `devstack env` | Prints `KEY=VALUE` lines for the project's services, for a `.env` file. |
 | `devstack logs [service...]` | Follows the logs of the named services, or of all the project's services. Ctrl-C stops. |
+| `devstack ollama ls` | Lists the models in the project's Ollama as a NAME / SIZE / MODIFIED table, or prints `no models`. |
+| `devstack ollama pull <model>...` | Downloads models into the project's Ollama. See [Ollama models](#ollama-models). |
 
 Every error exits with status 1 and a `devstack:` message.
 
@@ -158,6 +160,13 @@ services:
 - Models are kept in the `ollama-data` volume. They survive `devstack down` and are deleted only by `devstack down --volumes`. Removing a name from `models` does not delete the model.
 - `up` and `status` print an API URL and the model list. `env` prints `OLLAMA_HOST`.
 
+### Listing and pulling models
+
+- `devstack ollama ls` prints the models in the project's Ollama as a table with NAME, SIZE and MODIFIED columns. With none it prints `no models` and exits 0.
+- `devstack ollama pull <model>...` downloads each named model with the same `ready`, `pulling` and `pulled` output as `up`, and the same name rules as `models`. A name given twice is pulled once, in order. The first failure stops the command and names the model and Ollama's message.
+- `pull` restarts no container and never edits `devstack.yaml`: add the model to `models` too if `up` should keep it. Ctrl-C stops the command, and the download keeps running inside Ollama.
+- The project's Ollama is its running `ollama` container or, when there is none and `devstack.yaml` has `host: true`, the host Ollama on the `api` port. A running container wins. Both commands fail, suggesting `devstack up ollama`, when neither is reachable.
+
 ## Ollama on the host
 
 To use the Ollama already running on your machine instead of a container, set `host: true`:
@@ -175,7 +184,6 @@ services:
 - `up` then pulls the missing `models` into the host Ollama through its HTTP API, with the same `ready`, `pulling` and `pulled` lines and failure rules as in a container. Models stay in the host Ollama after a failure.
 - `up` and `status` print the API URL for the host (`http://localhost:<port>`), the URL for containers (`http://host.docker.internal:<port>`) and the model list. `status` shows `ollama (running, host)` when the host answers and `ollama (unreachable, host)` when it does not. `env` prints `OLLAMA_HOST=http://localhost:<port>`.
 
-## Data and isolation
 ## Data and isolation
 
 - Each project's stack is named after its folder, with a short hash of the full path, so two folders with the same name get separate stacks.
