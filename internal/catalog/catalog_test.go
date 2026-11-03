@@ -577,9 +577,11 @@ func TestMySQLReaderDoesNotCreateTheDatabaseItReplicatesFromTheWriter(t *testing
 // for the tools it calls: mysql appends its arguments to a log (and fails the first
 // failures calls, like a server that is not up yet) and answers the two questions
 // the script asks (replication configured: only when the environment says
-// CONFIGURED=1; user databases: devstack), mysqldump logs its arguments,
-// docker-entrypoint.sh waits for START REPLICA to show up in that log. env adds
-// to the script's environment. It returns the log.
+// CONFIGURED=1; user databases: one per line of DATABASES, default devstack),
+// mysqldump logs each argument in brackets and fails the first DUMP_FAILURES
+// calls, docker-entrypoint.sh waits for START REPLICA to show up in that log. env
+// adds to the script's environment. It returns the log followed by the script's
+// own output.
 func runMySQLReaderEntrypoint(t *testing.T, failures int, env ...string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -590,9 +592,11 @@ func runMySQLReaderEntrypoint(t *testing.T, failures int, env ...string) string 
 echo "$@" >> "$DIR/sql.log"
 case "$*" in
 *replication_connection_configuration*) echo "${CONFIGURED:-0}" ;;
-*schemata*) echo devstack ;;
+*schemata*) printf '%%s\n' "${DATABASES:-devstack}" ;;
 esac`, failures),
-		"mysqldump":            `echo "mysqldump $@" >> "$DIR/sql.log"`,
+		"mysqldump": `n=$(cat "$DIR/dumps" 2>/dev/null || echo 0); echo $((n+1)) > "$DIR/dumps"
+printf mysqldump >> "$DIR/sql.log"; for a; do printf ' [%s]' "$a" >> "$DIR/sql.log"; done; echo >> "$DIR/sql.log"
+[ "$n" -ge "${DUMP_FAILURES:-0}" ]`,
 		"sha256sum":            "exec cksum", // not on macOS; any digest that follows its input will do
 		"docker-entrypoint.sh": `for i in $(seq 100); do grep -q "START REPLICA" "$DIR/sql.log" 2>/dev/null && exit 0; sleep 0.1; done; exit 1`,
 		"sleep":                "exit 0",
@@ -604,11 +608,12 @@ esac`, failures),
 	}
 	cmd := exec.Command("/bin/sh", "-c", byName(t, "mysql").Replica.Reader.Entrypoint[2])
 	cmd.Env = append([]string{"PATH=" + dir + ":" + os.Getenv("PATH"), "DIR=" + dir, "MYSQL_ROOT_PASSWORD=p"}, env...)
-	if out, err := cmd.CombinedOutput(); err != nil {
+	out, err := cmd.CombinedOutput()
+	if err != nil {
 		t.Fatalf("entrypoint: %v\n%s", err, out)
 	}
 	b, _ := os.ReadFile(logFile)
-	return string(b)
+	return string(b) + string(out)
 }
 
 func TestMySQLReaderEntrypointPointsTheReaderAtTheWriterByContainerName(t *testing.T) {
@@ -660,7 +665,7 @@ func TestMySQLReplicationPasswordFollowsTheConfiguredPassword(t *testing.T) {
 
 func TestMySQLReaderCopiesTheWritersDataBeforeReplicatingWhenNotYetConfigured(t *testing.T) {
 	log := runMySQLReaderEntrypoint(t, 0)
-	if !strings.Contains(log, "mysqldump") || !strings.Contains(log, "--set-gtid-purged=ON") || !strings.Contains(log, "--databases devstack") {
+	if !strings.Contains(log, "mysqldump") || !strings.Contains(log, "--set-gtid-purged=ON") || !strings.Contains(log, "[--databases] [--] [devstack]") {
 		t.Errorf("reader SQL = %q, want a GTID-aware copy of the writer's databases", log)
 	}
 	if strings.Index(log, "mysqldump") > strings.Index(log, "START REPLICA") {
@@ -671,5 +676,40 @@ func TestMySQLReaderCopiesTheWritersDataBeforeReplicatingWhenNotYetConfigured(t 
 func TestMySQLReaderDoesNotCopyTheWritersDataAgainOnceConfigured(t *testing.T) {
 	if log := runMySQLReaderEntrypoint(t, 0, "CONFIGURED=1"); strings.Contains(log, "mysqldump") {
 		t.Errorf("reader SQL = %q, want no copy for a reader that already replicates", log)
+	}
+}
+
+func TestMySQLReaderCopyKeepsADatabaseNameWithASpaceInOneArgument(t *testing.T) {
+	log := runMySQLReaderEntrypoint(t, 0, "DATABASES=my db\nother")
+	if !strings.Contains(log, "[--] [my db] [other]") {
+		t.Errorf("reader SQL = %q, want each database name as one mysqldump argument", log)
+	}
+}
+
+func TestMySQLReaderCopyDoesNotReadADatabaseNameStartingWithADashAsAnOption(t *testing.T) {
+	log := runMySQLReaderEntrypoint(t, 0, "DATABASES=-x")
+	if !strings.Contains(log, "[--] [-x]") {
+		t.Errorf("reader SQL = %q, want the names after --", log)
+	}
+}
+
+func TestMySQLReaderCopyDoesNotExpandGlobsInADatabaseName(t *testing.T) {
+	log := runMySQLReaderEntrypoint(t, 0, "DATABASES=*")
+	if !strings.Contains(log, "[--] [*]") {
+		t.Errorf("reader SQL = %q, want the name passed literally", log)
+	}
+}
+
+func TestMySQLReaderCopyTriesAgainAfterAFailedDumpAndStartsReplicating(t *testing.T) {
+	log := runMySQLReaderEntrypoint(t, 0, "DUMP_FAILURES=1")
+	if got := strings.Count(log, "mysqldump ["); got != 2 || !strings.Contains(log, "START REPLICA") {
+		t.Errorf("reader SQL = %q, want the dump retried (2 calls, got %d) and replication started", log, got)
+	}
+}
+
+func TestMySQLReaderCopyReportsEachFailedAttemptSoTheLogsShowWhy(t *testing.T) {
+	log := runMySQLReaderEntrypoint(t, 0, "DUMP_FAILURES=2")
+	if got := strings.Count(log, "devstack: copying the writer's databases failed"); got != 2 {
+		t.Errorf("output = %q, want one message per failed attempt (2), got %d", log, got)
 	}
 }

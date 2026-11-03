@@ -300,16 +300,18 @@ func All() []Service {
 					HealthCheck: []string{"CMD-SHELL", `test "$(MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -h127.0.0.1 -uroot -N -e "SELECT @@super_read_only ` +
 						`AND (SELECT COUNT(*) FROM performance_schema.replication_connection_status WHERE SERVICE_STATE = 'ON') = 1 ` +
 						`AND (SELECT COUNT(*) FROM performance_schema.replication_applier_status WHERE SERVICE_STATE = 'ON') = 1")" = 1`},
-					// No MYSQL_DATABASE: the reader gets it from the writer's binary log, and
-					// creating it here too would make that statement fail.
+					// No MYSQL_DATABASE: the reader gets the database from the writer (the
+					// copy, or the binary log for a fresh writer), and creating it here too
+					// would make that statement fail.
 					Env:    []EnvVar{{"MYSQL_ROOT_PASSWORD", "{{.Cred.password}}"}},
 					Volume: "/var/lib/mysql",
 					// In the background, once the servers are up: creates a replication
 					// account on the writer (not root; its password is derived from root's so
 					// it follows the user's setting), copies the writer's databases the first
 					// time (the writer's history before GTIDs was turned on is not in its
-					// log), and points the reader at the writer. Everything is redone on
-					// every start and idempotent, so an interrupted start is simply redone.
+					// log; a failed copy is reported on stderr and retried), and points the
+					// reader at the writer. Everything is redone on every start and
+					// idempotent, so an interrupted start is simply redone.
 					// The reader is made read-only only at the end because the image's
 					// first-start setup and the copy write. The relay log has a fixed name
 					// because the default follows the container's hostname, which a
@@ -321,8 +323,10 @@ until C=$(mysql -h127.0.0.1 -uroot -N -e "SELECT COUNT(*) FROM performance_schem
 if [ "$C" = 0 ]; then
   until DBS=$(mysql -hmysql -uroot -N -e "SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN ('mysql','sys','information_schema','performance_schema')"); do sleep 1; done
   if [ -n "$DBS" ]; then
-    until F=$(mktemp) && mysqldump -hmysql -uroot --single-transaction --routines --events --set-gtid-purged=ON --databases $DBS > "$F" &&
-      mysql -h127.0.0.1 -uroot -e "SET GLOBAL super_read_only = OFF; SET GLOBAL read_only = OFF; RESET BINARY LOGS AND GTIDS" && mysql -h127.0.0.1 -uroot < "$F"; do rm -f "$F"; sleep 1; done
+    IFS='
+'; set -f
+    until F=$(mktemp) && mysqldump -hmysql -uroot --single-transaction --routines --events --set-gtid-purged=ON --databases -- $DBS > "$F" &&
+      mysql -h127.0.0.1 -uroot -e "SET GLOBAL super_read_only = OFF; SET GLOBAL read_only = OFF; RESET BINARY LOGS AND GTIDS" && mysql -h127.0.0.1 -uroot < "$F"; do rm -f "$F"; echo "devstack: copying the writer's databases failed, trying again" >&2; sleep 1; done
     rm -f "$F"
   fi
 fi

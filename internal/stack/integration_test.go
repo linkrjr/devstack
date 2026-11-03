@@ -246,7 +246,9 @@ func TestMySQLReaderReplicatesAgainAfterDownAndUpKeepingTheData(t *testing.T) {
 func TestMySQLReaderCopiesTheDataOfASingleNodeWriterThatReplicationIsTurnedOnFor(t *testing.T) {
 	s, up, sql := mysqlStack(t, "devstack-itest-mysql-toggle")
 	file := up(false)
-	if out, err := sql("mysql", "create table devstack.old(v int); insert into devstack.old values (1)"); err != nil {
+	if out, err := sql("mysql", "create table devstack.old(v int); insert into devstack.old values (1); "+
+		"create database `my db`; create table `my db`.t(v int); insert into `my db`.t values (5); "+
+		"create database `-x`; create table `-x`.t(v int); insert into `-x`.t values (6)"); err != nil {
 		t.Fatalf("write to the single node: %v: %s", err, out)
 	}
 	if err := s.Compose(context.Background(), file, &bytes.Buffer{}, &bytes.Buffer{}, "down"); err != nil {
@@ -255,6 +257,9 @@ func TestMySQLReaderCopiesTheDataOfASingleNodeWriterThatReplicationIsTurnedOnFor
 	up(true)
 	if got := eventually(sql, "mysql-reader", "select v from devstack.old", "1"); got != "1" {
 		t.Fatalf("reader returned %q, want the row the writer had before replication", got)
+	}
+	if got := eventually(sql, "mysql-reader", "select concat((select v from `my db`.t), (select v from `-x`.t))", "56"); got != "56" {
+		t.Fatalf("reader returned %q, want the rows of databases whose names need quoting", got)
 	}
 	if out, err := sql("mysql", "insert into devstack.old values (2)"); err != nil {
 		t.Fatalf("write to the writer: %v: %s", err, out)
