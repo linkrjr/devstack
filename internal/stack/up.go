@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -67,7 +68,9 @@ func portConflicts(specs []config.Resolved, running map[string]bool, inUse func(
 var pollInterval = 2 * time.Second
 
 // Up starts the services in specs and returns once every one is healthy and
-// every model they list is pulled; pulling is not bound by timeout.
+// every model they list is pulled; pulling is not bound by timeout. A
+// service on the host starts nothing: its API must answer, from the host and
+// from a container, within timeout.
 // Containers already running are left alone, and their ports are not
 // treated as conflicts. Progress lines go to progress.
 func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Duration, progress io.Writer) error {
@@ -79,8 +82,18 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 	for _, c := range existing {
 		running[c.Service] = c.State == "running"
 	}
+	if err := checkNoHostContainers(specs, running); err != nil {
+		return err
+	}
 	if err := portConflicts(specs, running, portInUse); err != nil {
 		return err
+	}
+	if err := s.checkHostOllama(ctx, specs, timeout, progress); err != nil {
+		return err
+	}
+	// A stack of host services only has nothing for Compose to run.
+	if !slices.ContainsFunc(specs, func(sp config.Resolved) bool { return len(sp.Containers()) > 0 }) {
+		return s.pullModels(ctx, specs, progress)
 	}
 	file, err := Definition(s.Name, specs)
 	if err != nil {
@@ -127,6 +140,9 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 				continue
 			}
 			last[name] = st
+			if sp.Host {
+				continue
+			}
 			if st == "healthy" {
 				fmt.Fprintf(progress, "  %s: healthy (%s)\n", name, time.Since(began).Round(time.Second))
 			} else {
@@ -256,4 +272,76 @@ func notHealthy(specs []config.Resolved, cs []Container, composeFinished bool, w
 		names = append(names, name)
 	}
 	return fmt.Errorf("%s: %s. Check `devstack logs <service>` and Docker's memory allocation (Docker Desktop, OrbStack or Colima settings)", strings.Join(names, ", "), why)
+}
+
+// checkNoHostContainers fails when a service meant for the host still has a
+// container, which would answer the host checks in its place.
+func checkNoHostContainers(specs []config.Resolved, existing map[string]bool) error {
+	for _, sp := range specs {
+		if !sp.Host {
+			continue
+		}
+		for _, c := range sp.Service.Active(true) {
+			if _, ok := existing[c.Name]; ok {
+				return fmt.Errorf("%s: a container for it exists but devstack.yaml runs it on the host: run `devstack down` first", sp.Service.Name)
+			}
+		}
+	}
+	return nil
+}
+
+// reachCheckImage runs the container side of the host Ollama check; busybox
+// is a few MB and has wget.
+const reachCheckImage = "busybox:1.37"
+
+// checkHostOllama fails unless the host Ollama of each host spec answers on
+// the host and from a container through host.docker.internal.
+func (s Stack) checkHostOllama(ctx context.Context, specs []config.Resolved, timeout time.Duration, progress io.Writer) error {
+	checkCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	for _, sp := range specs {
+		if !sp.Host {
+			continue
+		}
+		name, port := sp.Service.Name, sp.Values.Port["api"]
+		err := hostOllama(port).reachable(checkCtx)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil {
+			return fmt.Errorf("%s: the host Ollama does not answer on port %d: start Ollama on the host (or set its port under `ports: {api: <port>}` in devstack.yaml)", name, port)
+		}
+		var out bytes.Buffer
+		url := fmt.Sprintf("http://host.docker.internal:%d", port)
+		err = s.run(checkCtx, "", nil, &out, &out, "run", "--rm", "--add-host", "host.docker.internal:host-gateway",
+			reachCheckImage, "wget", "-q", "-T", "5", "-O", "/dev/null", url+"/api/tags")
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if checkCtx.Err() != nil {
+			return fmt.Errorf("%s: the host Ollama checks did not finish within %s", name, timeout)
+		}
+		if err != nil {
+			// docker itself exits 125-127 when it cannot run the container;
+			// a lower exit code is wget not getting an answer.
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() >= 125 {
+				return fmt.Errorf("%s: cannot run the %s container that checks %s: %s", name, reachCheckImage, url, dockerCause(out.String(), err))
+			}
+			return fmt.Errorf("%s: a container cannot reach %s: set OLLAMA_HOST=0.0.0.0 for the host Ollama and restart it: %s", name, url, lastLine(out.String(), err))
+		}
+		fmt.Fprintf(progress, "  %s: host Ollama reachable on port %d\n", name, port)
+	}
+	return nil
+}
+
+// dockerCause is docker's own `docker:` error line, which sits above its
+// "Run 'docker run --help'" trailer; without one it is the last output line.
+func dockerCause(out string, err error) string {
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "docker:") {
+			return strings.TrimSpace(line)
+		}
+	}
+	return lastLine(out, err)
 }
