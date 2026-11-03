@@ -225,3 +225,13 @@ func TestDefinitionKeepsDollarSignsOfTheReaderScriptsLiteral(t *testing.T) {
 		t.Errorf("reader entrypoint %q does not escape $PGDATA for Compose", script)
 	}
 }
+
+func TestDefinitionPublishesTheMySQLReaderOnHostPort3307AndKeepsItsScriptDollarsLiteral(t *testing.T) {
+	reader := definition(t, "p", replicating(t, "mysql")).Services["mysql-reader"]
+	if !reflect.DeepEqual(reader.Ports, []string{"127.0.0.1:3307:3306"}) {
+		t.Errorf("reader ports = %v", reader.Ports)
+	}
+	if script := reader.Entrypoint[2]; !strings.Contains(script, `"$$MYSQL_ROOT_PASSWORD"`) {
+		t.Errorf("reader entrypoint %q does not escape $MYSQL_ROOT_PASSWORD for Compose", script)
+	}
+}

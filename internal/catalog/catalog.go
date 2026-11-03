@@ -290,6 +290,58 @@ func All() []Service {
 			Env: []EnvVar{
 				{"MYSQL_URL", "mysql://{{userinfo .Cred.user .Cred.password}}@{{.Host}}:{{.Port.mysql}}/{{.Cred.database}}"},
 			},
+			Replica: &Replica{
+				// Replication needs a server id and GTIDs; binary logging is on by default.
+				WriterEntrypoint: []string{"docker-entrypoint.sh", "mysqld", "--server-id=1", "--gtid-mode=ON", "--enforce-gtid-consistency=ON"},
+				Reader: Container{
+					Name: "mysql-reader", Image: "mysql",
+					Ports: []Port{{"reader", 3306, 3307}},
+					// Healthy only while read-only and with both replication threads running.
+					HealthCheck: []string{"CMD-SHELL", `test "$(MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -h127.0.0.1 -uroot -N -e "SELECT @@super_read_only ` +
+						`AND (SELECT COUNT(*) FROM performance_schema.replication_connection_status WHERE SERVICE_STATE = 'ON') = 1 ` +
+						`AND (SELECT COUNT(*) FROM performance_schema.replication_applier_status WHERE SERVICE_STATE = 'ON') = 1")" = 1`},
+					// No MYSQL_DATABASE: the reader gets the database from the writer (the
+					// copy, or the binary log for a fresh writer), and creating it here too
+					// would make that statement fail.
+					Env:    []EnvVar{{"MYSQL_ROOT_PASSWORD", "{{.Cred.password}}"}},
+					Volume: "/var/lib/mysql",
+					// In the background, once the servers are up: creates a replication
+					// account on the writer (not root; its password is derived from root's so
+					// it follows the user's setting), copies the writer's databases the first
+					// time (the writer's history before GTIDs was turned on is not in its
+					// log; a failed copy is reported on stderr and retried), and points the
+					// reader at the writer. Everything is redone on every start and
+					// idempotent, so an interrupted start is simply redone.
+					// The reader is made read-only only at the end because the image's
+					// first-start setup and the copy write. The relay log has a fixed name
+					// because the default follows the container's hostname, which a
+					// down/up changes.
+					Entrypoint: []string{"/bin/sh", "-c", `P=$(printf %s "$MYSQL_ROOT_PASSWORD" | sha256sum | cut -c1-32)
+(export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"
+until mysql -hmysql -uroot -e "CREATE USER IF NOT EXISTS 'devstack_repl'@'%' IDENTIFIED BY '$P'; GRANT REPLICATION SLAVE ON *.* TO 'devstack_repl'@'%'"; do sleep 1; done
+until C=$(mysql -h127.0.0.1 -uroot -N -e "SELECT COUNT(*) FROM performance_schema.replication_connection_configuration"); do sleep 1; done
+if [ "$C" = 0 ]; then
+  until DBS=$(mysql -hmysql -uroot -N -r -e "SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN ('mysql','sys','information_schema','performance_schema')"); do sleep 1; done
+  if [ -n "$DBS" ]; then
+    IFS='
+'; set -f
+    until F=$(mktemp) && mysqldump -hmysql -uroot --single-transaction --routines --events --set-gtid-purged=ON --databases -- $DBS > "$F" &&
+      mysql -h127.0.0.1 -uroot -e "SET GLOBAL super_read_only = OFF; SET GLOBAL read_only = OFF; RESET BINARY LOGS AND GTIDS" && mysql -h127.0.0.1 -uroot < "$F"; do rm -f "$F"; echo "devstack: copying the writer's databases failed, trying again" >&2; sleep 1; done
+    rm -f "$F"
+  fi
+fi
+until mysql -h127.0.0.1 -uroot -e "SET PERSIST super_read_only = ON; STOP REPLICA; CHANGE REPLICATION SOURCE TO SOURCE_HOST='mysql', SOURCE_USER='devstack_repl', SOURCE_PASSWORD='$P', SOURCE_AUTO_POSITION=1, GET_SOURCE_PUBLIC_KEY=1; START REPLICA"; do sleep 1; done) &
+exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-consistency=ON --relay-log=mysql-reader-relay-bin`},
+					DependsOn: []string{"mysql"},
+				},
+				Connection: []Detail{
+					{"Writer URL", "mysql://{{userinfo .Cred.user .Cred.password}}@{{.Host}}:{{.Port.mysql}}/{{.Cred.database}}"},
+					{"Reader URL", "mysql://{{userinfo .Cred.user .Cred.password}}@{{.Host}}:{{.Port.reader}}/{{.Cred.database}}"},
+				},
+				Env: []EnvVar{
+					{"MYSQL_READER_URL", "mysql://{{userinfo .Cred.user .Cred.password}}@{{.Host}}:{{.Port.reader}}/{{.Cred.database}}"},
+				},
+			},
 		},
 		{
 			Name:        "mongodb",

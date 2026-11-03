@@ -129,6 +129,146 @@ func TestPostgresReplicaStreamsWritesToAReadOnlyReader(t *testing.T) {
 	}
 }
 
+// mysqlStack returns a Stack for project whose mysql ports are shifted away
+// from the defaults, plus a function that brings it up as a single node or with a
+// replica (reusing the same volumes) and a function that runs SQL in a named
+// container (mysql or mysql-reader) as root. The project is removed with its
+// volumes when the test ends.
+func mysqlStack(t *testing.T, project string) (Stack, func(replica bool) []byte, func(container, sql string) (string, error)) {
+	t.Helper()
+	ctx := context.Background()
+	if err := CheckDocker(ctx); err != nil {
+		t.Skip(err)
+	}
+	s := Stack{Name: project, run: execDocker}
+	var file []byte
+	t.Cleanup(func() {
+		if file != nil {
+			_ = s.Compose(ctx, file, &bytes.Buffer{}, &bytes.Buffer{}, "down", "--volumes")
+		}
+	})
+	up := func(replica bool) []byte {
+		t.Helper()
+		sp := spec(t, "mysql")
+		sp.Replica = replica
+		for name, port := range sp.Values.Port {
+			sp.Values.Port[name] = port + 20000
+		}
+		f, err := Definition(s.Name, []config.Resolved{sp})
+		if err != nil {
+			t.Fatal(err)
+		}
+		file = f
+		c, cancel := context.WithTimeout(ctx, 6*time.Minute)
+		defer cancel()
+		var out bytes.Buffer
+		if err := s.Compose(c, file, &out, &out, "up", "--detach", "--wait", "--wait-timeout", "300"); err != nil {
+			var logs bytes.Buffer
+			_ = s.Compose(ctx, file, &logs, &logs, "logs", "--tail", "30")
+			t.Fatalf("%v\n%s\n%s", err, out.String(), logs.String())
+		}
+		return file
+	}
+	sql := func(container, q string) (string, error) {
+		var o bytes.Buffer
+		err := s.Compose(ctx, nil, &o, &o, "exec", "-T", "-e", "MYSQL_PWD=mysql", container, "mysql", "-uroot", "-N", "-e", q)
+		return strings.TrimSpace(o.String()), err
+	}
+	return s, up, sql
+}
+
+// startMySQLReplica brings up a replicating mysql and returns a function that
+// runs SQL in the named container (mysql or mysql-reader) as root.
+func startMySQLReplica(t *testing.T, project string) (Stack, []byte, func(container, sql string) (string, error)) {
+	t.Helper()
+	s, up, sql := mysqlStack(t, project)
+	return s, up(true), sql
+}
+
+// eventually polls sql on container until it returns want or ~90s pass.
+func eventually(sql func(string, string) (string, error), container, q, want string) string {
+	var got string
+	for i := 0; i < 180 && got != want; i++ {
+		got, _ = sql(container, q)
+		time.Sleep(500 * time.Millisecond)
+	}
+	return got
+}
+
+func TestMySQLReplicaStreamsWritesToAReadOnlyReader(t *testing.T) {
+	_, _, sql := startMySQLReplica(t, "devstack-itest-mysql-replica")
+	if out, err := sql("mysql", "create table devstack.t(v int); insert into devstack.t values (42)"); err != nil {
+		t.Fatalf("write to the writer: %v: %s", err, out)
+	}
+	if got := eventually(sql, "mysql-reader", "select v from devstack.t", "42"); got != "42" {
+		t.Errorf("reader returned %q, want the row written to the writer", got)
+	}
+	if out, err := sql("mysql-reader", "insert into devstack.t values (1)"); err == nil || !strings.Contains(out, "read-only") {
+		t.Errorf("write to the reader = %q, %v; want a read-only error", out, err)
+	}
+}
+
+func TestMySQLReaderReplicatesAgainWhenRestartedWithNoReplicationConfigured(t *testing.T) {
+	s, file, sql := startMySQLReplica(t, "devstack-itest-mysql-restart")
+	// What an interrupted first start leaves behind: a reader that was never pointed at the writer.
+	if out, err := sql("mysql-reader", "stop replica; reset replica all"); err != nil {
+		t.Fatalf("unconfigure the reader: %v: %s", err, out)
+	}
+	if err := s.Compose(context.Background(), file, &bytes.Buffer{}, &bytes.Buffer{}, "restart", "mysql-reader"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := sql("mysql", "create table devstack.after(v int); insert into devstack.after values (7)"); err != nil {
+		t.Fatalf("write to the writer: %v: %s", err, out)
+	}
+	if got := eventually(sql, "mysql-reader", "select v from devstack.after", "7"); got != "7" {
+		t.Errorf("reader returned %q, want the row written to the writer after the restart", got)
+	}
+}
+
+func TestMySQLReaderReplicatesAgainAfterDownAndUpKeepingTheData(t *testing.T) {
+	s, up, sql := mysqlStack(t, "devstack-itest-mysql-downup")
+	file := up(true)
+	if out, err := sql("mysql", "create table devstack.t(v int); insert into devstack.t values (1)"); err != nil {
+		t.Fatalf("write to the writer: %v: %s", err, out)
+	}
+	if err := s.Compose(context.Background(), file, &bytes.Buffer{}, &bytes.Buffer{}, "down"); err != nil {
+		t.Fatal(err)
+	}
+	up(true)
+	if out, err := sql("mysql", "insert into devstack.t values (2)"); err != nil {
+		t.Fatalf("write to the writer: %v: %s", err, out)
+	}
+	if got := eventually(sql, "mysql-reader", "select group_concat(v order by v) from devstack.t", "1,2"); got != "1,2" {
+		t.Errorf("reader returned %q, want the rows from before and after down/up", got)
+	}
+}
+
+func TestMySQLReaderCopiesTheDataOfASingleNodeWriterThatReplicationIsTurnedOnFor(t *testing.T) {
+	s, up, sql := mysqlStack(t, "devstack-itest-mysql-toggle")
+	file := up(false)
+	if out, err := sql("mysql", "create table devstack.old(v int); insert into devstack.old values (1); "+
+		"create database `my db`; create table `my db`.t(v int); insert into `my db`.t values (5); "+
+		"create database `-x`; create table `-x`.t(v int); insert into `-x`.t values (6)"); err != nil {
+		t.Fatalf("write to the single node: %v: %s", err, out)
+	}
+	if err := s.Compose(context.Background(), file, &bytes.Buffer{}, &bytes.Buffer{}, "down"); err != nil {
+		t.Fatal(err)
+	}
+	up(true)
+	if got := eventually(sql, "mysql-reader", "select v from devstack.old", "1"); got != "1" {
+		t.Fatalf("reader returned %q, want the row the writer had before replication", got)
+	}
+	if got := eventually(sql, "mysql-reader", "select concat((select v from `my db`.t), (select v from `-x`.t))", "56"); got != "56" {
+		t.Fatalf("reader returned %q, want the rows of databases whose names need quoting", got)
+	}
+	if out, err := sql("mysql", "insert into devstack.old values (2)"); err != nil {
+		t.Fatalf("write to the writer: %v: %s", err, out)
+	}
+	if got := eventually(sql, "mysql-reader", "select group_concat(v order by v) from devstack.old", "1,2"); got != "1,2" {
+		t.Errorf("reader returned %q, want the old row and the one written after replication started", got)
+	}
+}
+
 // sendBeatsEvent writes one event as a Lumberjack v2 frame and waits for the acknowledgement.
 func sendBeatsEvent(t *testing.T, addr, message string) {
 	t.Helper()
