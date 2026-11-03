@@ -436,6 +436,19 @@ func TestMarshalListsTheModelsOfAService(t *testing.T) {
 	}
 }
 
+func TestMarshalSetsHostTrueForAServiceOnTheHost(t *testing.T) {
+	r := resolved(t, "ollama")
+	r.Host = true
+	r.Values.Models = nil
+	got, err := Marshal([]Resolved{r})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "services:\n    ollama:\n        host: true\n"; string(got) != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 func TestMarshalKeepsTheOrderOfTheServices(t *testing.T) {
 	got, err := Marshal([]Resolved{resolved(t, "postgres"), resolved(t, "redis"), resolved(t, "mailpit")})
 	if err != nil {

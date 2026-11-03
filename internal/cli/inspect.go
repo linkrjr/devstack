@@ -24,6 +24,7 @@ var (
 	hintOut    io.Writer = os.Stderr
 
 	hostOllamaReachable = stack.HostOllamaReachable
+	hostOllamaModels    = stack.HostOllamaModels
 )
 
 func listContainers(ctx context.Context, dir string) ([]stack.Container, error) {

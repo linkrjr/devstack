@@ -87,7 +87,8 @@ services:
 
 - `version`, `ports` and `credentials` are listed only where they differ from the catalog defaults. A service that uses only defaults is written as `name:`.
 - `replica: true` is set for a service that runs a reader.
-- `models` lists the models the `ollama` container has now. With none, `models` is left out and `up` pulls the default.
+- `models` lists the models the project's Ollama has now. A config cannot express an empty list, so an Ollama with no models gets no `models` key, and a later `up` pulls the default model.
+- `host: true` is set for `ollama` when the existing `devstack.yaml` already sets it, there is no `ollama` container, and the host Ollama answers on the `api` port. Its `models` come from the host Ollama. A host Ollama that does not answer is left out of the file.
 - The settings are the ones recorded on the containers when `up` created them. Containers created by an older devstack record none: for those, the overrides in the existing `devstack.yaml` are used.
 - It fails if `devstack.yaml` exists, unless you pass `--force`, and it fails without writing a file if no service has a container. It only looks at the current folder.
 

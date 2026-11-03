@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -106,5 +107,19 @@ func TestOllamaAPIPullFailsWithOllamasMessageOnAnHTTPError(t *testing.T) {
 	err := ollamaAPI{base: srv.URL}.pull(context.Background(), "", &strings.Builder{})
 	if err == nil || !strings.Contains(err.Error(), "model is required") {
 		t.Errorf("err = %v, want Ollama's message", err)
+	}
+}
+
+func TestOllamaAPIModelsListsTheNamesTheServerHas(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/tags" {
+			t.Errorf("path = %s, want /api/tags", r.URL.Path)
+		}
+		fmt.Fprint(w, `{"models":[{"name":"llama3.2:latest"},{"name":"all-minilm:latest"}]}`)
+	}))
+	defer srv.Close()
+	got, err := ollamaAPI{srv.URL}.models(context.Background())
+	if err != nil || !slices.Equal(got, []string{"llama3.2:latest", "all-minilm:latest"}) {
+		t.Fatalf("models = %v, %v", got, err)
 	}
 }

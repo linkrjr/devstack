@@ -60,18 +60,30 @@ func configCreate(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	states := serviceStates(cs)
 	var names []string
-	for n, st := range serviceStates(cs) {
+	for n, st := range states {
 		if st != "stopped" {
 			names = append(names, n)
+		}
+	}
+	// A file --force is about to replace may be unreadable; it is only the
+	// fallback for containers that recorded no settings.
+	file, _ := config.Load(dir)
+	// An Ollama on the host has no container, so only the file says it is
+	// part of the project; a container, if there is one, wins.
+	onHost := map[string]bool{}
+	if fromFile, err := config.Resolve(nil, file); err == nil {
+		for _, r := range fromFile {
+			if _, ok := states[r.Service.Name]; r.Host && !ok && hostState(r) == "running" {
+				onHost[r.Service.Name] = true
+				names = append(names, r.Service.Name)
+			}
 		}
 	}
 	if len(names) == 0 {
 		return errors.New("no service has a container in this project: start some with `devstack up`")
 	}
-	// A file --force is about to replace may be unreadable; it is only the
-	// fallback for containers that recorded no settings.
-	file, _ := config.Load(dir)
 	specs, err := config.Resolve(names, file)
 	if err != nil {
 		return err
@@ -88,9 +100,15 @@ func configCreate(args []string, stdout io.Writer) error {
 			maps.Copy(sp.Values.Port, st.Ports)
 			maps.Copy(sp.Values.Cred, st.Credentials)
 		}
+		sp.Host = onHost[sp.Service.Name]
 		sp.Replica = sp.Service.Replica != nil && hasContainers(cs, []string{sp.Service.Replica.Reader.Name})
 		if len(sp.Service.Models) > 0 {
-			if sp.Values.Models, err = ollamaModels(ctx, dir); err != nil {
+			if sp.Host {
+				sp.Values.Models, err = hostOllamaModels(ctx, sp.Values.Port["api"])
+			} else {
+				sp.Values.Models, err = ollamaModels(ctx, dir)
+			}
+			if err != nil {
 				return err
 			}
 		}

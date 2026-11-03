@@ -50,6 +50,34 @@ func (o ollamaAPI) reachable(ctx context.Context) error {
 	return nil
 }
 
+// models lists the names of the models the server has downloaded.
+func (o ollamaAPI) models(ctx context.Context) ([]string, error) {
+	resp, err := o.do(ctx, http.MethodGet, "/api/tags", nil)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%s answered %s", o.base, resp.Status)
+	}
+	var tags struct {
+		Models []struct{ Name string }
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&tags); err != nil {
+		return nil, fmt.Errorf("cannot read the models of %s: %w", o.base, err)
+	}
+	var names []string
+	for _, m := range tags.Models {
+		names = append(names, m.Name)
+	}
+	return names, nil
+}
+
+// HostOllamaModels lists the models the Ollama on the host's port has.
+func HostOllamaModels(ctx context.Context, port int) ([]string, error) {
+	return hostOllama(port).models(ctx)
+}
+
 // has reports whether the server has the model downloaded.
 func (o ollamaAPI) has(ctx context.Context, model string) bool {
 	resp, err := o.do(ctx, http.MethodPost, "/api/show", map[string]string{"model": model})

@@ -337,6 +337,7 @@ type written struct {
 	Ports       map[string]int    `yaml:"ports,omitempty"`
 	Credentials map[string]string `yaml:"credentials,omitempty"`
 	Replica     bool              `yaml:"replica,omitempty"`
+	Host        bool              `yaml:"host,omitempty"`
 	Models      []string          `yaml:"models,omitempty"`
 }
 
@@ -347,7 +348,7 @@ func Marshal(rs []Resolved) ([]byte, error) {
 	services := &yaml.Node{Kind: yaml.MappingNode}
 	for _, r := range rs {
 		d := r.Service.Defaults()
-		w := written{Replica: r.Replica, Models: r.Values.Models}
+		w := written{Replica: r.Replica, Host: r.Host, Models: r.Values.Models}
 		if r.Version != r.Service.Version {
 			w.Version = r.Version
 		}
