@@ -23,6 +23,7 @@ type composeService struct {
 	Environment map[string]string            `json:"environment,omitempty"`
 	Volumes     []string                     `json:"volumes,omitempty"`
 	Labels      map[string]string            `json:"labels"`
+	ExtraHosts  []string                     `json:"extra_hosts"`
 	DependsOn   map[string]composeDependency `json:"depends_on,omitempty"`
 	Healthcheck composeHealthcheck           `json:"healthcheck"`
 }
@@ -68,6 +69,8 @@ func containerService(sp config.Resolved, c catalog.Container) (composeService, 
 		Image:      c.Ref(sp.Version),
 		Entrypoint: escapeAll(c.Entrypoint),
 		Labels:     map[string]string{"devstack.service": sp.Service.Name},
+		// Lets containers reach the host on Docker Desktop, OrbStack and Colima (a host Ollama).
+		ExtraHosts: []string{"host.docker.internal:host-gateway"},
 		Healthcheck: composeHealthcheck{
 			Test:     escapeAll(c.HealthCheck),
 			Interval: "2s", Timeout: "5s", Retries: 5,

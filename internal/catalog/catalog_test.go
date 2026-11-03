@@ -726,3 +726,12 @@ func TestMySQLReaderCopyReportsEachFailedAttemptSoTheLogsShowWhy(t *testing.T) {
 		t.Errorf("output = %q, want one message per failed attempt (2), got %d", log, got)
 	}
 }
+
+func TestKafkaBrokerNamesItsInNetworkPortAndOtherServicesHaveNone(t *testing.T) {
+	if got := byName(t, "kafka").InternalPorts["broker"]; got != 19092 {
+		t.Errorf("kafka InternalPorts[broker] = %d, want 19092", got)
+	}
+	if got := byName(t, "redis").InternalPorts; len(got) != 0 {
+		t.Errorf("redis InternalPorts = %v, want none", got)
+	}
+}

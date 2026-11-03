@@ -26,6 +26,11 @@ type Service struct {
 	// Replica is non-nil when the service can optionally run as a writer
 	// plus one read-only reader.
 	Replica *Replica
+	// InternalPorts maps a port name to the port other containers on the
+	// stack network must use when it differs from the port's container
+	// port (kafka advertises localhost to the host, so the network gets its
+	// own listener).
+	InternalPorts map[string]int
 }
 
 // Replica describes a service's optional replication. The service's first
@@ -529,10 +534,11 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 				Env: []EnvVar{
 					{"KAFKA_NODE_ID", "1"},
 					{"KAFKA_PROCESS_ROLES", "broker,controller"},
-					{"KAFKA_LISTENERS", "PLAINTEXT://:9092,CONTROLLER://:9093"},
-					{"KAFKA_ADVERTISED_LISTENERS", "PLAINTEXT://{{.Host}}:{{.Port.broker}}"},
+					{"KAFKA_LISTENERS", "PLAINTEXT://:9092,INTERNAL://:19092,CONTROLLER://:9093"},
+					// PLAINTEXT is for the host; INTERNAL is for containers on the stack network.
+					{"KAFKA_ADVERTISED_LISTENERS", "PLAINTEXT://{{.Host}}:{{.Port.broker}},INTERNAL://kafka:19092"},
 					{"KAFKA_CONTROLLER_LISTENER_NAMES", "CONTROLLER"},
-					{"KAFKA_LISTENER_SECURITY_PROTOCOL_MAP", "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT"},
+					{"KAFKA_LISTENER_SECURITY_PROTOCOL_MAP", "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,INTERNAL:PLAINTEXT"},
 					{"KAFKA_CONTROLLER_QUORUM_VOTERS", "1@localhost:9093"},
 					{"KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR", "1"},
 					{"KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR", "1"},
@@ -542,8 +548,9 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 				},
 				Volume: "/var/lib/kafka/data",
 			}},
-			Connection: []Detail{{"Bootstrap server", "{{.Host}}:{{.Port.broker}}"}},
-			Env:        []EnvVar{{"KAFKA_BROKERS", "{{.Host}}:{{.Port.broker}}"}},
+			InternalPorts: map[string]int{"broker": 19092},
+			Connection:    []Detail{{"Bootstrap server", "{{.Host}}:{{.Port.broker}}"}},
+			Env:           []EnvVar{{"KAFKA_BROKERS", "{{.Host}}:{{.Port.broker}}"}},
 		},
 		{
 			Name:        "forgejo",
