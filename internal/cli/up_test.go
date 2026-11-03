@@ -31,7 +31,7 @@ func inProject(t *testing.T, cfg string) *startCall {
 	}
 	call := &startCall{}
 	oldDocker, oldStart, oldChoose := checkDocker, startStack, chooseServices
-	chooseServices = func(io.Writer) ([]string, []string, error) {
+	chooseServices = func(io.Writer) ([]string, map[string][]string, error) {
 		t.Fatal("test reached the real chooser; stub chooseServices")
 		return nil, nil, nil
 	}
@@ -140,7 +140,7 @@ func TestUpPassesTheTimeoutWithADefaultOf120Seconds(t *testing.T) {
 
 func TestUpWithNoNamesAndNoConfigAsksTheChooserAndStartsWhatItReturns(t *testing.T) {
 	call := inProject(t, "")
-	chooseServices = func(io.Writer) ([]string, []string, error) { return []string{"vault"}, nil, nil }
+	chooseServices = func(io.Writer) ([]string, map[string][]string, error) { return []string{"vault"}, nil, nil }
 	if code, _, errOut := run("up"); code != 0 {
 		t.Fatalf("code=%d stderr=%q", code, errOut)
 	}
@@ -149,10 +149,10 @@ func TestUpWithNoNamesAndNoConfigAsksTheChooserAndStartsWhatItReturns(t *testing
 	}
 }
 
-func TestUpStartsChecklistServicesAsReplicasOnlyWhenTheUserSaidYes(t *testing.T) {
+func TestUpStartsChecklistServicesAsReplicasOnlyWhenTheSubOptionIsTicked(t *testing.T) {
 	call := inProject(t, "")
-	chooseServices = func(io.Writer) ([]string, []string, error) {
-		return []string{"postgres", "redis"}, []string{"postgres"}, nil
+	chooseServices = func(io.Writer) ([]string, map[string][]string, error) {
+		return []string{"postgres", "redis"}, map[string][]string{"replica": {"postgres"}}, nil
 	}
 	if code, _, errOut := run("up"); code != 0 {
 		t.Fatalf("code=%d stderr=%q", code, errOut)
@@ -160,6 +160,21 @@ func TestUpStartsChecklistServicesAsReplicasOnlyWhenTheUserSaidYes(t *testing.T)
 	for _, sp := range call.specs {
 		if want := sp.Service.Name == "postgres"; sp.Replica != want {
 			t.Errorf("%s: Replica=%v, want %v", sp.Service.Name, sp.Replica, want)
+		}
+	}
+}
+
+func TestUpRunsOllamaOnTheHostOnlyWhenTheChecklistSubOptionIsTicked(t *testing.T) {
+	call := inProject(t, "")
+	chooseServices = func(io.Writer) ([]string, map[string][]string, error) {
+		return []string{"ollama", "redis"}, map[string][]string{"host": {"ollama"}}, nil
+	}
+	if code, _, errOut := run("up"); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	for _, sp := range call.specs {
+		if want := sp.Service.Name == "ollama"; sp.Host != want {
+			t.Errorf("%s: Host=%v, want %v", sp.Service.Name, sp.Host, want)
 		}
 	}
 }
@@ -174,7 +189,7 @@ func TestUpWithNamesOnTheCommandLineStaysSingleNode(t *testing.T) {
 
 func TestUpSaysNothingWasStartedWhenTheChooserReturnsNothing(t *testing.T) {
 	call := inProject(t, "")
-	chooseServices = func(io.Writer) ([]string, []string, error) { return nil, nil, nil }
+	chooseServices = func(io.Writer) ([]string, map[string][]string, error) { return nil, nil, nil }
 	code, out, _ := run("up")
 	if code != 0 || call.names != nil || !strings.Contains(out, "nothing started") {
 		t.Errorf("code=%d started=%v stdout=%q", code, call.names, out)
