@@ -592,7 +592,10 @@ func runMySQLReaderEntrypoint(t *testing.T, failures int, env ...string) string 
 echo "$@" >> "$DIR/sql.log"
 case "$*" in
 *replication_connection_configuration*) echo "${CONFIGURED:-0}" ;;
-*schemata*) printf '%%s\n' "${DATABASES:-devstack}" ;;
+*schemata*) case " $* " in
+	*" -r "*) printf '%%s\n' "${DATABASES:-devstack}" ;;
+	*) printf '%%s\n' "${DATABASES:-devstack}" | sed 's/\\/\\\\/g' ;; # batch mode escapes backslashes unless --raw
+	esac ;;
 esac`, failures),
 		"mysqldump": `n=$(cat "$DIR/dumps" 2>/dev/null || echo 0); echo $((n+1)) > "$DIR/dumps"
 printf mysqldump >> "$DIR/sql.log"; for a; do printf ' [%s]' "$a" >> "$DIR/sql.log"; done; echo >> "$DIR/sql.log"
@@ -697,6 +700,13 @@ func TestMySQLReaderCopyDoesNotExpandGlobsInADatabaseName(t *testing.T) {
 	log := runMySQLReaderEntrypoint(t, 0, "DATABASES=*")
 	if !strings.Contains(log, "[--] [*]") {
 		t.Errorf("reader SQL = %q, want the name passed literally", log)
+	}
+}
+
+func TestMySQLReaderCopyReadsDatabaseNamesRawSoABackslashSurvives(t *testing.T) {
+	log := runMySQLReaderEntrypoint(t, 0, `DATABASES=b\s`)
+	if !strings.Contains(log, `[--] [b\s]`) {
+		t.Errorf("reader SQL = %q, want the name unescaped", log)
 	}
 }
 

@@ -321,7 +321,7 @@ func All() []Service {
 until mysql -hmysql -uroot -e "CREATE USER IF NOT EXISTS 'devstack_repl'@'%' IDENTIFIED BY '$P'; GRANT REPLICATION SLAVE ON *.* TO 'devstack_repl'@'%'"; do sleep 1; done
 until C=$(mysql -h127.0.0.1 -uroot -N -e "SELECT COUNT(*) FROM performance_schema.replication_connection_configuration"); do sleep 1; done
 if [ "$C" = 0 ]; then
-  until DBS=$(mysql -hmysql -uroot -N -e "SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN ('mysql','sys','information_schema','performance_schema')"); do sleep 1; done
+  until DBS=$(mysql -hmysql -uroot -N -r -e "SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN ('mysql','sys','information_schema','performance_schema')"); do sleep 1; done
   if [ -n "$DBS" ]; then
     IFS='
 '; set -f
