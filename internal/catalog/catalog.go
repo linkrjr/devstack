@@ -5,6 +5,7 @@ package catalog
 import (
 	"encoding/json"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"text/template"
@@ -142,6 +143,33 @@ func Render(tmpl string, v Values) (string, error) {
 		return "", err
 	}
 	return b.String(), nil
+}
+
+var portRef = regexp.MustCompile(`\.Port\.(\w+)`)
+
+// RenderInNetwork renders e for a container on the stack network: the host
+// is the name of the container that owns the port the template uses (the
+// service's first container when it uses none) and ports are container
+// ports, or InternalPorts where the service names one.
+func (s Service) RenderInNetwork(e EnvVar, v Values) (string, error) {
+	host, ports := s.Containers[0].Name, map[string]int{}
+	owner := ""
+	if m := portRef.FindStringSubmatch(e.Template); m != nil {
+		owner = m[1]
+	}
+	for _, c := range s.Active(true) {
+		for _, p := range c.Ports {
+			ports[p.Name] = p.Container
+			if internal, ok := s.InternalPorts[p.Name]; ok {
+				ports[p.Name] = internal
+			}
+			if p.Name == owner {
+				host = c.Name
+			}
+		}
+	}
+	v.Host, v.Port = host, ports
+	return Render(e.Template, v)
 }
 
 // Ports returns every port of every container, in container order, the

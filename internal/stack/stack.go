@@ -92,3 +92,7 @@ func (s Stack) Compose(ctx context.Context, file []byte, stdout, stderr io.Write
 	}
 	return s.run(ctx, dir, stdin, stdout, stderr, append(full, args...)...)
 }
+
+// Network is the name of the project's Compose network, which every
+// container of the stack joins.
+func (s Stack) Network() string { return s.Name + "_default" }

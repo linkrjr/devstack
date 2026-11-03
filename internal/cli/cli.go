@@ -18,12 +18,13 @@ type command func(args []string, stdout io.Writer) error
 
 // commands is the dispatch table; a new subcommand is added here.
 var commands = map[string]command{
-	"list":   list,
-	"up":     up,
-	"down":   down,
-	"status": status,
-	"env":    env,
-	"logs":   logs,
+	"list":    list,
+	"up":      up,
+	"down":    down,
+	"status":  status,
+	"env":     env,
+	"logs":    logs,
+	"project": project,
 }
 
 // checkDocker is swapped in tests.
