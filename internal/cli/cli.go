@@ -25,6 +25,7 @@ var commands = map[string]command{
 	"env":     env,
 	"logs":    logs,
 	"ollama":  ollama,
+	"config":  configCommand,
 	"project": project,
 }
 

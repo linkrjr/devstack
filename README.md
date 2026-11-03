@@ -31,6 +31,7 @@ Run `devstack` from the project folder. Commands act only on that folder's stack
 | `devstack status` | Lists the project's services with their state (`running`, `starting`, `unhealthy`, `stopped`) and connection details. |
 | `devstack env` | Prints `KEY=VALUE` lines for the project's services, for a `.env` file. |
 | `devstack logs [service...]` | Follows the logs of the named services, or of all the project's services. Ctrl-C stops. |
+| `devstack config create [--force]` | Writes `devstack.yaml` from the project's containers. See [Saving the running stack](#saving-the-running-stack). |
 | `devstack ollama ls` | Lists the models in the project's Ollama as a NAME / SIZE / MODIFIED table, or prints `no models`. |
 | `devstack ollama pull <model>...` | Downloads models into the project's Ollama. See [Ollama models](#ollama-models). |
 | `devstack project compose` | Prints a Compose file with one `app` service that joins the stack's network and reaches the running services. See below. |
@@ -82,6 +83,17 @@ services:
 - `elk`: the `user` credential cannot be overridden. The `password` must be at least 6 characters and contain no whitespace.
 - `forgejo`: the `password` must be at least 8 characters.
 - `mysql`: the `user` credential is always `root` and cannot be overridden.
+
+### Saving the running stack
+
+`devstack config create` writes `./devstack.yaml` from the services that have a container now (running, starting or unhealthy; stopped ones are left out), so a later `devstack down` and `devstack up` recreate the same stack. It prints the path and the services it included.
+
+- `version`, `ports` and `credentials` are listed only where they differ from the catalog defaults. A service that uses only defaults is written as `name:`.
+- `replica: true` is set for a service that runs a reader.
+- `models` lists the models the project's Ollama has now. While the `ollama` container is still starting or unhealthy it cannot be asked, so `models` stays as the existing `devstack.yaml` (or the default) has it. A config cannot express an empty list, so an Ollama with no models gets no `models` key, and a later `up` pulls the default model.
+- `host: true` is set for `ollama` when the existing `devstack.yaml` already sets it, there is no `ollama` container, and the host Ollama answers on the `api` port. Its `models` come from the host Ollama. A host Ollama that does not answer is left out of the file.
+- The settings are the ones recorded on the containers when `up` created them, as plain JSON in the `devstack.settings` label of every container, credentials included. Anything that shows container labels (`docker ps --format '{{.Labels}}'`, Portainer, cAdvisor) shows them. The generated `devstack.yaml` holds any non-default password in plain text, so do not commit it blindly. Containers created by an older devstack record none: for those, the overrides in the existing `devstack.yaml` are used.
+- It fails if `devstack.yaml` exists, unless you pass `--force` (which also replaces a file that fails validation), and it fails without writing a file if no service has a container. It only looks at the current folder.
 
 ### Changing config
 

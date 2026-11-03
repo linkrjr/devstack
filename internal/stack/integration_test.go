@@ -441,3 +441,29 @@ func TestContainersResolveHostDockerInternalAndKafkaServesTheHostAndTheStackNetw
 	}
 	conn.Close()
 }
+
+func TestSettingsReadBackWhatTheContainersWereStartedWith(t *testing.T) {
+	ctx := context.Background()
+	if err := CheckDocker(ctx); err != nil {
+		t.Skip(err)
+	}
+	sp := spec(t, "redis")
+	sp.Values.Port["redis"] = 26391
+	s := Stack{Name: "devstack-itest-settings", run: execDocker}
+	file, err := Definition(s.Name, []config.Resolved{sp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Compose(ctx, file, &bytes.Buffer{}, &bytes.Buffer{}, "down", "--volumes") })
+	if err := s.Compose(ctx, file, &bytes.Buffer{}, &bytes.Buffer{}, "up", "--detach", "--wait"); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.Settings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st := got["redis"]; st.Version != sp.Version || st.Ports["redis"] != 26391 {
+		t.Errorf("Settings = %+v, want version %s and redis port 26391", got, sp.Version)
+	}
+}

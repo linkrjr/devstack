@@ -258,3 +258,20 @@ func TestDefinitionAdvertisesKafkaToTheHostAndToTheStackNetwork(t *testing.T) {
 		t.Errorf("KAFKA_LISTENER_SECURITY_PROTOCOL_MAP = %q, want %q", got, want)
 	}
 }
+
+func TestDefinitionRecordsTheEffectiveSettingsInALabelOfEveryContainer(t *testing.T) {
+	s := spec(t, "elk")
+	s.Version = "8.19.0"
+	s.Values.Port["kibana"] = 5602
+	s.Values.Cred["password"] = "pa$word"
+	for name, svc := range definition(t, "p", s).Services {
+		var got Settings
+		// Compose reads "$$" as "$", so the label is escaped like the environment.
+		if err := json.Unmarshal([]byte(strings.ReplaceAll(svc.Labels["devstack.settings"], "$$", "$")), &got); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got.Version != "8.19.0" || got.Ports["kibana"] != 5602 || got.Credentials["password"] != "pa$word" {
+			t.Errorf("%s: settings = %+v", name, got)
+		}
+	}
+}
