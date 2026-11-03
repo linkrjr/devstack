@@ -735,3 +735,66 @@ func TestKafkaBrokerNamesItsInNetworkPortAndOtherServicesHaveNone(t *testing.T) 
 		t.Errorf("redis InternalPorts = %v, want none", got)
 	}
 }
+
+func TestRenderInNetworkReachesAServiceByContainerNameAndContainerPort(t *testing.T) {
+	redis := byName(t, "redis")
+	got, err := redis.RenderInNetwork(redis.Env[0], redis.Defaults())
+	if err != nil || got != "redis://redis:6379" {
+		t.Errorf("REDIS_URL = %q, %v; want redis://redis:6379", got, err)
+	}
+}
+
+func TestRenderInNetworkUsesTheContainerPortNotTheOverriddenHostPort(t *testing.T) {
+	redis := byName(t, "redis")
+	v := redis.Defaults()
+	v.Port["redis"] = 16379
+	got, _ := redis.RenderInNetwork(redis.Env[0], v)
+	if got != "redis://redis:6379" {
+		t.Errorf("REDIS_URL = %q, want container port 6379", got)
+	}
+}
+
+func TestRenderInNetworkUsesKafkasInNetworkListener(t *testing.T) {
+	kafka := byName(t, "kafka")
+	got, _ := kafka.RenderInNetwork(kafka.Env[0], kafka.Defaults())
+	if got != "kafka:19092" {
+		t.Errorf("KAFKA_BROKERS = %q, want kafka:19092", got)
+	}
+}
+
+func TestRenderInNetworkPicksTheContainerThatOwnsThePortsOfAMultiContainerService(t *testing.T) {
+	elk := byName(t, "elk")
+	want := map[string]string{
+		"ELASTICSEARCH_URL": "http://elasticsearch:9200",
+		"LOGSTASH_HOST":     "logstash:5044",
+		"KIBANA_URL":        "http://kibana:5601",
+	}
+	for _, e := range elk.Env {
+		if w, ok := want[e.Key]; ok {
+			if got, _ := elk.RenderInNetwork(e, elk.Defaults()); got != w {
+				t.Errorf("%s = %q, want %q", e.Key, got, w)
+			}
+			delete(want, e.Key)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("env vars not found: %v", want)
+	}
+}
+
+func TestRenderInNetworkPointsTheReaderURLAtTheReaderContainer(t *testing.T) {
+	pg := byName(t, "postgres")
+	e := pg.Replica.Env[0]
+	got, _ := pg.RenderInNetwork(e, pg.Defaults())
+	if got != "postgres://postgres:postgres@postgres-reader:5432/postgres" {
+		t.Errorf("DATABASE_READER_URL = %q", got)
+	}
+}
+
+func TestRenderInNetworkLeavesAnEnvVarWithoutAHostAsRendered(t *testing.T) {
+	vault := byName(t, "vault")
+	got, _ := vault.RenderInNetwork(vault.Env[1], vault.Defaults())
+	if got != "root" {
+		t.Errorf("VAULT_TOKEN = %q, want root", got)
+	}
+}

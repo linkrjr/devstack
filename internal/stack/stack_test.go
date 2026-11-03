@@ -174,3 +174,10 @@ func TestComposeReturnsTheRunnerError(t *testing.T) {
 		t.Errorf("err = %v, want %v", err, boom)
 	}
 }
+
+func TestNetworkIsTheProjectsDefaultComposeNetwork(t *testing.T) {
+	s := Stack{Name: "devstack-api-abc123"}
+	if got := s.Network(); got != "devstack-api-abc123_default" {
+		t.Errorf("Network = %q", got)
+	}
+}

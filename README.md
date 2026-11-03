@@ -34,6 +34,7 @@ Run `devstack` from the project folder. Commands act only on that folder's stack
 | `devstack config create [--force]` | Writes `devstack.yaml` from the project's containers. See [Saving the running stack](#saving-the-running-stack). |
 | `devstack ollama ls` | Lists the models in the project's Ollama as a NAME / SIZE / MODIFIED table, or prints `no models`. |
 | `devstack ollama pull <model>...` | Downloads models into the project's Ollama. See [Ollama models](#ollama-models). |
+| `devstack project compose` | Prints a Compose file with one `app` service that joins the stack's network and reaches the running services. See below. |
 
 Every error exits with status 1 and a `devstack:` message.
 
@@ -206,11 +207,15 @@ services:
 
 `devstack env` prints a line for each setting of every service that has a container, including ones that are still starting or unhealthy. Stopped services are skipped, and with nothing running it prints nothing and exits 0. Values are quoted only when a `.env` reader would misread them. Devstack never writes `.env` itself, so append the output yourself, for example with `devstack env >> .env`.
 
+## `project compose` output
+
+`devstack project compose` prints a Compose file to stdout (redirect it yourself, for example to `compose.app.yaml`). It has one `app` service with `build: .`, `host.docker.internal` mapped to the host gateway, and the project's stack network declared as external under its real name, so start the stack with `devstack up` first. Its `environment:` block has the keys `devstack env` prints, with values that reach each service by its container name and container port (for example `REDIS_URL: redis://redis:6379`, `KAFKA_BROKERS: kafka:19092`). Stopped services are left out. Ollama on the host (`host: true`, no Ollama container) is included and reached as `http://host.docker.internal:<api port>`. With no service that has a container the command fails and prints nothing. Edit the build context, ports and command in the output to suit your app.
+
 ## Testing
 
 ```sh
 go test ./...
-go test -tags integration ./internal/stack
+go test -tags integration ./internal/stack ./internal/cli
 ```
 
 The integration tests need a running Docker. They pull every catalog image and start each service, so they are slow.
