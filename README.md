@@ -31,6 +31,8 @@ Run `devstack` from the project folder. Commands act only on that folder's stack
 | `devstack status` | Lists the project's services with their state (`running`, `starting`, `unhealthy`, `stopped`) and connection details. |
 | `devstack env` | Prints `KEY=VALUE` lines for the project's services, for a `.env` file. |
 | `devstack logs [service...]` | Follows the logs of the named services, or of all the project's services. Ctrl-C stops. |
+| `devstack ollama ls` | Lists the models in the project's Ollama as a NAME / SIZE / MODIFIED table, or prints `no models`. |
+| `devstack ollama pull <model>...` | Downloads models into the project's Ollama. See [Ollama models](#ollama-models). |
 | `devstack project compose` | Prints a Compose file with one `app` service that joins the stack's network and reaches the running services. See below. |
 
 Every error exits with status 1 and a `devstack:` message.
@@ -41,7 +43,7 @@ Every error exits with status 1 and a `devstack:` message.
 2. Otherwise, services listed in `devstack.yaml` in the current folder. The file is not searched for in parent folders.
 3. Otherwise, an interactive checklist. Up and down arrows move, space toggles, enter confirms, and Esc or Ctrl-C cancels. Confirming with nothing checked starts nothing. The checklist needs a terminal on stdin.
 
-   After you confirm, each checked service that supports a read replica (`postgres` and `mysql`) asks `Run <service> with a read replica? [y/N]`. Press `y` for yes, or `n` or Enter for no. Esc or Ctrl-C at a question cancels `up` and starts nothing. Each answer counts as soon as its key is pressed, so don't press Enter after `y`: with two questions, that Enter answers the next one with no.
+   Checking `postgres` or `mysql` shows an indented `setup read-write replication` row right under it. The row is a cursor stop, and space ticks it. Checking `ollama` shows `use Ollama running on the host` (see [Ollama on the host](#ollama-on-the-host)). Unchecking the service hides the row and clears the tick. Ticked rows apply as soon as you confirm, with no further questions.
 
 If `devstack.yaml` exists but lists no services, `up` fails instead of showing the checklist.
 
@@ -127,7 +129,7 @@ services:
     replica: true
 ```
 
-- Only the config file turns replication on. Names on the command line always run a single node, and the checklist asks instead (see Choosing services for `up`).
+- Only the config file turns replication on. Names on the command line always run a single node, and the checklist offers it as a sub-option (see Choosing services for `up`).
 - The writer uses the service's usual port (postgres 5432, mysql 3306). The reader uses the `reader` port key (postgres 5433, mysql 3307), which can be overridden like any other port. Port checks cover it only when replicating.
 - `up` waits for both containers. `up` and `status` print a Writer URL and a Reader URL, and `status` shows the worse state of the two. `env` adds `DATABASE_READER_URL` (postgres) or `MYSQL_READER_URL` (mysql). `devstack logs postgres` and `devstack logs mysql` show both containers.
 - Turning `replica` on or off for a running stack takes effect only after `devstack down` and `devstack up`. Turning it off and back on may also need `devstack down --volumes`, because the reader's data can be stale.
@@ -159,6 +161,13 @@ services:
 - Models are kept in the `ollama-data` volume. They survive `devstack down` and are deleted only by `devstack down --volumes`. Removing a name from `models` does not delete the model.
 - `up` and `status` print an API URL and the model list. `env` prints `OLLAMA_HOST`.
 
+### Listing and pulling models
+
+- `devstack ollama ls` prints the models in the project's Ollama as a table with NAME, SIZE and MODIFIED columns. With none it prints `no models` and exits 0.
+- `devstack ollama pull <model>...` downloads each named model with the same `ready`, `pulling` and `pulled` output as `up`, and the same name rules as `models`. A name given twice is pulled once, in order. The first failure stops the command and names the model and Ollama's message.
+- `pull` restarts no container and never edits `devstack.yaml`: add the model to `models` too if `up` should keep it. Ctrl-C stops the command, and the download keeps running inside Ollama.
+- The project's Ollama is its running `ollama` container or, when there is none and `devstack.yaml` has `host: true`, the host Ollama on the `api` port. A running container wins. Both commands fail, suggesting `devstack up ollama`, when neither is reachable.
+
 ## Ollama on the host
 
 To use the Ollama already running on your machine instead of a container, set `host: true`:
@@ -176,7 +185,6 @@ services:
 - `up` then pulls the missing `models` into the host Ollama through its HTTP API, with the same `ready`, `pulling` and `pulled` lines and failure rules as in a container. Models stay in the host Ollama after a failure.
 - `up` and `status` print the API URL for the host (`http://localhost:<port>`), the URL for containers (`http://host.docker.internal:<port>`) and the model list. `status` shows `ollama (running, host)` when the host answers and `ollama (unreachable, host)` when it does not. `env` prints `OLLAMA_HOST=http://localhost:<port>`.
 
-## Data and isolation
 ## Data and isolation
 
 - Each project's stack is named after its folder, with a short hash of the full path, so two folders with the same name get separate stacks.

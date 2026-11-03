@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"time"
 )
 
 // ollamaAPI is the HTTP API of one Ollama server, e.g. http://localhost:11434.
@@ -48,6 +49,73 @@ func (o ollamaAPI) reachable(ctx context.Context) error {
 		return fmt.Errorf("%s answered %s", o.base, resp.Status)
 	}
 	return nil
+}
+
+// Model is one model downloaded into an Ollama, as `ollama list` shows it.
+type Model struct{ Name, Size, Modified string }
+
+// models lists the downloaded models, formatted like `ollama list`.
+func (o ollamaAPI) models(ctx context.Context) ([]Model, error) {
+	resp, err := o.do(ctx, http.MethodGet, "/api/tags", nil)
+	if err != nil {
+		return nil, fmt.Errorf("cannot list models: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("cannot list models: %s answered %s", o.base, resp.Status)
+	}
+	var tags struct {
+		Models []struct {
+			Name       string    `json:"name"`
+			Size       int64     `json:"size"`
+			ModifiedAt time.Time `json:"modified_at"`
+		}
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&tags); err != nil {
+		return nil, fmt.Errorf("cannot list models: %w", err)
+	}
+	var models []Model
+	for _, m := range tags.Models {
+		models = append(models, Model{m.Name, humanBytes(m.Size), humanAge(time.Since(m.ModifiedAt))})
+	}
+	return models, nil
+}
+
+// humanBytes writes a size in decimal units the way `ollama list` does.
+func humanBytes(b int64) string {
+	for _, u := range []struct {
+		size int64
+		name string
+	}{{1e12, "TB"}, {1e9, "GB"}, {1e6, "MB"}, {1e3, "KB"}} {
+		if b >= u.size {
+			if v := float64(b) / float64(u.size); v < 10 {
+				return fmt.Sprintf("%.1f %s", v, u.name)
+			}
+			return fmt.Sprintf("%d %s", b/u.size, u.name)
+		}
+	}
+	return fmt.Sprintf("%d B", b)
+}
+
+// humanAge writes an age the way `ollama list` does, e.g. "2 days ago".
+func humanAge(d time.Duration) string {
+	for _, u := range []struct {
+		span time.Duration
+		name string
+	}{{365 * 24 * time.Hour, "year"}, {30 * 24 * time.Hour, "month"}, {7 * 24 * time.Hour, "week"}, {24 * time.Hour, "day"}, {time.Hour, "hour"}, {time.Minute, "minute"}} {
+		n := int(d / u.span)
+		switch {
+		case n == 1 && u.name == "minute":
+			return "About a minute ago"
+		case n == 1 && u.name == "hour":
+			return "About an hour ago"
+		case n == 1:
+			return "1 " + u.name + " ago"
+		case n > 1:
+			return fmt.Sprintf("%d %ss ago", n, u.name)
+		}
+	}
+	return "Less than a minute ago"
 }
 
 // has reports whether the server has the model downloaded.
