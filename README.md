@@ -31,6 +31,8 @@ Run `devstack` from the project folder. Commands act only on that folder's stack
 | `devstack status` | Lists the project's services with their state (`running`, `starting`, `unhealthy`, `stopped`) and connection details. |
 | `devstack env` | Prints `KEY=VALUE` lines for the project's services, for a `.env` file. |
 | `devstack logs [service...]` | Follows the logs of the named services, or of all the project's services. Ctrl-C stops. |
+| `devstack ollama ls` | Lists the models in the project's Ollama as a NAME / SIZE / MODIFIED table, or prints `no models`. |
+| `devstack ollama pull <model>...` | Downloads models into the project's Ollama. See [Ollama models](#ollama-models). |
 
 Every error exits with status 1 and a `devstack:` message.
 
@@ -157,6 +159,13 @@ services:
 - Ctrl-C during a pull stops `up`, but the download keeps running inside the container. The next `up` finishes it.
 - Models are kept in the `ollama-data` volume. They survive `devstack down` and are deleted only by `devstack down --volumes`. Removing a name from `models` does not delete the model.
 - `up` and `status` print an API URL and the model list. `env` prints `OLLAMA_HOST`.
+
+### Listing and pulling models
+
+- `devstack ollama ls` prints the models in the project's `ollama` container as a table with NAME, SIZE and MODIFIED columns. With none it prints `no models` and exits 0.
+- `devstack ollama pull <model>...` downloads each named model with the same `ready`, `pulling` and `pulled` output as `up`, and the same name rules as `models`. A name given twice is pulled once, in order. The first failure stops the command and names the model and Ollama's message.
+- `pull` restarts no container and never edits `devstack.yaml`: add the model to `models` too if `up` should keep it. Ctrl-C stops the command, and the download keeps running inside Ollama.
+- Both commands fail, suggesting `devstack up ollama`, when the project has no running `ollama` container.
 
 ## Data and isolation
 ## Data and isolation
