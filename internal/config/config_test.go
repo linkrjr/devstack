@@ -373,3 +373,96 @@ func TestResolveRejectsInvalidModelsNamingTheService(t *testing.T) {
 		})
 	}
 }
+
+// resolved is the catalog service name with its default settings, as Resolve returns it.
+func resolved(t *testing.T, name string) Resolved {
+	t.Helper()
+	got, err := Resolve([]string{name}, nil)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("Resolve(%s) = %v, %v", name, got, err)
+	}
+	return got[0]
+}
+
+func TestMarshalWritesAServiceUsingOnlyDefaultsAsAKeyWithNothingAfterIt(t *testing.T) {
+	got, err := Marshal([]Resolved{resolved(t, "redis")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "services:\n    redis:\n"; string(got) != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestMarshalListsOnlyTheVersionPortsAndCredentialsThatDifferFromTheDefaults(t *testing.T) {
+	r := resolved(t, "postgres")
+	r.Version = "16"
+	r.Values.Port["postgres"] = 5433
+	r.Values.Cred["password"] = "secret"
+	got, err := Marshal([]Resolved{r})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "services:\n    postgres:\n        version: \"16\"\n        ports:\n            postgres: 5433\n        credentials:\n            password: secret\n"
+	if string(got) != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestMarshalSetsReplicaTrueForAReplicatingService(t *testing.T) {
+	r := resolved(t, "mysql")
+	r.Replica = true
+	got, err := Marshal([]Resolved{r})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "services:\n    mysql:\n        replica: true\n"; string(got) != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestMarshalListsTheModelsOfAService(t *testing.T) {
+	r := resolved(t, "ollama")
+	r.Values.Models = []string{"llama3.2:latest", "all-minilm:latest"}
+	got, err := Marshal([]Resolved{r})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "services:\n    ollama:\n        models:\n            - llama3.2:latest\n            - all-minilm:latest\n"; string(got) != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestMarshalKeepsTheOrderOfTheServices(t *testing.T) {
+	got, err := Marshal([]Resolved{resolved(t, "postgres"), resolved(t, "redis"), resolved(t, "mailpit")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "services:\n    postgres:\n    redis:\n    mailpit:\n"; string(got) != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestMarshalOutputLoadsAndResolvesToTheSameSettings(t *testing.T) {
+	r := resolved(t, "postgres")
+	r.Version = "16"
+	r.Values.Port["postgres"] = 5433
+	r.Values.Cred["password"] = "p: #ss"
+	r.Replica = true
+	r.Values.Port["reader"] = 5434
+	body, err := Marshal([]Resolved{r, resolved(t, "redis")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := Load(writeConfig(t, string(body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Resolve(nil, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []Resolved{r, resolved(t, "redis")}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}

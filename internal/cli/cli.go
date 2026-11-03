@@ -24,6 +24,7 @@ var commands = map[string]command{
 	"status": status,
 	"env":    env,
 	"logs":   logs,
+	"config": configCommand,
 }
 
 // checkDocker is swapped in tests.

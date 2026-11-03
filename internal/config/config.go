@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"unicode"
@@ -299,4 +300,53 @@ func keys[V any](m map[string]V) string {
 		return "none"
 	}
 	return strings.Join(ks, ", ")
+}
+
+// written is one service entry as Marshal writes it.
+type written struct {
+	Version     string            `yaml:"version,omitempty"`
+	Ports       map[string]int    `yaml:"ports,omitempty"`
+	Credentials map[string]string `yaml:"credentials,omitempty"`
+	Replica     bool              `yaml:"replica,omitempty"`
+	Models      []string          `yaml:"models,omitempty"`
+}
+
+// Marshal returns the devstack.yaml that starts rs again, in the order
+// given. It lists version, ports and credentials only where they differ
+// from the catalog defaults; a service with nothing to list is a bare key.
+func Marshal(rs []Resolved) ([]byte, error) {
+	services := &yaml.Node{Kind: yaml.MappingNode}
+	for _, r := range rs {
+		d := r.Service.Defaults()
+		w := written{Replica: r.Replica, Models: r.Values.Models}
+		if r.Version != r.Service.Version {
+			w.Version = r.Version
+		}
+		for k, v := range r.Values.Port {
+			if v != d.Port[k] {
+				if w.Ports == nil {
+					w.Ports = map[string]int{}
+				}
+				w.Ports[k] = v
+			}
+		}
+		for k, v := range r.Values.Cred {
+			if v != d.Cred[k] {
+				if w.Credentials == nil {
+					w.Credentials = map[string]string{}
+				}
+				w.Credentials[k] = v
+			}
+		}
+		val := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null"}
+		if !reflect.DeepEqual(w, written{}) {
+			val = &yaml.Node{}
+			if err := val.Encode(w); err != nil {
+				return nil, err
+			}
+		}
+		services.Content = append(services.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: r.Service.Name}, val)
+	}
+	root := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{{Kind: yaml.ScalarNode, Value: "services"}, services}}
+	return yaml.Marshal(root)
 }

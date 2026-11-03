@@ -65,10 +65,14 @@ func Definition(project string, specs []config.Resolved) ([]byte, error) {
 func volumeName(c catalog.Container) string { return c.Name + "-data" }
 
 func containerService(sp config.Resolved, c catalog.Container) (composeService, error) {
+	settings, err := json.Marshal(Settings{sp.Version, sp.Values.Port, sp.Values.Cred})
+	if err != nil {
+		return composeService{}, err
+	}
 	svc := composeService{
 		Image:      c.Ref(sp.Version),
 		Entrypoint: escapeAll(c.Entrypoint),
-		Labels:     map[string]string{"devstack.service": sp.Service.Name},
+		Labels:     map[string]string{"devstack.service": sp.Service.Name, settingsLabel: escape(string(settings))},
 		// Lets containers reach the host on Docker Desktop, OrbStack and Colima (a host Ollama).
 		ExtraHosts: []string{"host.docker.internal:host-gateway"},
 		Healthcheck: composeHealthcheck{

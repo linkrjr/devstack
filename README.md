@@ -31,6 +31,7 @@ Run `devstack` from the project folder. Commands act only on that folder's stack
 | `devstack status` | Lists the project's services with their state (`running`, `starting`, `unhealthy`, `stopped`) and connection details. |
 | `devstack env` | Prints `KEY=VALUE` lines for the project's services, for a `.env` file. |
 | `devstack logs [service...]` | Follows the logs of the named services, or of all the project's services. Ctrl-C stops. |
+| `devstack config create [--force]` | Writes `devstack.yaml` from the project's containers. See [Saving the running stack](#saving-the-running-stack). |
 
 Every error exits with status 1 and a `devstack:` message.
 
@@ -79,6 +80,16 @@ services:
 - `elk`: the `user` credential cannot be overridden. The `password` must be at least 6 characters and contain no whitespace.
 - `forgejo`: the `password` must be at least 8 characters.
 - `mysql`: the `user` credential is always `root` and cannot be overridden.
+
+### Saving the running stack
+
+`devstack config create` writes `./devstack.yaml` from the services that have a container now (running, starting or unhealthy; stopped ones are left out), so a later `devstack down` and `devstack up` recreate the same stack. It prints the path and the services it included.
+
+- `version`, `ports` and `credentials` are listed only where they differ from the catalog defaults. A service that uses only defaults is written as `name:`.
+- `replica: true` is set for a service that runs a reader.
+- `models` lists the models the `ollama` container has now. With none, `models` is left out and `up` pulls the default.
+- The settings are the ones recorded on the containers when `up` created them. Containers created by an older devstack record none: for those, the overrides in the existing `devstack.yaml` are used.
+- It fails if `devstack.yaml` exists, unless you pass `--force`, and it fails without writing a file if no service has a container. It only looks at the current folder.
 
 ### Changing config
 
