@@ -122,6 +122,32 @@ func TestProjectComposeFailsWithAHintWhenNothingIsInTheProject(t *testing.T) {
 	}
 }
 
+func TestProjectComposeFailsWithAHintWhenOnlyStoppedServicesAreInTheProject(t *testing.T) {
+	inProjectWithContainers(t, stack.Container{Service: "redis", State: "exited"})
+	code, out, errOut := run("project", "compose")
+	if code == 0 || out != "" || !strings.Contains(errOut, "devstack up") {
+		t.Errorf("code=%d stdout=%q stderr=%q", code, out, errOut)
+	}
+}
+
+func TestProjectComposeFailsWithAHintWhenOnlyHostOllamaIsInTheProject(t *testing.T) {
+	dir := inProjectWithContainers(t)
+	writeConfig(t, dir, hostOllamaConfig)
+	withHostOllama(t, true)
+	code, out, errOut := run("project", "compose")
+	if code == 0 || out != "" || !strings.Contains(errOut, "devstack up") {
+		t.Errorf("code=%d stdout=%q stderr=%q", code, out, errOut)
+	}
+}
+
+func TestProjectComposeKeepsAmpersandsReadable(t *testing.T) {
+	dir := inProjectWithContainers(t, healthy("postgres"))
+	writeConfig(t, dir, "services:\n  postgres:\n    credentials:\n      password: a&b\n")
+	if _, out, _ := run("project", "compose"); !strings.Contains(out, "a&b") {
+		t.Errorf("output escapes the ampersand:\n%s", out)
+	}
+}
+
 func TestProjectComposeRejectsUnknownSubcommands(t *testing.T) {
 	inProjectWithContainers(t)
 	if code, _, errOut := run("project", "nope"); code == 0 || !strings.Contains(errOut, "usage: devstack project compose") {
