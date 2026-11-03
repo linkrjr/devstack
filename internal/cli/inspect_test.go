@@ -364,3 +364,104 @@ func TestLogsFollowsWriterAndReaderOfAReplicatingService(t *testing.T) {
 		t.Errorf("followed %v, want %v", got, want)
 	}
 }
+
+const hostOllamaConfig = "services:\n  ollama:\n    host: true\n"
+
+// withHostOllama makes the host Ollama answer (or not) on any port.
+func withHostOllama(t *testing.T, up bool) {
+	t.Helper()
+	hostOllamaReachable = func(context.Context, int) bool { return up }
+	t.Cleanup(func() { hostOllamaReachable = stack.HostOllamaReachable })
+}
+
+func TestStatusShowsHostOllamaAsRunningHostBackedWhenTheHostAnswers(t *testing.T) {
+	writeConfig(t, inProjectWithContainers(t), hostOllamaConfig)
+	withHostOllama(t, true)
+	code, out, errOut := run("status")
+	if code != 0 || !strings.Contains(out, "ollama (running, host)") || !strings.Contains(out, "http://host.docker.internal:11434") {
+		t.Errorf("code=%d out=%q stderr=%q", code, out, errOut)
+	}
+}
+
+func TestStatusShowsHostOllamaAsUnreachableWhenTheHostDoesNotAnswer(t *testing.T) {
+	writeConfig(t, inProjectWithContainers(t), hostOllamaConfig)
+	withHostOllama(t, false)
+	if code, out, _ := run("status"); code != 0 || !strings.Contains(out, "ollama (unreachable, host)") {
+		t.Errorf("code=%d out=%q", code, out)
+	}
+}
+
+func TestStatusProbesTheHostOllamaOnItsConfiguredAPIPort(t *testing.T) {
+	writeConfig(t, inProjectWithContainers(t), "services:\n  ollama:\n    host: true\n    ports:\n      api: 12000\n")
+	var probed int
+	hostOllamaReachable = func(_ context.Context, port int) bool { probed = port; return true }
+	t.Cleanup(func() { hostOllamaReachable = stack.HostOllamaReachable })
+	run("status")
+	if probed != 12000 {
+		t.Errorf("probed port %d, want 12000", probed)
+	}
+}
+
+func TestStatusListsHostOllamaNextToTheProjectsContainers(t *testing.T) {
+	writeConfig(t, inProjectWithContainers(t, healthy("redis")), hostOllamaConfig)
+	withHostOllama(t, true)
+	_, out, _ := run("status")
+	if !strings.Contains(out, "redis (running)") || !strings.Contains(out, "ollama (running, host)") {
+		t.Errorf("out = %q, want redis and host ollama", out)
+	}
+}
+
+func TestStatusShowsARunningOllamaContainerInsteadOfHostWhenTheConfigRunsOllamaOnTheHost(t *testing.T) {
+	writeConfig(t, inProjectWithContainers(t, healthy("ollama")), hostOllamaConfig)
+	withHostOllama(t, false)
+	if _, out, _ := run("status"); !strings.Contains(out, "ollama (running)") || strings.Contains(out, "host)") || strings.Count(out, "ollama (") != 1 {
+		t.Errorf("out = %q, want one container-backed ollama", out)
+	}
+}
+
+func TestEnvPrintsOllamaHostFromTheRunningContainerWhenTheConfigRunsOllamaOnTheHost(t *testing.T) {
+	writeConfig(t, inProjectWithContainers(t, healthy("ollama")), "services:\n  ollama:\n    host: true\n    ports:\n      api: 12000\n")
+	withHostOllama(t, false)
+	if _, out, _ := run("env"); out != "OLLAMA_HOST=http://localhost:12000\n" {
+		t.Errorf("out = %q", out)
+	}
+}
+
+func TestStatusSaysNothingIsRunningWhenTheConfigIsBrokenAndTheProjectHasNoContainers(t *testing.T) {
+	writeConfig(t, inProjectWithContainers(t), "services: [\n")
+	code, out, errOut := run("status")
+	if code != 0 || !strings.Contains(out, "No services running") {
+		t.Errorf("code=%d out=%q stderr=%q", code, out, errOut)
+	}
+}
+
+func TestEnvPrintsNothingWhenTheConfigIsBrokenAndTheProjectHasNoContainers(t *testing.T) {
+	writeConfig(t, inProjectWithContainers(t), "services:\n  redis:\n    host: true\n")
+	code, out, errOut := run("env")
+	if code != 0 || out != "" {
+		t.Errorf("code=%d out=%q stderr=%q", code, out, errOut)
+	}
+}
+
+func TestStatusFailsWhenTheConfigIsBrokenAndTheProjectHasContainers(t *testing.T) {
+	writeConfig(t, inProjectWithContainers(t, healthy("redis")), "services:\n  redis:\n    host: true\n")
+	if code, _, errOut := run("status"); code == 0 || !strings.Contains(errOut, "host is not supported") {
+		t.Errorf("code=%d stderr=%q, want the config error", code, errOut)
+	}
+}
+
+func TestEnvPrintsOllamaHostForHostOllamaOnItsAPIPort(t *testing.T) {
+	writeConfig(t, inProjectWithContainers(t), "services:\n  ollama:\n    host: true\n    ports:\n      api: 12000\n")
+	withHostOllama(t, true)
+	if code, out, _ := run("env"); code != 0 || out != "OLLAMA_HOST=http://localhost:12000\n" {
+		t.Errorf("code=%d out=%q", code, out)
+	}
+}
+
+func TestEnvPrintsOllamaHostForHostOllamaEvenWhenTheHostDoesNotAnswer(t *testing.T) {
+	writeConfig(t, inProjectWithContainers(t), hostOllamaConfig)
+	withHostOllama(t, false)
+	if _, out, _ := run("env"); out != "OLLAMA_HOST=http://localhost:11434\n" {
+		t.Errorf("out = %q", out)
+	}
+}
