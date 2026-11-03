@@ -154,3 +154,12 @@ func TestInteractiveChooseFailsWithAHintWhenInputIsNotATerminal(t *testing.T) {
 		t.Errorf("got %v, %v; want a hint to pass service names", names, err)
 	}
 }
+
+func TestHostSubOptionComesFromTheCatalog(t *testing.T) { // AC6
+	svcs := []catalog.Service{{Name: "ollama", Host: &catalog.HostMode{}}}
+	var out strings.Builder
+	_, subs, err := runChecklist(&keyReader{keys: []string{" ", arrowDown, " ", "\r"}}, &out, svcs, 80)
+	if !strings.Contains(lastFrame(out.String()), "[x] use Ollama running on the host") || !reflect.DeepEqual(subs, map[string][]string{"host": {"ollama"}}) {
+		t.Errorf("subs=%v err=%v frame=%q", subs, err, lastFrame(out.String()))
+	}
+}

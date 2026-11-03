@@ -40,7 +40,7 @@ Every error exits with status 1 and a `devstack:` message.
 2. Otherwise, services listed in `devstack.yaml` in the current folder. The file is not searched for in parent folders.
 3. Otherwise, an interactive checklist. Up and down arrows move, space toggles, enter confirms, and Esc or Ctrl-C cancels. Confirming with nothing checked starts nothing. The checklist needs a terminal on stdin.
 
-   Checking `postgres` or `mysql` shows an indented `setup read-write replication` row right under it. The row is a cursor stop, and space ticks it. Unchecking the service hides the row and clears the tick. Ticked rows apply as soon as you confirm, with no further questions.
+   Checking `postgres` or `mysql` shows an indented `setup read-write replication` row right under it. The row is a cursor stop, and space ticks it. Checking `ollama` shows `use Ollama running on the host` (see [Ollama on the host](#ollama-on-the-host)). Unchecking the service hides the row and clears the tick. Ticked rows apply as soon as you confirm, with no further questions.
 
 If `devstack.yaml` exists but lists no services, `up` fails instead of showing the checklist.
 

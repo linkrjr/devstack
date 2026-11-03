@@ -164,6 +164,21 @@ func TestUpStartsChecklistServicesAsReplicasOnlyWhenTheSubOptionIsTicked(t *test
 	}
 }
 
+func TestUpRunsOllamaOnTheHostOnlyWhenTheChecklistSubOptionIsTicked(t *testing.T) {
+	call := inProject(t, "")
+	chooseServices = func(io.Writer) ([]string, map[string][]string, error) {
+		return []string{"ollama", "redis"}, map[string][]string{"host": {"ollama"}}, nil
+	}
+	if code, _, errOut := run("up"); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	for _, sp := range call.specs {
+		if want := sp.Service.Name == "ollama"; sp.Host != want {
+			t.Errorf("%s: Host=%v, want %v", sp.Service.Name, sp.Host, want)
+		}
+	}
+}
+
 func TestUpWithNamesOnTheCommandLineStaysSingleNode(t *testing.T) {
 	call := inProject(t, "")
 	run("up", "postgres")

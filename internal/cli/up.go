@@ -77,6 +77,7 @@ func up(args []string, stdout io.Writer) error {
 		}
 		for i := range specs {
 			specs[i].Replica = slices.Contains(subs["replica"], specs[i].Service.Name)
+			specs[i].Host = slices.Contains(subs["host"], specs[i].Service.Name)
 		}
 	}
 

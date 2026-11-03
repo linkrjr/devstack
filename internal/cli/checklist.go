@@ -22,6 +22,9 @@ func subOptions(s catalog.Service) []subOption {
 	if s.Replica != nil {
 		subs = append(subs, subOption{"replica", "setup read-write replication"})
 	}
+	if s.Host != nil {
+		subs = append(subs, subOption{"host", "use " + strings.ToUpper(s.Name[:1]) + s.Name[1:] + " running on the host"})
+	}
 	return subs
 }
 
