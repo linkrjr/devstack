@@ -7,7 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -110,6 +115,12 @@ type fakeDocker struct {
 	pullFails map[string]string
 	execTimed bool
 	onPull    func()
+	// runErr is returned by `docker run`, the host Ollama reachability check.
+	runErr error
+	// runOut is written to stdout by `docker run`; runBlocks makes it wait
+	// for the context and then fail as a killed process does.
+	runOut    string
+	runBlocks bool
 }
 
 func (f *fakeDocker) run(ctx context.Context, _ string, stdin io.Reader, stdout, _ io.Writer, args ...string) error {
@@ -117,6 +128,13 @@ func (f *fakeDocker) run(ctx context.Context, _ string, stdin io.Reader, stdout,
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, args)
 	switch {
+	case args[0] == "run":
+		fmt.Fprint(stdout, f.runOut)
+		if f.runBlocks {
+			<-ctx.Done()
+			return exec.Command("sh", "-c", "kill -9 $$").Run()
+		}
+		return f.runErr
 	case slices.Contains(args, "exec"):
 		model, verb := args[len(args)-1], args[len(args)-2]
 		if _, timed := ctx.Deadline(); timed {
@@ -504,5 +522,178 @@ func TestUpNamesTheWriterWhenTheWriterIsUnhealthy(t *testing.T) {
 	_, err := up(t, f, time.Minute, replicating(t, "postgres"))
 	if err == nil || !strings.Contains(err.Error(), "postgres (writer)") {
 		t.Errorf("error = %v, want postgres (writer)", err)
+	}
+}
+
+// hostOllamaSpec is ollama on the host, whose API listens on port.
+func hostOllamaSpec(t *testing.T, port int, models ...string) config.Resolved {
+	r := ollamaWithModels(t, models...)
+	r.Host, r.Values.Port["api"] = true, port
+	return r
+}
+
+// composeCalls counts the compose calls that change anything (not `ps`).
+func composeCalls(f *fakeDocker) (n int) {
+	for _, c := range f.calls {
+		if c[0] == "compose" && !slices.Contains(c, "ps") {
+			n++
+		}
+	}
+	return n
+}
+
+// reachCheck is the `docker run` call that checks the host Ollama from a container.
+func reachCheck(f *fakeDocker) string {
+	for _, c := range f.calls {
+		if c[0] == "run" {
+			return strings.Join(c, " ")
+		}
+	}
+	return ""
+}
+
+func TestUpWithHostOllamaStartsNoContainerAndPullsModelsIntoTheHost(t *testing.T) {
+	api := &fakeOllama{pullLines: []string{`{"status":"success"}`}}
+	f := &fakeDocker{snapshots: [][]Container{nil}}
+	progress, err := up(t, f, time.Second, hostOllamaSpec(t, serveOllama(t, api), "m"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := composeCalls(f); n != 0 {
+		t.Errorf("%d compose calls, want none for a host-only stack: %v", n, f.calls)
+	}
+	if want := []string{"m"}; !slices.Equal(api.pulled, want) {
+		t.Errorf("host Ollama pulled %v, want %v", api.pulled, want)
+	}
+	for _, line := range []string{"ollama: pulling m\n", "ollama: m pulled"} {
+		if !strings.Contains(progress, line) {
+			t.Errorf("progress %q is missing %q", progress, line)
+		}
+	}
+}
+
+func TestUpWithHostOllamaChecksReachabilityFromAContainerWithTheHostGatewayMapping(t *testing.T) {
+	port := serveOllama(t, &fakeOllama{})
+	f := &fakeDocker{snapshots: [][]Container{nil}}
+	if _, err := up(t, f, time.Second, hostOllamaSpec(t, port)); err != nil {
+		t.Fatal(err)
+	}
+	got := reachCheck(f)
+	for _, want := range []string{"run --rm", "--add-host host.docker.internal:host-gateway", fmt.Sprintf("http://host.docker.internal:%d", port)} {
+		if !strings.Contains(got, want) {
+			t.Errorf("docker call %q is missing %q", got, want)
+		}
+	}
+}
+
+func TestUpWithHostOllamaSkipsModelsTheHostAlreadyHasAndReportsThemReady(t *testing.T) {
+	api := &fakeOllama{present: map[string]bool{"m": true}}
+	progress, err := up(t, &fakeDocker{snapshots: [][]Container{nil}}, time.Second, hostOllamaSpec(t, serveOllama(t, api), "m"))
+	if err != nil || len(api.pulled) != 0 || !strings.Contains(progress, "ollama: m ready") {
+		t.Errorf("err=%v pulled=%v progress=%q; want m ready and not pulled", err, api.pulled, progress)
+	}
+}
+
+func TestUpWithHostOllamaFailsNamingTheModelAndOllamasMessageWhenAPullFails(t *testing.T) {
+	api := &fakeOllama{pullLines: []string{`{"error":"pull model manifest: file does not exist"}`}}
+	_, err := up(t, &fakeDocker{snapshots: [][]Container{nil}}, time.Second, hostOllamaSpec(t, serveOllama(t, api), "nope", "other"))
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	for _, want := range []string{`"nope"`, "file does not exist", "host Ollama keeps running"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q is missing %q", err, want)
+		}
+	}
+	if len(api.pulled) != 1 {
+		t.Errorf("pulled %v, want the run to stop at the first failure", api.pulled)
+	}
+}
+
+func TestUpWithHostOllamaFailsWithAHintToStartOllamaWhenTheHostAPIDoesNotAnswer(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	u, _ := url.Parse(srv.URL)
+	srv.Close()
+	port, _ := strconv.Atoi(u.Port())
+	f := &fakeDocker{snapshots: [][]Container{nil}}
+	_, err := up(t, f, time.Second, hostOllamaSpec(t, port))
+	if err == nil || !strings.Contains(err.Error(), "start Ollama on the host") || !strings.Contains(err.Error(), u.Port()) {
+		t.Fatalf("err = %v, want a hint to start Ollama naming port %s", err, u.Port())
+	}
+	if got := reachCheck(f); got != "" {
+		t.Errorf("container check ran before the host API check passed: %s", got)
+	}
+}
+
+func TestUpWithHostOllamaFailsWithTheOllamaHostHintWhenAContainerCannotReachIt(t *testing.T) {
+	api := &fakeOllama{pullLines: []string{`{"status":"success"}`}}
+	f := &fakeDocker{snapshots: [][]Container{nil}, runErr: exec.Command("sh", "-c", "exit 1").Run()}
+	_, err := up(t, f, time.Second, hostOllamaSpec(t, serveOllama(t, api), "m"))
+	if err == nil || !strings.Contains(err.Error(), "OLLAMA_HOST=0.0.0.0") || !strings.Contains(err.Error(), "host.docker.internal") {
+		t.Fatalf("err = %v, want the OLLAMA_HOST=0.0.0.0 hint", err)
+	}
+	if len(api.pulled) != 0 {
+		t.Errorf("models were pulled after the container check failed: %v", api.pulled)
+	}
+}
+
+func TestUpWithHostOllamaFailsWithDockerOutputAndNoOllamaHostHintWhenTheCheckContainerCannotRun(t *testing.T) {
+	exit125 := exec.Command("sh", "-c", "exit 125").Run()
+	cause := "docker: Error response from daemon: manifest for busybox:1.37 not found: manifest unknown."
+	f := &fakeDocker{snapshots: [][]Container{nil}, runErr: exit125,
+		runOut: "Unable to find image 'busybox:1.37' locally\n" + cause + "\n\nRun 'docker run --help' for more information\n"}
+	_, err := up(t, f, time.Second, hostOllamaSpec(t, serveOllama(t, &fakeOllama{})))
+	if err == nil || strings.Contains(err.Error(), "OLLAMA_HOST=0.0.0.0") || !strings.Contains(err.Error(), "cannot run") || !strings.Contains(err.Error(), "manifest unknown") {
+		t.Fatalf("err = %v, want the docker cause without the OLLAMA_HOST hint", err)
+	}
+	if strings.Contains(err.Error(), "docker run --help") {
+		t.Errorf("err = %v, shows docker's help trailer instead of the cause", err)
+	}
+}
+
+func TestUpWithHostOllamaFailsWithATimeoutAndNoOllamaHostHintWhenTheCheckContainerIsKilledByTheDeadline(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{nil}, runBlocks: true}
+	_, err := up(t, f, 50*time.Millisecond, hostOllamaSpec(t, serveOllama(t, &fakeOllama{})))
+	if err == nil || strings.Contains(err.Error(), "OLLAMA_HOST=0.0.0.0") || !strings.Contains(err.Error(), "did not finish within 50ms") {
+		t.Fatalf("err = %v, want a timeout error without the OLLAMA_HOST hint", err)
+	}
+}
+
+func TestUpWithHostOllamaFailsAskingForDownWhenAnOllamaContainerAlreadyExists(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{{{Service: "ollama", State: "running"}}}}
+	api := &fakeOllama{pullLines: []string{`{"status":"success"}`}}
+	_, err := up(t, f, time.Second, hostOllamaSpec(t, serveOllama(t, api), "m"))
+	if err == nil || !strings.Contains(err.Error(), "devstack down") {
+		t.Fatalf("err = %v, want a request to run devstack down first", err)
+	}
+	if len(api.pulled) != 0 || reachCheck(f) != "" {
+		t.Errorf("host Ollama was used despite the leftover container: pulled=%v", api.pulled)
+	}
+}
+
+func TestUpWithHostOllamaAndOtherServicesDoesNotReportOllamaHealthy(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{healthy("postgres")}}
+	progress, err := up(t, f, time.Second, resolved(t, "postgres", nil), hostOllamaSpec(t, serveOllama(t, &fakeOllama{})))
+	if err != nil || strings.Contains(progress, "ollama: healthy") {
+		t.Errorf("err=%v progress=%q, want no healthy line for the host Ollama", err, progress)
+	}
+}
+
+func TestUpWithHostOllamaAndOtherServicesLeavesOllamaOutOfTheComposeFile(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{healthy("postgres")}}
+	_, err := up(t, f, time.Second, resolved(t, "postgres", nil), hostOllamaSpec(t, serveOllama(t, &fakeOllama{})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(f.upStdin, "ollama") {
+		t.Errorf("compose file runs an ollama container: %s", f.upStdin)
+	}
+}
+
+func TestUpWithHostOllamaDoesNotCheckThatItsAPIPortIsFree(t *testing.T) {
+	port := serveOllama(t, &fakeOllama{})
+	_, err := upWithBusy(t, &fakeDocker{snapshots: [][]Container{nil}}, time.Second, busy(port), hostOllamaSpec(t, port))
+	if err != nil {
+		t.Errorf("the host Ollama's own port was reported as a conflict: %v", err)
 	}
 }
