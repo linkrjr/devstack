@@ -392,7 +392,7 @@ func TestMarshalWritesAServiceUsingOnlyDefaultsAsAKeyWithNothingAfterIt(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "services:\n    redis:\n"; string(got) != want {
+	if want := "services:\n  redis:\n"; string(got) != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
@@ -406,7 +406,7 @@ func TestMarshalListsOnlyTheVersionPortsAndCredentialsThatDifferFromTheDefaults(
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "services:\n    postgres:\n        version: \"16\"\n        ports:\n            postgres: 5433\n        credentials:\n            password: secret\n"
+	want := "services:\n  postgres:\n    version: \"16\"\n    ports:\n      postgres: 5433\n    credentials:\n      password: secret\n"
 	if string(got) != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
@@ -419,7 +419,7 @@ func TestMarshalSetsReplicaTrueForAReplicatingService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "services:\n    mysql:\n        replica: true\n"; string(got) != want {
+	if want := "services:\n  mysql:\n    replica: true\n"; string(got) != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
@@ -431,7 +431,7 @@ func TestMarshalListsTheModelsOfAService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "services:\n    ollama:\n        models:\n            - llama3.2:latest\n            - all-minilm:latest\n"; string(got) != want {
+	if want := "services:\n  ollama:\n    models:\n      - llama3.2:latest\n      - all-minilm:latest\n"; string(got) != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
@@ -444,7 +444,7 @@ func TestMarshalSetsHostTrueForAServiceOnTheHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "services:\n    ollama:\n        host: true\n"; string(got) != want {
+	if want := "services:\n  ollama:\n    host: true\n"; string(got) != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
@@ -454,7 +454,7 @@ func TestMarshalKeepsTheOrderOfTheServices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "services:\n    postgres:\n    redis:\n    mailpit:\n"; string(got) != want {
+	if want := "services:\n  postgres:\n  redis:\n  mailpit:\n"; string(got) != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }

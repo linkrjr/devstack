@@ -15,8 +15,14 @@ import (
 func withRecorded(t *testing.T, recorded map[string]stack.Settings, models ...string) {
 	t.Helper()
 	settingsOf = func(context.Context, string) (map[string]stack.Settings, error) { return recorded, nil }
-	ollamaModels = func(context.Context, string) ([]string, error) { return models, nil }
-	t.Cleanup(func() { settingsOf, ollamaModels = realSettings, realOllamaModels })
+	listModels = func(context.Context, string, config.Resolved) ([]stack.Model, error) {
+		var ms []stack.Model
+		for _, m := range models {
+			ms = append(ms, stack.Model{Name: m})
+		}
+		return ms, nil
+	}
+	t.Cleanup(func() { settingsOf, listModels = realSettings, realListModels })
 }
 
 func readConfig(t *testing.T, dir string) string {
@@ -39,7 +45,7 @@ func TestConfigCreateWritesEveryServiceThatHasAContainerAndSkipsStoppedOnes(t *t
 	if code != 0 {
 		t.Fatalf("code=%d stderr=%q", code, errOut)
 	}
-	if got, want := readConfig(t, dir), "services:\n    postgres:\n    redis:\n    mailpit:\n"; got != want {
+	if got, want := readConfig(t, dir), "services:\n  postgres:\n  redis:\n  mailpit:\n"; got != want {
 		t.Errorf("file = %q, want %q", got, want)
 	}
 	if !strings.Contains(out, filepath.Join(dir, "devstack.yaml")) || !strings.Contains(out, "postgres, redis, mailpit") {
@@ -57,7 +63,7 @@ func TestConfigCreateListsTheRecordedSettingsThatDifferFromTheDefaults(t *testin
 	if code, _, errOut := run("config", "create"); code != 0 {
 		t.Fatalf("code=%d stderr=%q", code, errOut)
 	}
-	want := "services:\n    postgres:\n        version: \"16\"\n        ports:\n            postgres: 5433\n        credentials:\n            password: secret\n"
+	want := "services:\n  postgres:\n    version: \"16\"\n    ports:\n      postgres: 5433\n    credentials:\n      password: secret\n"
 	if got := readConfig(t, dir); got != want {
 		t.Errorf("file = %q, want %q", got, want)
 	}
@@ -69,7 +75,7 @@ func TestConfigCreateSetsReplicaForAServiceThatRunsAReader(t *testing.T) {
 	if code, _, errOut := run("config", "create"); code != 0 {
 		t.Fatalf("code=%d stderr=%q", code, errOut)
 	}
-	if got, want := readConfig(t, dir), "services:\n    postgres:\n        replica: true\n    mysql:\n"; got != want {
+	if got, want := readConfig(t, dir), "services:\n  postgres:\n    replica: true\n  mysql:\n"; got != want {
 		t.Errorf("file = %q, want %q", got, want)
 	}
 }
@@ -80,7 +86,60 @@ func TestConfigCreateListsTheModelsCurrentlyInOllama(t *testing.T) {
 	if code, _, errOut := run("config", "create"); code != 0 {
 		t.Fatalf("code=%d stderr=%q", code, errOut)
 	}
-	want := "services:\n    ollama:\n        models:\n            - llama3.2:latest\n            - all-minilm:latest\n"
+	want := "services:\n  ollama:\n    models:\n      - llama3.2:latest\n      - all-minilm:latest\n"
+	if got := readConfig(t, dir); got != want {
+		t.Errorf("file = %q, want %q", got, want)
+	}
+}
+
+func TestConfigCreateKeepsTheConfiguredModelsWithoutListingThemWhenOllamaIsNotRunningYet(t *testing.T) {
+	dir := inProjectWithContainers(t, stack.Container{Service: "ollama", State: "running", Health: "starting"})
+	writeConfig(t, dir, "services:\n  ollama:\n    models: [qwen3]\n")
+	withRecorded(t, nil, "listed:latest")
+	if code, _, errOut := run("config", "create", "--force"); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	if got, want := readConfig(t, dir), "services:\n  ollama:\n    models:\n      - qwen3\n"; got != want {
+		t.Errorf("file = %q, want %q", got, want)
+	}
+}
+
+func TestConfigCreateSetsHostTrueAndListsTheHostModelsWhenTheFileSetsItAndTheHostOllamaAnswers(t *testing.T) {
+	dir := inProjectWithContainers(t, healthy("redis"))
+	writeConfig(t, dir, "services:\n  ollama:\n    host: true\n    ports:\n      api: 12000\n")
+	withRecorded(t, nil, "llama3.2:latest")
+	withHostOllama(t, true)
+	if code, _, errOut := run("config", "create", "--force"); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	want := "services:\n  redis:\n  ollama:\n    ports:\n      api: 12000\n    host: true\n    models:\n      - llama3.2:latest\n"
+	if got := readConfig(t, dir); got != want {
+		t.Errorf("file = %q, want %q", got, want)
+	}
+}
+
+func TestConfigCreateLeavesOutHostOllamaWhenItDoesNotAnswer(t *testing.T) {
+	dir := inProjectWithContainers(t, healthy("redis"))
+	writeConfig(t, dir, hostOllamaConfig)
+	withRecorded(t, nil, "llama3.2:latest")
+	withHostOllama(t, false)
+	if code, _, errOut := run("config", "create", "--force"); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	if got, want := readConfig(t, dir), "services:\n  redis:\n"; got != want {
+		t.Errorf("file = %q, want %q", got, want)
+	}
+}
+
+func TestConfigCreatePrefersARunningOllamaContainerOverHostTrue(t *testing.T) {
+	dir := inProjectWithContainers(t, healthy("ollama"))
+	writeConfig(t, dir, hostOllamaConfig)
+	withRecorded(t, nil, "llama3.2:latest")
+	withHostOllama(t, true)
+	if code, _, errOut := run("config", "create", "--force"); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	want := "services:\n  ollama:\n    models:\n      - llama3.2:latest\n"
 	if got := readConfig(t, dir); got != want {
 		t.Errorf("file = %q, want %q", got, want)
 	}
@@ -93,7 +152,7 @@ func TestConfigCreateUsesTheOverridesOfDevstackYamlForContainersThatRecordedNoSe
 	if code, _, errOut := run("config", "create", "--force"); code != 0 {
 		t.Fatalf("code=%d stderr=%q", code, errOut)
 	}
-	if got, want := readConfig(t, dir), "services:\n    redis:\n        ports:\n            redis: 6380\n"; got != want {
+	if got, want := readConfig(t, dir), "services:\n  redis:\n    ports:\n      redis: 6380\n"; got != want {
 		t.Errorf("file = %q, want %q", got, want)
 	}
 }
@@ -118,7 +177,7 @@ func TestConfigCreateOverwritesAnExistingFileWithForce(t *testing.T) {
 	if code, _, errOut := run("config", "create", "--force"); code != 0 {
 		t.Fatalf("code=%d stderr=%q", code, errOut)
 	}
-	if got, want := readConfig(t, dir), "services:\n    redis:\n"; got != want {
+	if got, want := readConfig(t, dir), "services:\n  redis:\n"; got != want {
 		t.Errorf("file = %q, want %q", got, want)
 	}
 }
@@ -130,8 +189,28 @@ func TestConfigCreateOverwritesAnInvalidFileWithForce(t *testing.T) {
 	if code, _, errOut := run("config", "create", "--force"); code != 0 {
 		t.Fatalf("code=%d stderr=%q", code, errOut)
 	}
-	if got, want := readConfig(t, dir), "services:\n    redis:\n"; got != want {
+	if got, want := readConfig(t, dir), "services:\n  redis:\n"; got != want {
 		t.Errorf("file = %q, want %q", got, want)
+	}
+}
+
+func TestConfigCreateOverwritesAFileThatFailsValidationWithForce(t *testing.T) {
+	for name, body := range map[string]string{
+		"unknown service":   "services:\n  foo:\n",
+		"host on postgres":  "services:\n  postgres:\n    host: true\n",
+		"port out of range": "services:\n  redis:\n    ports:\n      redis: 99999\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := inProjectWithContainers(t, healthy("redis"))
+			writeConfig(t, dir, body)
+			withRecorded(t, nil)
+			if code, _, errOut := run("config", "create", "--force"); code != 0 {
+				t.Fatalf("code=%d stderr=%q", code, errOut)
+			}
+			if got, want := readConfig(t, dir), "services:\n  redis:\n"; got != want {
+				t.Errorf("file = %q, want %q", got, want)
+			}
+		})
 	}
 }
 

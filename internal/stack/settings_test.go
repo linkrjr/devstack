@@ -49,20 +49,3 @@ func TestSettingsIsEmptyWithoutInspectingWhenTheProjectHasNoContainers(t *testin
 		t.Errorf("got %v, %v after %d docker calls; want none after 1", got, err, len(calls))
 	}
 }
-
-func TestOllamaModelsListsTheNamesTheOllamaContainerHas(t *testing.T) {
-	var calls [][]string
-	s := Stack{Name: "p", run: scripted(&calls, map[string]string{
-		"list": "NAME                ID              SIZE      MODIFIED\nllama3.2:latest     a80c4f17acd5    2.0 GB    2 days ago\nall-minilm:latest   1b226e2802db    45 MB     3 days ago\n",
-	})}
-	got, err := s.OllamaModels(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := []string{"llama3.2:latest", "all-minilm:latest"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("got %v, want %v", got, want)
-	}
-	if want := []string{"compose", "-p", "p", "exec", "-T", "ollama", "ollama", "list"}; !reflect.DeepEqual(calls[0], want) {
-		t.Errorf("args = %v, want %v", calls[0], want)
-	}
-}

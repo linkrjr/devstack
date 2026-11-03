@@ -54,19 +54,3 @@ func (s Stack) Settings(ctx context.Context) (map[string]Settings, error) {
 	}
 	return out, sc.Err()
 }
-
-// OllamaModels lists the models the project's ollama container has.
-func (s Stack) OllamaModels(ctx context.Context) ([]string, error) {
-	var out, errb bytes.Buffer
-	if err := s.Compose(ctx, nil, &out, &errb, "exec", "-T", "ollama", "ollama", "list"); err != nil {
-		return nil, fmt.Errorf("cannot list ollama models: %w: %s", err, strings.TrimSpace(errb.String()))
-	}
-	var models []string
-	for i, line := range strings.Split(out.String(), "\n") {
-		// The first line is the NAME / ID / SIZE / MODIFIED header.
-		if f := strings.Fields(line); i > 0 && len(f) > 0 {
-			models = append(models, f[0])
-		}
-	}
-	return models, nil
-}

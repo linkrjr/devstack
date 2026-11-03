@@ -3,6 +3,7 @@
 package config
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -378,5 +379,11 @@ func Marshal(rs []Resolved) ([]byte, error) {
 		services.Content = append(services.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: r.Service.Name}, val)
 	}
 	root := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{{Kind: yaml.ScalarNode, Value: "services"}, services}}
-	return yaml.Marshal(root)
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(root); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), enc.Close()
 }

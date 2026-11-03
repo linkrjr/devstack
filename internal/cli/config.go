@@ -15,18 +15,11 @@ import (
 	"github.com/linkrjr/infrastructure/internal/stack"
 )
 
-// settingsOf and ollamaModels are swapped in tests.
-var (
-	settingsOf   = realSettings
-	ollamaModels = realOllamaModels
-)
+// settingsOf is swapped in tests.
+var settingsOf = realSettings
 
 func realSettings(ctx context.Context, dir string) (map[string]stack.Settings, error) {
 	return stack.ForDir(dir).Settings(ctx)
-}
-
-func realOllamaModels(ctx context.Context, dir string) ([]string, error) {
-	return stack.ForDir(dir).OllamaModels(ctx)
 }
 
 const configUsage = "usage: devstack config create [--force]"
@@ -85,6 +78,10 @@ func configCreate(args []string, stdout io.Writer) error {
 		return errors.New("no service has a container in this project: start some with `devstack up`")
 	}
 	specs, err := config.Resolve(names, file)
+	if err != nil && file != nil {
+		// --force replaces a file that fails validation too.
+		specs, err = config.Resolve(names, nil)
+	}
 	if err != nil {
 		return err
 	}
@@ -102,14 +99,16 @@ func configCreate(args []string, stdout io.Writer) error {
 		}
 		sp.Host = onHost[sp.Service.Name]
 		sp.Replica = sp.Service.Replica != nil && hasContainers(cs, []string{sp.Service.Replica.Reader.Name})
-		if len(sp.Service.Models) > 0 {
-			if sp.Host {
-				sp.Values.Models, err = hostOllamaModels(ctx, sp.Values.Port["api"])
-			} else {
-				sp.Values.Models, err = ollamaModels(ctx, dir)
-			}
+		// A container that is still starting cannot be asked yet: its
+		// models stay as devstack.yaml (or the default) has them.
+		if len(sp.Service.Models) > 0 && (sp.Host || states[sp.Service.Name] == "running") {
+			models, err := listModels(ctx, dir, *sp)
 			if err != nil {
 				return err
+			}
+			sp.Values.Models = nil
+			for _, m := range models {
+				sp.Values.Models = append(sp.Values.Models, m.Name)
 			}
 		}
 		included = append(included, sp.Service.Name)
