@@ -117,6 +117,10 @@ type fakeDocker struct {
 	onPull    func()
 	// runErr is returned by `docker run`, the host Ollama reachability check.
 	runErr error
+	// runOut is written to stdout by `docker run`; runBlocks makes it wait
+	// for the context and then fail as a killed process does.
+	runOut    string
+	runBlocks bool
 }
 
 func (f *fakeDocker) run(ctx context.Context, _ string, stdin io.Reader, stdout, _ io.Writer, args ...string) error {
@@ -125,6 +129,11 @@ func (f *fakeDocker) run(ctx context.Context, _ string, stdin io.Reader, stdout,
 	f.calls = append(f.calls, args)
 	switch {
 	case args[0] == "run":
+		fmt.Fprint(stdout, f.runOut)
+		if f.runBlocks {
+			<-ctx.Done()
+			return exec.Command("sh", "-c", "kill -9 $$").Run()
+		}
 		return f.runErr
 	case slices.Contains(args, "exec"):
 		model, verb := args[len(args)-1], args[len(args)-2]
@@ -630,10 +639,23 @@ func TestUpWithHostOllamaFailsWithTheOllamaHostHintWhenAContainerCannotReachIt(t
 
 func TestUpWithHostOllamaFailsWithDockerOutputAndNoOllamaHostHintWhenTheCheckContainerCannotRun(t *testing.T) {
 	exit125 := exec.Command("sh", "-c", "exit 125").Run()
-	f := &fakeDocker{snapshots: [][]Container{nil}, runErr: exit125}
+	cause := "docker: Error response from daemon: manifest for busybox:1.37 not found: manifest unknown."
+	f := &fakeDocker{snapshots: [][]Container{nil}, runErr: exit125,
+		runOut: "Unable to find image 'busybox:1.37' locally\n" + cause + "\n\nRun 'docker run --help' for more information\n"}
 	_, err := up(t, f, time.Second, hostOllamaSpec(t, serveOllama(t, &fakeOllama{})))
-	if err == nil || strings.Contains(err.Error(), "OLLAMA_HOST=0.0.0.0") || !strings.Contains(err.Error(), "cannot run") {
-		t.Fatalf("err = %v, want a docker failure without the OLLAMA_HOST hint", err)
+	if err == nil || strings.Contains(err.Error(), "OLLAMA_HOST=0.0.0.0") || !strings.Contains(err.Error(), "cannot run") || !strings.Contains(err.Error(), "manifest unknown") {
+		t.Fatalf("err = %v, want the docker cause without the OLLAMA_HOST hint", err)
+	}
+	if strings.Contains(err.Error(), "docker run --help") {
+		t.Errorf("err = %v, shows docker's help trailer instead of the cause", err)
+	}
+}
+
+func TestUpWithHostOllamaFailsWithATimeoutAndNoOllamaHostHintWhenTheCheckContainerIsKilledByTheDeadline(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{nil}, runBlocks: true}
+	_, err := up(t, f, 50*time.Millisecond, hostOllamaSpec(t, serveOllama(t, &fakeOllama{})))
+	if err == nil || strings.Contains(err.Error(), "OLLAMA_HOST=0.0.0.0") || !strings.Contains(err.Error(), "did not finish within 50ms") {
+		t.Fatalf("err = %v, want a timeout error without the OLLAMA_HOST hint", err)
 	}
 }
 

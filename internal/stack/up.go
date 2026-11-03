@@ -318,16 +318,30 @@ func (s Stack) checkHostOllama(ctx context.Context, specs []config.Resolved, tim
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		if checkCtx.Err() != nil {
+			return fmt.Errorf("%s: the host Ollama checks did not finish within %s", name, timeout)
+		}
 		if err != nil {
 			// docker itself exits 125-127 when it cannot run the container;
 			// a lower exit code is wget not getting an answer.
 			var exit *exec.ExitError
 			if !errors.As(err, &exit) || exit.ExitCode() >= 125 {
-				return fmt.Errorf("%s: cannot run the %s container that checks %s: %s", name, reachCheckImage, url, lastLine(out.String(), err))
+				return fmt.Errorf("%s: cannot run the %s container that checks %s: %s", name, reachCheckImage, url, dockerCause(out.String(), err))
 			}
 			return fmt.Errorf("%s: a container cannot reach %s: set OLLAMA_HOST=0.0.0.0 for the host Ollama and restart it: %s", name, url, lastLine(out.String(), err))
 		}
 		fmt.Fprintf(progress, "  %s: host Ollama reachable on port %d\n", name, port)
 	}
 	return nil
+}
+
+// dockerCause is docker's own `docker:` error line, which sits above its
+// "Run 'docker run --help'" trailer; without one it is the last output line.
+func dockerCause(out string, err error) string {
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "docker:") {
+			return strings.TrimSpace(line)
+		}
+	}
+	return lastLine(out, err)
 }
