@@ -40,15 +40,17 @@ Every error exits with status 1 and a `devstack:` message.
 2. Otherwise, services listed in `devstack.yaml` in the current folder. The file is not searched for in parent folders.
 3. Otherwise, an interactive checklist. Up and down arrows move, space toggles, enter confirms, and Esc or Ctrl-C cancels. Confirming with nothing checked starts nothing. The checklist needs a terminal on stdin.
 
+   After you confirm, each checked service that supports a read replica (`postgres` and `mysql`) asks `Run <service> with a read replica? [y/N]`. Press `y` for yes, or `n` or Enter for no. Esc or Ctrl-C at a question cancels `up` and starts nothing. Each answer counts as soon as its key is pressed, so don't press Enter after `y`: with two questions, that Enter answers the next one with no.
+
 If `devstack.yaml` exists but lists no services, `up` fails instead of showing the checklist.
 
 Unknown service names fail before anything starts. The error lists the unknown names and the valid ones.
 
-`up` runs in this order: check Docker, validate the config and names, check host ports, pull missing images, start the services, wait for health, print connection details.
+`up` runs in this order: check Docker, validate the config and names, check host ports, pull missing images, start the services, wait for health, pull Ollama models, print connection details.
 
 - A host port that is already in use, or that two services both want, fails `up` before anything starts. The error names the port, the service and the `devstack.yaml` key to change.
-- `up` only reports success once every started service is healthy. Image pulls do not count toward the timeout. `--timeout` (a Go duration such as `90s` or `5m`) limits the health wait only and defaults to 120s.
-- If a service is not healthy in time, `up` names it, and suggests `devstack logs <service>` and checking Docker's memory allocation.
+- `up` only reports success once every started service is healthy and every Ollama model is pulled. Image and model pulls do not count toward the timeout. `--timeout` (a Go duration such as `90s` or `5m`) limits the health wait only and defaults to 120s.
+- If a service is not healthy in time, `up` names it, and suggests `devstack logs <service>` and checking Docker's memory allocation. For a service with a read replica, it says whether the writer, the reader or both.
 - Ctrl-C during `up` leaves started containers running and exits with an error. Run `devstack down` to stop them.
 - Running `up` again adds the services you name and leaves running ones untouched.
 
@@ -72,9 +74,11 @@ services:
 
 - `services` names catalog services. A service with no settings can be written as `redis:` with nothing after it.
 - Each service accepts `version`, `ports` and `credentials`. Port and credential keys are the names in the table below. Quote versions so YAML reads them as text.
+- `replica` is accepted only by `postgres` and `mysql`, and `models` only by `ollama`. See [Read replicas](#read-replicas) and [Ollama models](#ollama-models).
 - Unknown keys, bad YAML, more than one YAML document, unknown services, unknown port or credential names, empty values, and out-of-range ports (1-65535) fail the command before anything starts.
 - `elk`: the `user` credential cannot be overridden. The `password` must be at least 6 characters and contain no whitespace.
 - `forgejo`: the `password` must be at least 8 characters.
+- `mysql`: the `user` credential is always `root` and cannot be overridden.
 
 ### Changing config
 
@@ -89,7 +93,9 @@ Default host ports are published on `127.0.0.1` only.
 | Service | Version | Host ports (name: default) | Default credentials | Data kept across `down` |
 |---|---|---|---|---|
 | `floci-aws` | 2.4.0 | api: 4566 | `access_key_id`=test, `secret_access_key`=test, `region`=us-east-1 | yes |
-| `postgres` | 18 | postgres: 5432 | `user`=postgres, `password`=postgres, `database`=postgres | yes |
+| `postgres` | 18 | postgres: 5432, reader: 5433 (with `replica` only) | `user`=postgres, `password`=postgres, `database`=postgres | yes |
+| `mysql` | 8.4 | mysql: 3306, reader: 3307 (with `replica` only) | `user`=root (fixed), `password`=mysql, `database`=devstack | yes |
+| `mongodb` | 8 | mongodb: 27017 | `user`=root, `password`=mongo | yes |
 | `redis` | 8 | redis: 6379 | none | yes |
 | `rabbitmq` | 4 (`-management` image) | amqp: 5672, ui: 15672 | `user`=guest, `password`=guest | yes |
 | `mailpit` | v1 | smtp: 1025, ui: 8025 | none | yes |
@@ -97,12 +103,60 @@ Default host ports are published on `127.0.0.1` only.
 | `vault` | 1.21 | api: 8200 | `token`=root | no |
 | `kafka` | 4.2.2 | broker: 9092 | none | yes |
 | `forgejo` | 17 | http: 3000, ssh: 2222 | `user`=devstack, `password`=devstack-admin | yes |
+| `ollama` | 0.40.13 | api: 11434 | none | yes |
 
-- `elk` runs Elasticsearch, Logstash and Kibana as one service. Logstash runs its default pipeline (beats input, stdout output), so it does not forward logs to Elasticsearch.
+- `elk` runs Elasticsearch, Logstash and Kibana as one service. Logstash receives beats on 5044 and sends every event to Elasticsearch (as `elastic`, into the default data stream, for example `logs-generic-default`, which a Kibana data view can find) and to stdout, shown by `devstack logs elk`. A stack started before this change needs `devstack down` and `devstack up` to get the new pipeline.
 - `vault` runs in dev mode with no data volume, so its secrets are lost on `down`.
 - `kafka` is a single KRaft node advertised at `localhost:9092`.
 - `forgejo` creates its admin account from `user` and `password`, and serves git over SSH on host port 2222.
+- `mongodb` is a single node with no replica set.
+- `ollama` runs on the CPU only. Its models are described in [Ollama models](#ollama-models).
 
+## Read replicas
+
+`postgres` and `mysql` can run a writer and a read-only reader that streams from it. Turn it on per service in `devstack.yaml`:
+
+```yaml
+services:
+  postgres:
+    replica: true
+  mysql:
+    replica: true
+```
+
+- Only the config file turns replication on. Names on the command line always run a single node, and the checklist asks instead (see Choosing services for `up`).
+- The writer uses the service's usual port (postgres 5432, mysql 3306). The reader uses the `reader` port key (postgres 5433, mysql 3307), which can be overridden like any other port. Port checks cover it only when replicating.
+- `up` waits for both containers. `up` and `status` print a Writer URL and a Reader URL, and `status` shows the worse state of the two. `env` adds `DATABASE_READER_URL` (postgres) or `MYSQL_READER_URL` (mysql). `devstack logs postgres` and `devstack logs mysql` show both containers.
+- Turning `replica` on or off for a running stack takes effect only after `devstack down` and `devstack up`. Turning it off and back on may also need `devstack down --volumes`, because the reader's data can be stale.
+
+### mysql replica details
+
+- On the reader's first start it copies the writer's user databases. The `mysql` system schema is not copied, so accounts created by hand on the writer before replication was turned on are missing on the reader. Changing one of them later (for example with `ALTER USER`) stops replication, and `status` shows the reader unhealthy. Accounts created after replication started replicate normally. Fix it by removing the reader's volume or running `devstack down --volumes`.
+- Until the copy finishes on that first start, the reader accepts writes. It is made read-only after the copy. The copy takes about 3 seconds for 128 MB and longer for more data. `up` is not healthy until the reader is read-only with both replication threads running. Later starts are read-only from the first connection.
+- A database whose name contains a single quote or a backslash makes the copy fail. The reader never becomes healthy, and `up` fails with `mysql (reader): not healthy within <timeout>`. Rename or drop that database on the writer, then run `devstack down` and `devstack up`.
+- A failed copy is retried every second. Each failure is written to the reader's output, so `devstack logs mysql` shows why. `up` itself reports only the timeout.
+- Turning replication off keeps the writer's data, and the reader's volume stays until `devstack down --volumes`. Turning it on again after running a single node needs the reader's stale volume removed first: `docker volume rm <project>_mysql-reader-data` (the project name is `devstack-<folder>-<hash>`, as `docker volume ls` shows it). Otherwise the reader is healthy but misses writes made while replication was off. `devstack down --volumes` also works, but deletes all the project's data.
+- Removing only the writer's volume while keeping the reader's leaves them out of sync. Use `devstack down --volumes`.
+
+## Ollama models
+
+`ollama` pulls the models listed under `models` in `devstack.yaml`. The default is `[llama3.2]`.
+
+```yaml
+services:
+  ollama:
+    models: [llama3.2, all-minilm]
+```
+
+- The list must not be empty. Each name must not be empty or start with `-`. A name listed twice is pulled once.
+- `up` pulls the models after the server is healthy, in list order. A model already downloaded prints `ready` and is not pulled again. Any other model prints `pulling`, then `pulled` with the time it took. In a terminal, Ollama's own live progress is shown too.
+- Pull time does not count toward `--timeout`. The first `up` needs network access to Ollama's model registry.
+- If a pull fails, `up` fails with the model name and Ollama's last message. The `ollama` container keeps running, and models already pulled stay. Later models are not tried. Fix the name and run `devstack up` again.
+- Ctrl-C during a pull stops `up`, but the download keeps running inside the container. The next `up` finishes it.
+- Models are kept in the `ollama-data` volume. They survive `devstack down` and are deleted only by `devstack down --volumes`. Removing a name from `models` does not delete the model.
+- `up` and `status` print an API URL and the model list. `env` prints `OLLAMA_HOST`.
+
+## Data and isolation
 ## Data and isolation
 
 - Each project's stack is named after its folder, with a short hash of the full path, so two folders with the same name get separate stacks.
