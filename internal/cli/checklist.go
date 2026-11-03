@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"strings"
 
 	"golang.org/x/term"
@@ -13,11 +12,24 @@ import (
 	"github.com/linkrjr/infrastructure/internal/catalog"
 )
 
-// interactiveChoose shows the catalog as a checklist, then asks about a read
-// replica for each checked service that supports one. It returns the checked
-// names and those to run with a replica; no names (cancel or nothing checked)
-// means start nothing.
-func interactiveChoose(in *os.File, out io.Writer) (names, replicas []string, err error) {
+// subOption is a choice shown under a service once the service is checked.
+// key groups the services that ticked it in the map interactiveChoose returns.
+type subOption struct{ key, label string }
+
+// subOptions are the options a service offers, driven by its catalog entry.
+func subOptions(s catalog.Service) []subOption {
+	var subs []subOption
+	if s.Replica != nil {
+		subs = append(subs, subOption{"replica", "setup read-write replication"})
+	}
+	return subs
+}
+
+// interactiveChoose shows the catalog as a checklist with sub-options under
+// each checked service. It returns the checked names and, per sub-option key,
+// the services that ticked it; no names (cancel or nothing checked) means
+// start nothing.
+func interactiveChoose(in *os.File, out io.Writer) (names []string, subs map[string][]string, err error) {
 	fd := int(in.Fd())
 	if !term.IsTerminal(fd) {
 		return nil, nil, errors.New("no services given and no devstack.yaml found, and stdin is not a terminal: run `devstack up <service>...` (see `devstack list`) or add a devstack.yaml")
@@ -31,61 +43,7 @@ func interactiveChoose(in *os.File, out io.Writer) (names, replicas []string, er
 	if err != nil || width <= 0 {
 		width = 80
 	}
-	svcs := catalog.All()
-	if names, err = runChecklist(in, out, svcs, width); err != nil || len(names) == 0 {
-		return nil, nil, err
-	}
-	replicas, ok, err := askReplicas(in, out, svcs, names)
-	if err != nil || !ok {
-		return nil, nil, err
-	}
-	return names, replicas, nil
-}
-
-// askReplicas asks "Run <service> with a read replica? [y/N]" for each checked
-// service that supports one and returns those answered y. Enter or n means no;
-// ok is false when the user cancelled with Esc or Ctrl-C. Output assumes a raw
-// terminal (\r\n).
-func askReplicas(in io.Reader, out io.Writer, svcs []catalog.Service, names []string) (replicas []string, ok bool, err error) {
-	buf, pending := make([]byte, 64), ""
-	for _, s := range svcs {
-		if s.Replica == nil || !slices.Contains(names, s.Name) {
-			continue
-		}
-		fmt.Fprintf(out, "Run %s with a read replica? [y/N] ", s.Name)
-		answer := ""
-		for answer == "" {
-			if pending == "" {
-				n, err := in.Read(buf)
-				if err != nil {
-					return nil, false, err
-				}
-				pending = string(buf[:n])
-				if pending == "\x1b" {
-					pending = "\x03" // a lone Esc cancels, as in the checklist
-				}
-			}
-			k := pending[0]
-			pending = pending[1:]
-			switch {
-			case k == '\x03':
-				fmt.Fprint(out, "\r\n")
-				return nil, false, nil
-			case k == 'y' || k == 'Y':
-				answer = "y"
-				replicas = append(replicas, s.Name)
-			case k == 'n' || k == 'N' || k == '\r' || k == '\n':
-				answer = "N"
-			case k == '\x1b': // an arrow key or other escape sequence: ignore it
-				pending = strings.TrimPrefix(pending, "[")
-				if pending != "" {
-					pending = pending[1:]
-				}
-			}
-		}
-		fmt.Fprint(out, answer, "\r\n")
-	}
-	return replicas, true, nil
+	return runChecklist(in, out, catalog.All(), width)
 }
 
 // fit cuts s to fewer than width columns so a row never wraps and the in-place
@@ -97,30 +55,62 @@ func fit(s string, width int) string {
 	return s
 }
 
+// row is one checklist line: a service (sub == nil) or one of its sub-options.
+type row struct {
+	svc int
+	sub *subOption
+}
+
+// visibleRows lists each service, with its sub-options under it when checked.
+func visibleRows(svcs []catalog.Service, checked []bool) []row {
+	var rows []row
+	for i, s := range svcs {
+		rows = append(rows, row{svc: i})
+		if checked[i] {
+			for _, o := range subOptions(s) {
+				rows = append(rows, row{i, &o})
+			}
+		}
+	}
+	return rows
+}
+
 // runChecklist reads keys from in: up/down move, space toggles, enter
 // confirms, Esc or Ctrl-C cancels. Output assumes a raw terminal (\r\n).
-func runChecklist(in io.Reader, out io.Writer, svcs []catalog.Service, width int) ([]string, error) {
+// Sub-options are cursor stops under a checked service; unchecking the service
+// hides them and clears their ticks.
+func runChecklist(in io.Reader, out io.Writer, svcs []catalog.Service, width int) ([]string, map[string][]string, error) {
 	checked := make([]bool, len(svcs))
-	cursor, buf := 0, make([]byte, 64)
+	ticked := map[[2]string]bool{} // {service, sub key}
+	cursor, drawn, buf := 0, 0, make([]byte, 64)
 	fmt.Fprint(out, fit("Select services (up/down move, space toggles, enter confirms, esc cancels)", width), "\r\n")
-	for first := true; ; first = false {
-		if !first {
-			fmt.Fprintf(out, "\x1b[%dA\x1b[J", len(svcs))
+	for {
+		rows := visibleRows(svcs, checked)
+		if drawn > 0 {
+			fmt.Fprintf(out, "\x1b[%dA\x1b[J", drawn)
 		}
-		for i, s := range svcs {
-			c := ' '
-			if checked[i] {
-				c = 'x'
-			}
-			p := ' '
+		drawn = len(rows)
+		for i, r := range rows {
+			c, p, name, text := ' ', ' ', svcs[r.svc].Name, ""
 			if i == cursor {
 				p = '>'
 			}
-			fmt.Fprint(out, fit(fmt.Sprintf("%c [%c] %-10s %s", p, c, s.Name, s.Description), width), "\r\n")
+			if r.sub == nil {
+				if checked[r.svc] {
+					c = 'x'
+				}
+				text = fmt.Sprintf("%c [%c] %-10s %s", p, c, name, svcs[r.svc].Description)
+			} else {
+				if ticked[[2]string{name, r.sub.key}] {
+					c = 'x'
+				}
+				text = fmt.Sprintf("%c     [%c] %s", p, c, r.sub.label)
+			}
+			fmt.Fprint(out, fit(text, width), "\r\n")
 		}
 		n, err := in.Read(buf)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		// A read may hold several keys (type-ahead, paste), so handle it as a
 		// stream. ponytail: an Esc that arrives split from its arrow sequence
@@ -133,19 +123,38 @@ func runChecklist(in io.Reader, out io.Writer, svcs []catalog.Service, width int
 				cursor = max(cursor-1, 0)
 			case strings.HasPrefix(k, "\x1b[B"):
 				step = 3
-				cursor = min(cursor+1, len(svcs)-1)
+				cursor = min(cursor+1, len(rows)-1)
 			case k[0] == ' ':
-				checked[cursor] = !checked[cursor]
+				r := rows[cursor]
+				if r.sub != nil {
+					key := [2]string{svcs[r.svc].Name, r.sub.key}
+					ticked[key] = !ticked[key]
+					break
+				}
+				checked[r.svc] = !checked[r.svc]
+				// The cursor is on the parent, so it stays valid when the sub-rows
+				// hide; unchecking also clears their ticks.
+				for _, o := range subOptions(svcs[r.svc]) {
+					delete(ticked, [2]string{svcs[r.svc].Name, o.key})
+				}
+				rows = visibleRows(svcs, checked)
 			case k[0] == '\r' || k[0] == '\n':
 				var names []string
+				subs := map[string][]string{}
 				for i, s := range svcs {
-					if checked[i] {
-						names = append(names, s.Name)
+					if !checked[i] {
+						continue
+					}
+					names = append(names, s.Name)
+					for _, o := range subOptions(s) {
+						if ticked[[2]string{s.Name, o.key}] {
+							subs[o.key] = append(subs[o.key], s.Name)
+						}
 					}
 				}
-				return names, nil
+				return names, subs, nil
 			case k[0] == '\x03' || (k[0] == '\x1b' && n == 1):
-				return nil, nil
+				return nil, nil, nil
 			}
 			k = k[step:]
 		}

@@ -40,7 +40,7 @@ Every error exits with status 1 and a `devstack:` message.
 2. Otherwise, services listed in `devstack.yaml` in the current folder. The file is not searched for in parent folders.
 3. Otherwise, an interactive checklist. Up and down arrows move, space toggles, enter confirms, and Esc or Ctrl-C cancels. Confirming with nothing checked starts nothing. The checklist needs a terminal on stdin.
 
-   After you confirm, each checked service that supports a read replica (`postgres` and `mysql`) asks `Run <service> with a read replica? [y/N]`. Press `y` for yes, or `n` or Enter for no. Esc or Ctrl-C at a question cancels `up` and starts nothing. Each answer counts as soon as its key is pressed, so don't press Enter after `y`: with two questions, that Enter answers the next one with no.
+   Checking `postgres` or `mysql` shows an indented `setup read-write replication` row right under it. The row is a cursor stop, and space ticks it. Unchecking the service hides the row and clears the tick. Ticked rows apply as soon as you confirm, with no further questions.
 
 If `devstack.yaml` exists but lists no services, `up` fails instead of showing the checklist.
 
@@ -126,7 +126,7 @@ services:
     replica: true
 ```
 
-- Only the config file turns replication on. Names on the command line always run a single node, and the checklist asks instead (see Choosing services for `up`).
+- Only the config file turns replication on. Names on the command line always run a single node, and the checklist offers it as a sub-option (see Choosing services for `up`).
 - The writer uses the service's usual port (postgres 5432, mysql 3306). The reader uses the `reader` port key (postgres 5433, mysql 3307), which can be overridden like any other port. Port checks cover it only when replicating.
 - `up` waits for both containers. `up` and `status` print a Writer URL and a Reader URL, and `status` shows the worse state of the two. `env` adds `DATABASE_READER_URL` (postgres) or `MYSQL_READER_URL` (mysql). `devstack logs postgres` and `devstack logs mysql` show both containers.
 - Turning `replica` on or off for a running stack takes effect only after `devstack down` and `devstack up`. Turning it off and back on may also need `devstack down --volumes`, because the reader's data can be stale.

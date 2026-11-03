@@ -22,9 +22,9 @@ var startStack = func(ctx context.Context, dir string, specs []config.Resolved, 
 }
 
 // chooseServices is the seam for `up` with no names and no config file: it
-// returns the services to start and those among them to run with a read
-// replica, no services meaning the user chose nothing.
-var chooseServices = func(out io.Writer) ([]string, []string, error) { return interactiveChoose(os.Stdin, out) }
+// returns the services to start and, per sub-option key (e.g. "replica"), the
+// services that ticked it, no services meaning the user chose nothing.
+var chooseServices = func(out io.Writer) ([]string, map[string][]string, error) { return interactiveChoose(os.Stdin, out) }
 
 const defaultUpTimeout = 120 * time.Second
 
@@ -64,7 +64,7 @@ func up(args []string, stdout io.Writer) error {
 		if file != nil {
 			return errors.New(config.FileName + " lists no services: add some under `services:` or run `devstack up <service>...`")
 		}
-		names, replicas, err := chooseServices(stdout)
+		names, subs, err := chooseServices(stdout)
 		if err != nil {
 			return err
 		}
@@ -76,7 +76,7 @@ func up(args []string, stdout io.Writer) error {
 			return err
 		}
 		for i := range specs {
-			specs[i].Replica = slices.Contains(replicas, specs[i].Service.Name)
+			specs[i].Replica = slices.Contains(subs["replica"], specs[i].Service.Name)
 		}
 	}
 
