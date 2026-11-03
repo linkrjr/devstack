@@ -50,10 +50,10 @@ If `devstack.yaml` exists but lists no services, `up` fails instead of showing t
 
 Unknown service names fail before anything starts. The error lists the unknown names and the valid ones.
 
-`up` runs in this order: check Docker, validate the config and names, check host ports, pull missing images, start the services, wait for health, pull Ollama models, print connection details.
+`up` runs in this order: check Docker, validate the config and names, check host ports, check the host Ollama (if any), pull missing images, start the services, wait for health, pull Ollama models, print connection details.
 
 - A host port that is already in use, or that two services both want, fails `up` before anything starts. The error names the port, the service and the `devstack.yaml` key to change.
-- `up` only reports success once every started service is healthy and every Ollama model is pulled. Image and model pulls do not count toward the timeout. `--timeout` (a Go duration such as `90s` or `5m`) limits the health wait only and defaults to 120s.
+- `up` only reports success once every started service is healthy and every Ollama model is pulled. Image and model pulls do not count toward the timeout. `--timeout` (a Go duration such as `90s` or `5m`) limits the health wait and the host Ollama checks, and defaults to 120s.
 - If a service is not healthy in time, `up` names it, and suggests `devstack logs <service>` and checking Docker's memory allocation. For a service with a read replica, it says whether the writer, the reader or both.
 - Ctrl-C during `up` leaves started containers running and exits with an error. Run `devstack down` to stop them.
 - Running `up` again adds the services you name and leaves running ones untouched.
@@ -120,11 +120,10 @@ Default host ports are published on `127.0.0.1` only.
 | `forgejo` | 17 | http: 3000, ssh: 2222 | `user`=devstack, `password`=devstack-admin | yes |
 | `ollama` | 0.40.13 | api: 11434 | none | yes |
 
-- `elk` runs Elasticsearch, Logstash and Kibana as one service. Logstash receives beats on 5044 and sends every event to Elasticsearch (as `elastic`, into the default data stream, for example `logs-generic-default`, which a Kibana data view can find) and to stdout, shown by `devstack logs elk`. A stack started before this change needs `devstack down` and `devstack up` to get the new pipeline.
+- `elk` runs Elasticsearch, Logstash and Kibana as one service. Logstash receives beats on 5044 and sends every event to Elasticsearch (as `elastic`, into the default data stream, for example `logs-generic-default`, which a Kibana data view can find) and to stdout, shown by `devstack logs elk`. A stack started by an older devstack needs `devstack down` and `devstack up` to get the new pipeline.
 - `vault` runs in dev mode with no data volume, so its secrets are lost on `down`.
 - `kafka` is a single KRaft node advertised at `localhost:9092` to the host. Containers on the stack network reach it at `kafka:19092`.
-- Every container devstack starts maps `host.docker.internal` to the host.
-- A stack started before this change needs `devstack down` and `devstack up` to get the `kafka:19092` listener and the `host.docker.internal` mapping, because `up` does not recreate running containers.
+- Every container devstack starts maps `host.docker.internal` to the host. A stack started by an older devstack needs `devstack down` and `devstack up` to get the `kafka:19092` listener and this mapping, because `up` does not recreate running containers.
 - `forgejo` creates its admin account from `user` and `password`, and serves git over SSH on host port 2222.
 - `mongodb` is a single node with no replica set.
 - `ollama` runs on the CPU only. Its models are described in [Ollama models](#ollama-models).
@@ -193,6 +192,7 @@ services:
 
 - `up` starts no `ollama` container and does not publish or port-check the API port. `ports: api:` is the port the host Ollama listens on (default 11434). `host` on any other service fails with a config error. Like `replica`, `host` applies only when `up` runs without names: `devstack up ollama` starts a container. A running `ollama` container wins over `host: true` in `status` and `env`, and `up` with `host: true` fails until you run `devstack down` to remove it.
 - Devstack never starts or stops the host Ollama. `down` and `down --volumes` leave it alone.
+- Ticking `use Ollama running on the host` in the checklist is not saved anywhere. `status`, `env`, `ollama ls`, `ollama pull`, `config create` and `project compose` read `host: true` from `devstack.yaml` only, so they do not see a host Ollama chosen that way. Add `host: true` to `devstack.yaml` to make them see it.
 - Before anything is pulled, `up` checks that the host API answers on the `api` port, then that a short-lived container (`busybox`, with `host.docker.internal` mapped to the host gateway) can reach `http://host.docker.internal:<port>`. Both checks must pass within `--timeout`. If the first fails, start Ollama on the host. If the second fails, set `OLLAMA_HOST=0.0.0.0` for the host Ollama and restart it, because by default it only listens on localhost.
 - `up` then pulls the missing `models` into the host Ollama through its HTTP API, with the same `ready`, `pulling` and `pulled` lines and failure rules as in a container. Models stay in the host Ollama after a failure.
 - `up` and `status` print the API URL for the host (`http://localhost:<port>`), the URL for containers (`http://host.docker.internal:<port>`) and the model list. `status` shows `ollama (running, host)` when the host answers and `ollama (unreachable, host)` when it does not. `env` prints `OLLAMA_HOST=http://localhost:<port>`.
@@ -209,7 +209,7 @@ services:
 
 ## `project compose` output
 
-`devstack project compose` prints a Compose file to stdout (redirect it yourself, for example to `compose.app.yaml`). It has one `app` service with `build: .`, `host.docker.internal` mapped to the host gateway, and the project's stack network declared as external under its real name, so start the stack with `devstack up` first. Its `environment:` block has the keys `devstack env` prints, with values that reach each service by its container name and container port (for example `REDIS_URL: redis://redis:6379`, `KAFKA_BROKERS: kafka:19092`). Stopped services are left out. Ollama on the host (`host: true`, no Ollama container) is included and reached as `http://host.docker.internal:<api port>`. With no service that has a container the command fails and prints nothing. Edit the build context, ports and command in the output to suit your app.
+`devstack project compose` prints a Compose file to stdout (redirect it yourself, for example to `compose.app.yaml`). It has one `app` service with `build: .`, `host.docker.internal` mapped to the host gateway, and the project's stack network declared as external under its real name, so start the stack with `devstack up` first. Its `environment:` block has the keys `devstack env` prints, with values that reach each service by its container name and container port (for example `REDIS_URL: redis://redis:6379`, `KAFKA_BROKERS: kafka:19092`). Stopped services are left out. Ollama on the host (`host: true` in `devstack.yaml`, no Ollama container) is included and reached as `http://host.docker.internal:<api port>`. With no service that has a container the command fails and prints nothing. Edit the build context, ports and command in the output to suit your app.
 
 ## Testing
 
