@@ -247,3 +247,24 @@ func TestUpFailsBeforeStartingWhenReplicaIsSetOnAServiceWithoutReplication(t *te
 		t.Errorf("code=%d started=%v stderr=%q", code, call.names, errOut)
 	}
 }
+
+func TestUpWithHostTrueInTheConfigStartsHostOllamaAndPrintsHostAndContainerURLs(t *testing.T) {
+	call := inProject(t, "services:\n  ollama:\n    host: true\n")
+	code, out, errOut := run("up")
+	if code != 0 || !call.specs[0].Host {
+		t.Fatalf("code=%d host=%v stderr=%q", code, call.specs[0].Host, errOut)
+	}
+	for _, want := range []string{"http://localhost:11434", "http://host.docker.internal:11434", "llama3.2"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestUpFailsBeforeStartingWhenHostIsSetOnAServiceThatIsNotOllama(t *testing.T) {
+	call := inProject(t, "services:\n  redis:\n    host: true\n")
+	code, _, errOut := run("up")
+	if code == 0 || len(call.names) != 0 || !strings.Contains(errOut, "devstack:") || !strings.Contains(errOut, "redis") {
+		t.Errorf("code=%d started=%v stderr=%q", code, call.names, errOut)
+	}
+}

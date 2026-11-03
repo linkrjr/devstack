@@ -4,8 +4,11 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/linkrjr/infrastructure/internal/catalog"
 )
 
 func writeConfig(t *testing.T, body string) string {
@@ -371,5 +374,73 @@ func TestResolveRejectsInvalidModelsNamingTheService(t *testing.T) {
 				t.Fatalf("err = %v, want it to contain %q", err, tt.want)
 			}
 		})
+	}
+}
+
+func TestResolveRunsOllamaOnTheHostWhenHostIsTrueInTheConfigFile(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  ollama:\n    host: true\n"))
+	got, err := Resolve(nil, f)
+	if err != nil || len(got) != 1 || !got[0].Host {
+		t.Fatalf("Resolve = %+v, %v; want ollama with Host set", got, err)
+	}
+	if n := len(got[0].Containers()); n != 0 {
+		t.Errorf("host ollama runs %d containers, want none", n)
+	}
+}
+
+func TestResolveKeepsHostForOllamaNamedOnTheCommandLine(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  ollama:\n    host: true\n"))
+	got, err := Resolve([]string{"ollama"}, f)
+	if err != nil || len(got) != 1 || !got[0].Host {
+		t.Fatalf("Resolve = %+v, %v; want ollama with Host set", got, err)
+	}
+}
+
+func TestResolveRunsOllamaInAContainerWhenHostIsFalseOrHasNoValue(t *testing.T) {
+	for _, body := range []string{"host: false", "host:", ""} {
+		f, _ := Load(writeConfig(t, "services:\n  ollama:\n    "+body+"\n"))
+		got, err := Resolve(nil, f)
+		if err != nil || len(got) != 1 || got[0].Host || len(got[0].Containers()) != 1 {
+			t.Errorf("%q: Resolve = %+v, %v; want ollama in a container", body, got, err)
+		}
+	}
+}
+
+func TestResolveRejectsHostOnAServiceThatIsNotOllamaNamingTheServiceAndOllama(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  redis:\n    host: true\n"))
+	_, err := Resolve(nil, f)
+	if err == nil {
+		t.Fatal("want a config error")
+	}
+	for _, want := range []string{FileName, "redis", "host", "ollama"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q is missing %q", err, want)
+		}
+	}
+}
+
+func TestResolveRejectsAHostValueThatIsNotABoolean(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  ollama:\n    host: maybe\n"))
+	_, err := Resolve(nil, f)
+	if err == nil || !strings.Contains(err.Error(), "host must be true or false") {
+		t.Fatalf("err = %v, want host must be true or false", err)
+	}
+}
+
+func TestResolvedShowsHostConnectionDetailsForHostOllama(t *testing.T) {
+	f, _ := Load(writeConfig(t, "services:\n  ollama:\n    host: true\n    ports:\n      api: 12000\n"))
+	got, _ := Resolve(nil, f)
+	var urls []string
+	for _, d := range got[0].Connection() {
+		v, err := catalog.Render(d.Template, got[0].Values)
+		if err != nil {
+			t.Fatal(err)
+		}
+		urls = append(urls, v)
+	}
+	for _, want := range []string{"http://localhost:12000", "http://host.docker.internal:12000"} {
+		if !slices.Contains(urls, want) {
+			t.Errorf("connection details %q are missing %q", urls, want)
+		}
 	}
 }

@@ -26,6 +26,15 @@ type Service struct {
 	// Replica is non-nil when the service can optionally run as a writer
 	// plus one read-only reader.
 	Replica *Replica
+	// Host is non-nil when the service can run on the host instead of in a
+	// container (ollama).
+	Host *HostMode
+}
+
+// HostMode describes a service running on the host: it starts no container
+// and its Connection replaces Service.Connection.
+type HostMode struct {
+	Connection []Detail
 }
 
 // Replica describes a service's optional replication. The service's first
@@ -596,6 +605,11 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 				{"Models", `{{join .Models ", "}}`},
 			},
 			Env: []EnvVar{{"OLLAMA_HOST", "http://{{.Host}}:{{.Port.api}}"}},
+			Host: &HostMode{Connection: []Detail{
+				{"API (host)", "http://{{.Host}}:{{.Port.api}}"},
+				{"API (containers)", "http://host.docker.internal:{{.Port.api}}"},
+				{"Models", `{{join .Models ", "}}`},
+			}},
 		},
 	}
 }

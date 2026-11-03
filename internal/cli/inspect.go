@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/linkrjr/infrastructure/internal/catalog"
 	"github.com/linkrjr/infrastructure/internal/config"
@@ -21,6 +22,8 @@ var (
 	containers           = listContainers
 	followLogs           = streamLogs
 	hintOut    io.Writer = os.Stderr
+
+	hostOllamaReachable = stack.HostOllamaReachable
 )
 
 func listContainers(ctx context.Context, dir string) ([]stack.Container, error) {
@@ -49,17 +52,27 @@ func projectServices() ([]projectService, error) {
 	if err != nil {
 		return nil, err
 	}
+	file, err := config.Load(dir)
+	if err != nil {
+		return nil, err
+	}
 	states := serviceStates(cs)
+	// A service on the host has no container, so only the config says it exists.
+	fromFile, err := config.Resolve(nil, file)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range fromFile {
+		if r.Host {
+			states[r.Service.Name] = hostState(r)
+		}
+	}
 	if len(states) == 0 {
 		return nil, nil
 	}
 	var names []string
 	for n := range states {
 		names = append(names, n)
-	}
-	file, err := config.Load(dir)
-	if err != nil {
-		return nil, err
 	}
 	// Naming the services makes them win over the file's service list, so a
 	// service started from the command line still gets the file's overrides.
@@ -75,6 +88,16 @@ func projectServices() ([]projectService, error) {
 		out = append(out, projectService{r, states[r.Service.Name]})
 	}
 	return out, nil
+}
+
+// hostState is "running" when the host service answers, else "unreachable".
+func hostState(r config.Resolved) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if hostOllamaReachable(ctx, r.Values.Port["api"]) {
+		return "running"
+	}
+	return "unreachable"
 }
 
 // serviceStates folds container states into one state per catalog service:
@@ -143,7 +166,11 @@ func status(args []string, stdout io.Writer) error {
 		return nil
 	}
 	for _, s := range svcs {
-		fmt.Fprintf(stdout, "%s (%s)\n", s.Service.Name, s.State)
+		state := s.State
+		if s.Host {
+			state += ", host"
+		}
+		fmt.Fprintf(stdout, "%s (%s)\n", s.Service.Name, state)
 		for _, d := range s.Connection() {
 			v, err := catalog.Render(d.Template, s.Values)
 			if err != nil {
