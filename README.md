@@ -76,7 +76,7 @@ services:
 
 - `services` names catalog services. A service with no settings can be written as `redis:` with nothing after it.
 - Each service accepts `version`, `ports` and `credentials`. Port and credential keys are the names in the table below. Quote versions so YAML reads them as text.
-- `replica` is accepted only by `postgres` and `mysql`, and `models` only by `ollama`. See [Read replicas](#read-replicas) and [Ollama models](#ollama-models).
+- `replica` is accepted only by `postgres` and `mysql`, and `models` and `host` only by `ollama`. See [Read replicas](#read-replicas), [Ollama models](#ollama-models) and [Ollama on the host](#ollama-on-the-host).
 - Unknown keys, bad YAML, more than one YAML document, unknown services, unknown port or credential names, empty values, and out-of-range ports (1-65535) fail the command before anything starts.
 - `elk`: the `user` credential cannot be overridden. The `password` must be at least 6 characters and contain no whitespace.
 - `forgejo`: the `password` must be at least 8 characters.
@@ -162,12 +162,28 @@ services:
 
 ### Listing and pulling models
 
-- `devstack ollama ls` prints the models in the project's `ollama` container as a table with NAME, SIZE and MODIFIED columns. With none it prints `no models` and exits 0.
+- `devstack ollama ls` prints the models in the project's Ollama as a table with NAME, SIZE and MODIFIED columns. With none it prints `no models` and exits 0.
 - `devstack ollama pull <model>...` downloads each named model with the same `ready`, `pulling` and `pulled` output as `up`, and the same name rules as `models`. A name given twice is pulled once, in order. The first failure stops the command and names the model and Ollama's message.
 - `pull` restarts no container and never edits `devstack.yaml`: add the model to `models` too if `up` should keep it. Ctrl-C stops the command, and the download keeps running inside Ollama.
-- Both commands fail, suggesting `devstack up ollama`, when the project has no running `ollama` container.
+- The project's Ollama is its running `ollama` container or, when there is none and `devstack.yaml` has `host: true`, the host Ollama on the `api` port. A running container wins. Both commands fail, suggesting `devstack up ollama`, when neither is reachable.
 
-## Data and isolation
+## Ollama on the host
+
+To use the Ollama already running on your machine instead of a container, set `host: true`:
+
+```yaml
+services:
+  ollama:
+    host: true
+    models: [llama3.2]
+```
+
+- `up` starts no `ollama` container and does not publish or port-check the API port. `ports: api:` is the port the host Ollama listens on (default 11434). `host` on any other service fails with a config error. Like `replica`, `host` applies only when `up` runs without names: `devstack up ollama` starts a container. A running `ollama` container wins over `host: true` in `status` and `env`, and `up` with `host: true` fails until you run `devstack down` to remove it.
+- Devstack never starts or stops the host Ollama. `down` and `down --volumes` leave it alone.
+- Before anything is pulled, `up` checks that the host API answers on the `api` port, then that a short-lived container (`busybox`, with `host.docker.internal` mapped to the host gateway) can reach `http://host.docker.internal:<port>`. Both checks must pass within `--timeout`. If the first fails, start Ollama on the host. If the second fails, set `OLLAMA_HOST=0.0.0.0` for the host Ollama and restart it, because by default it only listens on localhost.
+- `up` then pulls the missing `models` into the host Ollama through its HTTP API, with the same `ready`, `pulling` and `pulled` lines and failure rules as in a container. Models stay in the host Ollama after a failure.
+- `up` and `status` print the API URL for the host (`http://localhost:<port>`), the URL for containers (`http://host.docker.internal:<port>`) and the model list. `status` shows `ollama (running, host)` when the host answers and `ollama (unreachable, host)` when it does not. `env` prints `OLLAMA_HOST=http://localhost:<port>`.
+
 ## Data and isolation
 
 - Each project's stack is named after its folder, with a short hash of the full path, so two folders with the same name get separate stacks.

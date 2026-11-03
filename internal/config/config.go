@@ -39,6 +39,10 @@ type Override struct {
 	// with catalog.Service.Replica support it. Kept as a node so an
 	// explicit `replica:` (null) is told apart from no key (zero node).
 	Replica yaml.Node `yaml:"replica"`
+	// Host runs the service on the host instead of in a container; only
+	// services with catalog.Service.Host support it. A node for the same
+	// reason as Replica.
+	Host yaml.Node `yaml:"host"`
 	// Models is kept as a node so an explicit `models:` (null) or `[]` is
 	// told apart from no key (zero node); see models.
 	Models yaml.Node `yaml:"models"`
@@ -58,14 +62,19 @@ func (o Override) models() (names []string, set bool, err error) {
 
 // replica returns the configured value and whether the key was written; a
 // null value counts as written and off.
-func (o Override) replica() (on, set bool, err error) {
-	if o.Replica.Kind == 0 {
+func (o Override) replica() (on, set bool, err error) { return boolValue(o.Replica) }
+
+// host is replica for the host key.
+func (o Override) host() (on, set bool, err error) { return boolValue(o.Host) }
+
+func boolValue(n yaml.Node) (on, set bool, err error) {
+	if n.Kind == 0 {
 		return false, false, nil
 	}
-	if o.Replica.Tag == "!!null" {
+	if n.Tag == "!!null" {
 		return false, true, nil
 	}
-	err = o.Replica.Decode(&on)
+	err = n.Decode(&on)
 	return on, true, err
 }
 
@@ -79,13 +88,26 @@ type Resolved struct {
 	// Resolve sets it only for services selected by the config file, never for
 	// names given in args; callers that ask the user may set it.
 	Replica bool
+	// Host runs the service on the host, with no container (see catalog.Service.Host).
+	// Like Replica, Resolve sets it only for services selected by the config file.
+	Host bool
 }
 
-// Containers are the containers this selection runs.
-func (r Resolved) Containers() []catalog.Container { return r.Service.Active(r.Replica) }
+// Containers are the containers this selection runs: none on the host.
+func (r Resolved) Containers() []catalog.Container {
+	if r.Host {
+		return nil
+	}
+	return r.Service.Active(r.Replica)
+}
 
 // Connection are the connection details this selection shows.
-func (r Resolved) Connection() []catalog.Detail { return r.Service.ConnectionDetails(r.Replica) }
+func (r Resolved) Connection() []catalog.Detail {
+	if r.Host {
+		return r.Service.Host.Connection
+	}
+	return r.Service.ConnectionDetails(r.Replica)
+}
 
 // Env are the env vars this selection prints.
 func (r Resolved) Env() []catalog.EnvVar { return r.Service.EnvVars(r.Replica) }
@@ -156,6 +178,8 @@ func Resolve(args []string, f *File) ([]Resolved, error) {
 		}
 		on, _, _ := o.replica() // validated above
 		r.Replica = fromFile && on
+		on, _, _ = o.host() // validated above
+		r.Host = fromFile && on
 		if names, set, _ := o.models(); set {
 			r.Values.Models = unique(names)
 		}
@@ -212,9 +236,14 @@ func (o Override) validate(s catalog.Service) error {
 		return fmt.Errorf("%s: version must not be empty", name)
 	}
 	if _, set, err := o.replica(); set && s.Replica == nil {
-		return fmt.Errorf("%s: replica is not supported (only %s)", name, replicaServices())
+		return fmt.Errorf("%s: replica is not supported (only %s)", name, servicesWith(func(s catalog.Service) bool { return s.Replica != nil }))
 	} else if err != nil {
 		return fmt.Errorf("%s: replica must be true or false", name)
+	}
+	if _, set, err := o.host(); set && s.Host == nil {
+		return fmt.Errorf("%s: host is not supported (only %s)", name, servicesWith(func(s catalog.Service) bool { return s.Host != nil }))
+	} else if err != nil {
+		return fmt.Errorf("%s: host must be true or false", name)
 	}
 	if models, set, err := o.models(); set {
 		switch {
@@ -267,11 +296,11 @@ func (o Override) validate(s catalog.Service) error {
 	return nil
 }
 
-// replicaServices names the catalog services that support replica.
-func replicaServices() string {
+// servicesWith names the catalog services for which has is true.
+func servicesWith(has func(catalog.Service) bool) string {
 	var names []string
 	for _, s := range catalog.All() {
-		if s.Replica != nil {
+		if has(s) {
 			names = append(names, s.Name)
 		}
 	}

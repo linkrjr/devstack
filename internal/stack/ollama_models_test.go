@@ -3,22 +3,38 @@ package stack
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
-const ollamaListOutput = `NAME               ID              SIZE      MODIFIED
-llama3.2:latest    a80c4f17acd5    2.0 GB    2 days ago
-all-minilm:latest  1b226e2802db    45 MB     About a minute ago
-`
+// tagsJSON is /api/tags with a model per entry of (name, size in bytes, age).
+func tagsJSON(entries ...modelEntry) string {
+	var parts []string
+	for _, e := range entries {
+		parts = append(parts, fmt.Sprintf(`{"name":%q,"size":%d,"modified_at":%q}`, e.name, e.size, time.Now().Add(-e.age).Format(time.RFC3339Nano)))
+	}
+	return `{"models":[` + strings.Join(parts, ",") + `]}`
+}
 
-func TestModelsParsesNameSizeAndModifiedFromOllamaList(t *testing.T) {
-	var calls [][]string
+type modelEntry struct {
+	name string
+	size int64
+	age  time.Duration
+}
+
+func TestModelsListsNameSizeAndModifiedLikeOllamaListFromTheContainersPublishedPort(t *testing.T) {
+	port := serveOllama(t, &fakeOllama{tags: tagsJSON(
+		modelEntry{"llama3.2:latest", 2019393189, 49 * time.Hour},
+		modelEntry{"all-minilm:latest", 45960996, 90 * time.Second},
+	)})
+	var calls []string
 	s := Stack{Name: "p", run: func(_ context.Context, _ string, _ io.Reader, stdout, _ io.Writer, args ...string) error {
-		calls = append(calls, args)
-		_, err := io.WriteString(stdout, ollamaListOutput)
+		calls = append(calls, strings.Join(args, " "))
+		_, err := fmt.Fprintf(stdout, "0.0.0.0:%d\n", port)
 		return err
 	}}
 	got, err := s.Models(context.Background())
@@ -32,14 +48,15 @@ func TestModelsParsesNameSizeAndModifiedFromOllamaList(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("models = %v, want %v", got, want)
 	}
-	if cmd := strings.Join(calls[0], " "); !strings.HasSuffix(cmd, "exec -T ollama ollama list") {
-		t.Errorf("ran %q, want an exec of `ollama list` in the ollama container", cmd)
+	if len(calls) != 1 || !strings.HasSuffix(calls[0], "port ollama 11434") {
+		t.Errorf("ran %q, want one `compose port ollama 11434`", calls)
 	}
 }
 
-func TestModelsIsEmptyWhenOllamaListPrintsOnlyTheHeader(t *testing.T) {
+func TestModelsIsEmptyWhenTheServerHasNoModels(t *testing.T) {
+	port := serveOllama(t, &fakeOllama{})
 	s := Stack{Name: "p", run: func(_ context.Context, _ string, _ io.Reader, stdout, _ io.Writer, _ ...string) error {
-		_, err := io.WriteString(stdout, "NAME    ID    SIZE    MODIFIED\n")
+		_, err := fmt.Fprintf(stdout, "0.0.0.0:%d\n", port)
 		return err
 	}}
 	got, err := s.Models(context.Background())
@@ -48,11 +65,19 @@ func TestModelsIsEmptyWhenOllamaListPrintsOnlyTheHeader(t *testing.T) {
 	}
 }
 
-func TestModelsReturnsTheExecError(t *testing.T) {
+func TestModelsReturnsTheComposeError(t *testing.T) {
 	boom := errors.New("boom")
 	s := Stack{Name: "p", run: func(context.Context, string, io.Reader, io.Writer, io.Writer, ...string) error { return boom }}
 	if _, err := s.Models(context.Background()); !errors.Is(err, boom) {
 		t.Errorf("err = %v, want %v", err, boom)
+	}
+}
+
+func TestHostModelsListsTheModelsOfTheHostOllama(t *testing.T) {
+	port := serveOllama(t, &fakeOllama{tags: tagsJSON(modelEntry{"m:latest", 1_500_000_000, 3 * time.Hour})})
+	got, err := HostModels(context.Background(), port)
+	if want := []Model{{"m:latest", "1.5 GB", "3 hours ago"}}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("models = %v, err = %v, want %v", got, err, want)
 	}
 }
 

@@ -21,7 +21,10 @@ var (
 	pullModels = realPullModels
 )
 
-func realListModels(ctx context.Context, dir string) ([]stack.Model, error) {
+func realListModels(ctx context.Context, dir string, sp config.Resolved) ([]stack.Model, error) {
+	if sp.Host {
+		return stack.HostModels(ctx, sp.Values.Port["api"])
+	}
 	return stack.ForDir(dir).Models(ctx)
 }
 
@@ -41,16 +44,39 @@ func ollama(args []string, stdout io.Writer) error {
 	return errors.New(ollamaUsage)
 }
 
-// requireOllama fails unless the project's ollama container is running.
-func requireOllama(ctx context.Context, dir string) error {
+// ollamaTarget is the project's Ollama: the running container, else the
+// host Ollama when devstack.yaml has `host: true`. It fails, suggesting
+// `devstack up ollama`, when neither is reachable.
+func ollamaTarget(ctx context.Context, dir string) (config.Resolved, error) {
 	cs, err := containers(ctx, dir)
 	if err != nil {
-		return err
+		return config.Resolved{}, err
 	}
-	if serviceStates(cs)["ollama"] != "running" {
-		return errors.New("ollama is not running in this project: start it with `devstack up ollama`")
+	if serviceStates(cs)["ollama"] == "running" {
+		specs, err := config.Resolve([]string{"ollama"}, nil)
+		if err != nil {
+			return config.Resolved{}, err
+		}
+		return specs[0], nil
 	}
-	return nil
+	file, err := config.Load(dir)
+	if err != nil {
+		return config.Resolved{}, err
+	}
+	specs, err := config.Resolve(nil, file)
+	if err != nil {
+		return config.Resolved{}, err
+	}
+	for _, sp := range specs {
+		if sp.Service.Name != "ollama" || !sp.Host {
+			continue
+		}
+		if !hostOllamaReachable(ctx, sp.Values.Port["api"]) {
+			return config.Resolved{}, fmt.Errorf("the host Ollama does not answer on port %d: start it, or run `devstack up ollama`", sp.Values.Port["api"])
+		}
+		return sp, nil
+	}
+	return config.Resolved{}, errors.New("ollama is not running in this project: start it with `devstack up ollama`")
 }
 
 func ollamaLs(stdout io.Writer) error {
@@ -60,10 +86,11 @@ func ollamaLs(stdout io.Writer) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	if err := requireOllama(ctx, dir); err != nil {
+	sp, err := ollamaTarget(ctx, dir)
+	if err != nil {
 		return err
 	}
-	models, err := listModels(ctx, dir)
+	models, err := listModels(ctx, dir, sp)
 	if err != nil {
 		return err
 	}
@@ -98,14 +125,11 @@ func ollamaPull(args []string, stdout io.Writer) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	if err := requireOllama(ctx, dir); err != nil {
-		return err
-	}
-	specs, err := config.Resolve([]string{"ollama"}, nil)
+	sp, err := ollamaTarget(ctx, dir)
 	if err != nil {
 		return err
 	}
-	err = pullModels(ctx, dir, specs[0], models, stdout)
+	err = pullModels(ctx, dir, sp, models, stdout)
 	if errors.Is(err, context.Canceled) {
 		return errors.New("interrupted: a download already started continues in Ollama")
 	}

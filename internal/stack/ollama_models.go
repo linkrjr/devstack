@@ -1,37 +1,32 @@
 package stack
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"io"
-	"regexp"
+	"net"
 	"strings"
 
 	"github.com/linkrjr/infrastructure/internal/config"
 )
 
-// Model is one model downloaded into an Ollama, as `ollama list` shows it.
-type Model struct{ Name, Size, Modified string }
-
-// columnGap splits `ollama list` columns; values such as "2.0 GB" hold single spaces only.
-var columnGap = regexp.MustCompile(`\s{2,}`)
-
-// Models lists the models in the project's ollama container.
+// Models lists the models in the project's ollama container, through the
+// host port Compose published for its API.
 func (s Stack) Models(ctx context.Context) ([]Model, error) {
-	var out, errb bytes.Buffer
-	if err := s.Compose(ctx, nil, &out, &errb, "exec", "-T", "ollama", "ollama", "list"); err != nil {
-		return nil, fmt.Errorf("cannot list models: %w: %s", err, strings.TrimSpace(errb.String()))
+	var out strings.Builder
+	if err := s.Compose(ctx, nil, &out, io.Discard, "port", "ollama", "11434"); err != nil {
+		return nil, fmt.Errorf("cannot find the ollama API port: %w", err)
 	}
-	var models []Model
-	for i, line := range strings.Split(strings.TrimSpace(out.String()), "\n") {
-		cols := columnGap.Split(strings.TrimSpace(line), -1)
-		if i == 0 || len(cols) < 4 { // header
-			continue
-		}
-		models = append(models, Model{cols[0], cols[2], cols[3]})
+	_, port, err := net.SplitHostPort(strings.TrimSpace(out.String()))
+	if err != nil {
+		return nil, fmt.Errorf("cannot find the ollama API port in %q", strings.TrimSpace(out.String()))
 	}
-	return models, nil
+	return ollamaAPI{"http://localhost:" + port}.models(ctx)
+}
+
+// HostModels lists the models in the Ollama listening on the host's port.
+func HostModels(ctx context.Context, port int) ([]Model, error) {
+	return hostOllama(port).models(ctx)
 }
 
 // PullModels downloads models into the Ollama of sp, printing what Up prints
