@@ -2,13 +2,14 @@ package stack
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/linkrjr/infrastructure/internal/config"
 )
 
 // tagsJSON is /api/tags with a model per entry of (name, size in bytes, age).
@@ -26,18 +27,24 @@ type modelEntry struct {
 	age  time.Duration
 }
 
-func TestModelsListsNameSizeAndModifiedLikeOllamaListFromTheContainersPublishedPort(t *testing.T) {
-	port := serveOllama(t, &fakeOllama{tags: tagsJSON(
+// exposedOllama is the project's ollama with the proxy on port.
+func exposedOllama(t *testing.T, port int) config.Resolved {
+	t.Helper()
+	specs, err := config.Resolve([]string{"ollama"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	specs[0].Expose("p", port)
+	return specs[0]
+}
+
+func TestModelsListsNameSizeAndModifiedLikeOllamaListThroughTheProxy(t *testing.T) {
+	f := &fakeOllama{tags: tagsJSON(
 		modelEntry{"llama3.2:latest", 2019393189, 49 * time.Hour},
 		modelEntry{"all-minilm:latest", 45960996, 90 * time.Second},
-	)})
-	var calls []string
-	s := Stack{Name: "p", run: func(_ context.Context, _ string, _ io.Reader, stdout, _ io.Writer, args ...string) error {
-		calls = append(calls, strings.Join(args, " "))
-		_, err := fmt.Fprintf(stdout, "0.0.0.0:%d\n", port)
-		return err
-	}}
-	got, err := s.Models(context.Background())
+	)}
+	port := serveOllama(t, f)
+	got, err := Stack{Name: "p"}.Models(context.Background(), exposedOllama(t, port))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,28 +55,23 @@ func TestModelsListsNameSizeAndModifiedLikeOllamaListFromTheContainersPublishedP
 	if !slices.Equal(got, want) {
 		t.Errorf("models = %v, want %v", got, want)
 	}
-	if len(calls) != 1 || !strings.HasSuffix(calls[0], "port ollama 11434") {
-		t.Errorf("ran %q, want one `compose port ollama 11434`", calls)
+	if wantHost := fmt.Sprintf("ollama.p.localhost:%d", port); !slices.Equal(f.hosts, []string{wantHost}) {
+		t.Errorf("Host headers = %v, want [%s]", f.hosts, wantHost)
 	}
 }
 
 func TestModelsIsEmptyWhenTheServerHasNoModels(t *testing.T) {
 	port := serveOllama(t, &fakeOllama{})
-	s := Stack{Name: "p", run: func(_ context.Context, _ string, _ io.Reader, stdout, _ io.Writer, _ ...string) error {
-		_, err := fmt.Fprintf(stdout, "0.0.0.0:%d\n", port)
-		return err
-	}}
-	got, err := s.Models(context.Background())
+	got, err := Stack{Name: "p"}.Models(context.Background(), exposedOllama(t, port))
 	if err != nil || len(got) != 0 {
 		t.Errorf("models = %v, err = %v, want none", got, err)
 	}
 }
 
-func TestModelsReturnsTheComposeError(t *testing.T) {
-	boom := errors.New("boom")
-	s := Stack{Name: "p", run: func(context.Context, string, io.Reader, io.Writer, io.Writer, ...string) error { return boom }}
-	if _, err := s.Models(context.Background()); !errors.Is(err, boom) {
-		t.Errorf("err = %v, want %v", err, boom)
+func TestModelsFailsWhenTheOllamaIsNotExposed(t *testing.T) {
+	specs, _ := config.Resolve([]string{"ollama"}, nil)
+	if _, err := (Stack{Name: "p"}).Models(context.Background(), specs[0]); err == nil {
+		t.Error("want an error")
 	}
 }
 

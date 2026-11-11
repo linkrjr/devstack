@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/linkrjr/infrastructure/internal/config"
 )
 
 // Down removes the project's containers (running or stopped) and its network.
@@ -26,9 +28,20 @@ func (s Stack) Down(ctx context.Context, volumes bool, stdout, stderr io.Writer)
 	if volumes {
 		args, kept = append(args, "--volumes"), "data deleted"
 	}
+	// Compose cannot remove a network the proxy is still attached to.
+	s.detachProxy(ctx)
 	if err := s.Compose(ctx, nil, io.Discard, stderr, args...); err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "Stopped and removed this project's services (%s).\n", kept)
+	// The proxy goes once no project needs it; a failure here leaves this
+	// project's services removed all the same.
+	global, err := config.LoadGlobal()
+	if err == nil {
+		err = s.SyncProxy(ctx, global.Proxy.Port)
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "devstack: warning: cannot update the devstack proxy: %v\n", err)
+	}
 	return nil
 }

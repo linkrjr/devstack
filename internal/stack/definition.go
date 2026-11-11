@@ -4,6 +4,8 @@ package stack
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/linkrjr/infrastructure/internal/catalog"
@@ -19,7 +21,7 @@ type composeFile struct {
 type composeService struct {
 	Image       string                       `json:"image"`
 	Entrypoint  []string                     `json:"entrypoint,omitempty"`
-	Ports       []string                     `json:"ports"`
+	Ports       []string                     `json:"ports,omitempty"`
 	Environment map[string]string            `json:"environment,omitempty"`
 	Volumes     []string                     `json:"volumes,omitempty"`
 	Labels      map[string]string            `json:"labels"`
@@ -46,7 +48,7 @@ func Definition(project string, specs []config.Resolved) ([]byte, error) {
 	f := composeFile{Name: project, Services: map[string]composeService{}}
 	for _, sp := range specs {
 		for _, c := range sp.Containers() {
-			svc, err := containerService(sp, c)
+			svc, err := containerService(project, sp, c)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", sp.Service.Name, err)
 			}
@@ -62,10 +64,19 @@ func Definition(project string, specs []config.Resolved) ([]byte, error) {
 	return json.MarshalIndent(f, "", "  ")
 }
 
-func volumeName(c catalog.Container) string { return c.Name + "-data" }
+func volumeName(c catalog.Container) string {
+	if c.VolumeName != "" {
+		return c.VolumeName
+	}
+	return c.Name + "-data"
+}
 
-func containerService(sp config.Resolved, c catalog.Container) (composeService, error) {
-	settings, err := json.Marshal(Settings{sp.Version, sp.Values.Port, sp.Values.Cred})
+func containerService(project string, sp config.Resolved, c catalog.Container) (composeService, error) {
+	st := Settings{Version: sp.Version, Ports: sp.Values.Port, Credentials: sp.Values.Cred}
+	if sp.Service.Cloud != "" {
+		st.Cloud, st.Regions, st.MultiRegion = sp.Service.Cloud, sp.Regions, sp.MultiRegion
+	}
+	settings, err := json.Marshal(st)
 	if err != nil {
 		return composeService{}, err
 	}
@@ -98,6 +109,10 @@ func containerService(sp config.Resolved, c catalog.Container) (composeService, 
 	if c.Volume != "" {
 		svc.Volumes = []string{volumeName(c) + ":" + c.Volume}
 	}
+	if c.DockerSocket {
+		svc.Volumes = append(svc.Volumes, dockerSocket+":"+dockerSocket)
+	}
+	routeLabels(svc.Labels, project, sp.Values.Project, c)
 	for _, d := range c.DependsOn {
 		if svc.DependsOn == nil {
 			svc.DependsOn = map[string]composeDependency{}
@@ -105,6 +120,51 @@ func containerService(sp config.Resolved, c catalog.Container) (composeService, 
 		svc.DependsOn[d] = composeDependency{Condition: "service_healthy"}
 	}
 	return svc, nil
+}
+
+// dockerSocket is the Docker socket, at the same path on the host (or VM) and in containers.
+const dockerSocket = "/var/run/docker.sock"
+
+// hostsLabel lists the proxy hostnames of a container's routes, comma
+// separated; the proxy is attached to the stack network under these names.
+const hostsLabel = "devstack.hosts"
+
+// routeLabels adds the labels that make the shared proxy serve c's routes at
+// <sub>.<host project>.localhost and any name under it. Router names carry the
+// Compose project so they are unique across projects.
+func routeLabels(labels map[string]string, project, hostProject string, c catalog.Container) {
+	if len(c.Routes) == 0 {
+		return
+	}
+	labels["traefik.enable"] = "true"
+	labels["traefik.docker.network"] = project + "_default"
+	var hosts []string
+	for _, r := range c.Routes {
+		host := catalog.HostName(r.Sub, hostProject)
+		hosts = append(hosts, host)
+		id := project + "-" + c.Name + "-" + r.Key
+		router, service := "traefik.http.routers."+id, "traefik.http.services."+id
+		wildcard := fmt.Sprintf("HostRegexp(`^.+\\.%s$`)", regexp.QuoteMeta(host))
+		if r.LocalHost {
+			// Names under the hostname keep their Host; see catalog.Route.LocalHost.
+			labels[router+".rule"] = fmt.Sprintf("Host(`%s`)", host)
+			labels[router+".middlewares"] = id + "-localhost"
+			labels["traefik.http.middlewares."+id+"-localhost.headers.customrequestheaders.Host"] = "localhost"
+			labels["traefik.http.middlewares."+id+"-localhost.headers.customrequestheaders.X-Forwarded-Host"] = ""
+			labels[router+"-sub.rule"] = escape(wildcard)
+			labels[router+"-sub.entrypoints"] = "web"
+			labels[router+"-sub.service"] = id
+		} else {
+			labels[router+".rule"] = escape(fmt.Sprintf("Host(`%s`) || %s", host, wildcard))
+		}
+		labels[router+".entrypoints"] = "web"
+		labels[router+".service"] = id
+		labels[service+".loadbalancer.server.port"] = strconv.Itoa(r.Port)
+		if r.H2C {
+			labels[service+".loadbalancer.server.scheme"] = "h2c"
+		}
+	}
+	labels[hostsLabel] = strings.Join(hosts, ",")
 }
 
 // escape doubles "$" so Compose passes it through instead of interpolating.

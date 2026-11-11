@@ -108,7 +108,7 @@ func TestUpUsesTheConfigOverridesAndPrintsThemInTheConnectionDetails(t *testing.
 func TestUpPrintsConnectionDetailsForEveryStartedServiceIncludingWebUIs(t *testing.T) {
 	inProject(t, "")
 	_, out, _ := run("up", "rabbitmq", "redis")
-	for _, want := range []string{"rabbitmq", "amqp://guest:guest@localhost:5672/", "Web UI: http://localhost:15672", "redis://localhost:6379"} {
+	for _, want := range []string{"rabbitmq", "amqp://guest:guest@localhost:5672/", "Web UI: http://rabbitmq." + label(t) + ".localhost", "redis://localhost:6379"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}

@@ -67,8 +67,8 @@ func TestPortConflictsPassesWhenAllPortsAreFree(t *testing.T) {
 }
 
 func TestPortConflictsListsEveryBusyPort(t *testing.T) {
-	err := portConflicts([]config.Resolved{resolved(t, "rabbitmq", nil)}, nil, busy(5672, 15672))
-	if err == nil || !strings.Contains(err.Error(), "5672") || !strings.Contains(err.Error(), "15672") {
+	err := portConflicts([]config.Resolved{resolved(t, "rabbitmq", nil), resolved(t, "redis", nil)}, nil, busy(5672, 6379))
+	if err == nil || !strings.Contains(err.Error(), "5672") || !strings.Contains(err.Error(), "6379") {
 		t.Errorf("error = %v, want both busy ports", err)
 	}
 }
@@ -89,9 +89,11 @@ func TestPortConflictsRejectsTheSameHostPortOnTwoServices(t *testing.T) {
 }
 
 func TestPortConflictsRejectsTheSameHostPortTwiceWithinOneService(t *testing.T) {
-	err := portConflicts([]config.Resolved{resolved(t, "mailpit", map[string]int{"smtp": 8025})}, nil, busy())
-	if err == nil || !strings.Contains(err.Error(), "8025") {
-		t.Errorf("error = %v, want duplicate port 8025 reported", err)
+	sp := resolved(t, "postgres", map[string]int{"reader": 5432})
+	sp.Replica = true
+	err := portConflicts([]config.Resolved{sp}, nil, busy())
+	if err == nil || !strings.Contains(err.Error(), "5432") {
+		t.Errorf("error = %v, want duplicate port 5432 reported", err)
 	}
 }
 

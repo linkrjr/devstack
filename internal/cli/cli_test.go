@@ -28,18 +28,18 @@ func TestListPrintsNameVersionPortsAndDescriptionForEachService(t *testing.T) {
 		t.Fatalf("got %d lines, want %d:\n%s", len(lines), want, out)
 	}
 	want := map[string][]string{
-		"floci-aws": {"2.4.0", "4566", "Local AWS API emulator"},
-		"postgres":  {"18", "5432", "PostgreSQL"},
-		"mysql":     {"8.4", "3306", "MySQL"},
-		"mongodb":   {"8", "27017", "MongoDB"},
-		"redis":     {"8", "6379", "Redis"},
-		"rabbitmq":  {"4", "5672,15672", "RabbitMQ"},
-		"mailpit":   {"v1", "1025,8025", "SMTP catcher"},
-		"elk":       {"8.19.23", "9200,5044,5601", "Elasticsearch, Logstash and Kibana"},
-		"vault":     {"1.21", "8200", "Vault"},
-		"kafka":     {"4.2.2", "9092", "Kafka"},
-		"forgejo":   {"17", "3000,2222", "git forge"},
-		"ollama":    {"0.40.13", "11434", "LLM"},
+		"floci":    {"2.4.0", "floci.<project>.localhost", "AWS, GCP or Azure"},
+		"postgres": {"18", "5432", "PostgreSQL"},
+		"mysql":    {"8.4", "3306", "MySQL"},
+		"mongodb":  {"8", "27017", "MongoDB"},
+		"redis":    {"8", "6379", "Redis"},
+		"rabbitmq": {"4", "5672", "rabbitmq.<project>.localhost", "RabbitMQ"},
+		"mailpit":  {"v1", "1025", "mailpit.<project>.localhost", "SMTP catcher"},
+		"elk":      {"8.19.23", "5044", "elasticsearch.<project>.localhost,kibana.<project>.localhost", "Elasticsearch, Logstash and Kibana"},
+		"vault":    {"1.21", "vault.<project>.localhost", "Vault"},
+		"kafka":    {"4.2.2", "9092", "Kafka"},
+		"forgejo":  {"17", "2222", "forgejo.<project>.localhost", "git forge"},
+		"ollama":   {"0.40.13", "11434 (11434 only on the host)", "ollama.<project>.localhost", "LLM"},
 	}
 	for _, line := range lines[1:] {
 		name := strings.Fields(line)[0]

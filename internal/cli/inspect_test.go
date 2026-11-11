@@ -168,7 +168,7 @@ func TestEnvPrintsKeyValueLinesOfEachRunningService(t *testing.T) {
 
 func TestEnvPrintsOllamaHostForOllama(t *testing.T) {
 	inProjectWithContainers(t, healthy("ollama"))
-	if _, out, _ := run("env"); out != "OLLAMA_HOST=http://localhost:11434\n" {
+	if _, out, _ := run("env"); out != "OLLAMA_HOST=http://ollama."+label(t)+".localhost\n" {
 		t.Errorf("out = %q", out)
 	}
 }
@@ -246,7 +246,7 @@ func TestLogsFailsListingValidNamesWhenAServiceIsUnknown(t *testing.T) {
 	called := false
 	followLogs = func(context.Context, string, io.Writer, ...string) error { called = true; return nil }
 	code, _, errOut := run("logs", "postgress")
-	if code == 0 || called || !strings.Contains(errOut, "postgress") || !strings.Contains(errOut, "valid: floci-aws, postgres") {
+	if code == 0 || called || !strings.Contains(errOut, "postgress") || !strings.Contains(errOut, "valid: floci, postgres") {
 		t.Errorf("code=%d called=%v stderr=%q", code, called, errOut)
 	}
 }
@@ -422,7 +422,7 @@ func TestStatusShowsARunningOllamaContainerInsteadOfHostWhenTheConfigRunsOllamaO
 func TestEnvPrintsOllamaHostFromTheRunningContainerWhenTheConfigRunsOllamaOnTheHost(t *testing.T) {
 	writeConfig(t, inProjectWithContainers(t, healthy("ollama")), "services:\n  ollama:\n    host: true\n    ports:\n      api: 12000\n")
 	withHostOllama(t, false)
-	if _, out, _ := run("env"); out != "OLLAMA_HOST=http://localhost:12000\n" {
+	if _, out, _ := run("env"); out != "OLLAMA_HOST=http://ollama."+label(t)+".localhost\n" {
 		t.Errorf("out = %q", out)
 	}
 }

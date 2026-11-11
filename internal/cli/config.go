@@ -93,6 +93,7 @@ func configCreate(args []string, stdout io.Writer) error {
 	for i := range specs {
 		sp := &specs[i]
 		if st, ok := recorded[sp.Service.Name]; ok {
+			useRecordedFloci(sp, recorded)
 			sp.Version = st.Version
 			maps.Copy(sp.Values.Port, st.Ports)
 			maps.Copy(sp.Values.Cred, st.Credentials)

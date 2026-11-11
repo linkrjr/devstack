@@ -11,13 +11,16 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/linkrjr/infrastructure/internal/config"
 )
 
 // portInUse is swapped in tests. A listener on any local address makes the
-// connect succeed; the bind catches sockets a connect cannot see.
+// connect succeed; the bind catches sockets a connect cannot see. macOS lets
+// only root bind ports below 1024 on 127.0.0.1, which Docker can, so a
+// refused bind there says nothing.
 var portInUse = func(port int) bool {
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
 	if conn, err := net.DialTimeout("tcp", addr, time.Second); err == nil {
@@ -25,6 +28,9 @@ var portInUse = func(port int) bool {
 		return true
 	}
 	l, err := net.Listen("tcp", addr)
+	if errors.Is(err, syscall.EACCES) {
+		return false
+	}
 	if err != nil {
 		return true
 	}
@@ -88,6 +94,19 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 	if err := portConflicts(specs, running, portInUse); err != nil {
 		return err
 	}
+	proxied := needsProxy(specs)
+	global, err := config.LoadGlobal()
+	if err != nil {
+		return err
+	}
+	if proxied {
+		if err := s.checkHostClash(ctx, specs); err != nil {
+			return err
+		}
+		if err := s.checkProxyPort(ctx, global.Proxy.Port, portInUse); err != nil {
+			return err
+		}
+	}
 	if err := s.checkHostOllama(ctx, specs, timeout, progress); err != nil {
 		return err
 	}
@@ -99,6 +118,13 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 	if err != nil {
 		return err
 	}
+	// Whatever happens, containers that were created get their routes.
+	synced := !proxied
+	defer func() {
+		if !synced {
+			_ = s.SyncProxy(context.WithoutCancel(ctx), global.Proxy.Port)
+		}
+	}()
 
 	// Pulling missing images can take far longer than a health check, so it
 	// runs before the health timeout starts.
@@ -156,6 +182,12 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 			}
 			if composeErr != nil {
 				return fmt.Errorf("docker compose up failed: %w: %s", composeErr, strings.TrimSpace(composeOut.String()))
+			}
+			if proxied {
+				synced = true
+				if err := s.SyncProxy(parent, global.Proxy.Port); err != nil {
+					return err
+				}
 			}
 			return s.pullModels(parent, specs, progress)
 		}

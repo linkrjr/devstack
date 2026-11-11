@@ -20,9 +20,11 @@ type fakeOllama struct {
 	pullLines []string
 	tags      string // /api/tags answer, `{"models":[]}` when empty
 	pulled    []string
+	hosts     []string // Host header of each request
 }
 
 func (f *fakeOllama) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.hosts = append(f.hosts, r.Host)
 	var body struct{ Model string }
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	switch r.URL.Path {

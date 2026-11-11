@@ -4,24 +4,23 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"net"
-	"strings"
+	neturl "net/url"
 
 	"github.com/linkrjr/infrastructure/internal/config"
 )
 
 // Models lists the models in the project's ollama container, through the
-// host port Compose published for its API.
-func (s Stack) Models(ctx context.Context) ([]Model, error) {
-	var out strings.Builder
-	if err := s.Compose(ctx, nil, &out, io.Discard, "port", "ollama", "11434"); err != nil {
-		return nil, fmt.Errorf("cannot find the ollama API port: %w", err)
+// proxy on the loopback address. sp must be exposed (see config.Resolved.Expose).
+func (s Stack) Models(ctx context.Context, sp config.Resolved) ([]Model, error) {
+	u, err := neturl.Parse(sp.Values.URL["api"])
+	if err != nil || u.Host == "" {
+		return nil, fmt.Errorf("cannot find the ollama API URL in %q", sp.Values.URL["api"])
 	}
-	_, port, err := net.SplitHostPort(strings.TrimSpace(out.String()))
-	if err != nil {
-		return nil, fmt.Errorf("cannot find the ollama API port in %q", strings.TrimSpace(out.String()))
+	port := u.Port()
+	if port == "" {
+		port = "80"
 	}
-	return ollamaAPI{"http://localhost:" + port}.models(ctx)
+	return ollamaAPI{base: "http://127.0.0.1:" + port, host: u.Host}.models(ctx)
 }
 
 // HostModels lists the models in the Ollama listening on the host's port.

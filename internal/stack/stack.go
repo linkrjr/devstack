@@ -69,11 +69,15 @@ func ProjectName(dir string) string {
 // Stack runs `docker compose` for one project.
 type Stack struct {
 	Name string
+	// Host is the project's label in proxy hostnames (see ProxyLabel).
+	Host string
 	run  runner
 }
 
 // ForDir returns the stack of the project folder dir.
-func ForDir(dir string) Stack { return Stack{Name: ProjectName(dir), run: execDocker} }
+func ForDir(dir string) Stack {
+	return Stack{Name: ProjectName(dir), Host: ProxyLabel(dir), run: execDocker}
+}
 
 // Compose runs `docker compose -p <project> args...`. A non-nil file is the
 // Compose definition, piped on stdin. It runs in an empty temporary folder

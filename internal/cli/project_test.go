@@ -169,7 +169,7 @@ func TestProjectComposeKeepsAContainerOllamaOnItsContainerNameEvenWhenTheFileSay
 	dir := inProjectWithContainers(t, healthy("ollama"))
 	writeConfig(t, dir, hostOllamaConfig)
 	withHostOllama(t, true)
-	if _, out, _ := run("project", "compose"); !strings.Contains(out, `OLLAMA_HOST: "http://ollama:11434"`) {
+	if _, out, _ := run("project", "compose"); !strings.Contains(out, `OLLAMA_HOST: "http://ollama.`+label(t)+`.localhost"`) {
 		t.Errorf("output lacks the container Ollama URL:\n%s", out)
 	}
 }

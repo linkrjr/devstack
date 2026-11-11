@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -48,6 +49,10 @@ type Override struct {
 	// Models is kept as a node so an explicit `models:` (null) or `[]` is
 	// told apart from no key (zero node); see models.
 	Models yaml.Node `yaml:"models"`
+	// Cloud, MultiRegion and Regions configure floci (see catalog.Floci).
+	Cloud       *string   `yaml:"cloud"`
+	MultiRegion yaml.Node `yaml:"multi_region"`
+	Regions     []string  `yaml:"regions"`
 }
 
 // models returns the configured model names and whether the key was written.
@@ -68,6 +73,17 @@ func (o Override) replica() (on, set bool, err error) { return boolValue(o.Repli
 
 // host is replica for the host key.
 func (o Override) host() (on, set bool, err error) { return boolValue(o.Host) }
+
+// multiRegion is replica for the multi_region key.
+func (o Override) multiRegion() (on, set bool, err error) { return boolValue(o.MultiRegion) }
+
+// cloud is the configured cloud, or the default.
+func (o Override) cloud() string {
+	if o.Cloud == nil {
+		return catalog.CloudNames()[0]
+	}
+	return *o.Cloud
+}
 
 func boolValue(n yaml.Node) (on, set bool, err error) {
 	if n.Kind == 0 {
@@ -93,6 +109,30 @@ type Resolved struct {
 	// Host runs the service on the host, with no container (see catalog.Service.Host).
 	// Like Replica, Resolve sets it only for services selected by the config file.
 	Host bool
+	// Regions are floci's configured first and second region; only the
+	// first runs unless MultiRegion. Like Replica, Resolve sets MultiRegion
+	// only for services selected by the config file. Service is built from
+	// them (see catalog.Floci).
+	Regions     []string
+	MultiRegion bool
+}
+
+// SetFloci rebuilds a floci selection for cloud and regions (nil means the
+// cloud's defaults), with ports and credentials back at the defaults.
+func (r *Resolved) SetFloci(cloud string, regions []string, multi bool) {
+	c, _ := catalog.CloudByName(cloud)
+	if regions == nil {
+		regions = c.Regions[:]
+	}
+	r.Service = catalog.Floci(cloud, regions, multi)
+	r.Version, r.Values = r.Service.Version, r.Service.Defaults()
+	r.Regions, r.MultiRegion = regions, multi
+}
+
+// Expose fills in the hostnames the shared proxy serves this selection's
+// routes at, for project (see ProxyLabel) on proxyPort.
+func (r *Resolved) Expose(project string, proxyPort int) {
+	r.Values.Expose(r.Service.Routes(), project, proxyPort)
 }
 
 // Containers are the containers this selection runs: none on the host.
@@ -112,7 +152,12 @@ func (r Resolved) Connection() []catalog.Detail {
 }
 
 // Env are the env vars this selection prints.
-func (r Resolved) Env() []catalog.EnvVar { return r.Service.EnvVars(r.Replica) }
+func (r Resolved) Env() []catalog.EnvVar {
+	if r.Host {
+		return r.Service.Host.Env
+	}
+	return r.Service.EnvVars(r.Replica)
+}
 
 // Load reads FileName from dir. It returns nil, nil when there is no file.
 func Load(dir string) (*File, error) {
@@ -167,8 +212,12 @@ func Resolve(args []string, f *File) ([]Resolved, error) {
 		if !slices.Contains(names, s.Name) {
 			continue
 		}
-		r := Resolved{Service: s, Version: s.Version, Values: s.Defaults()}
 		o := overrides[s.Name]
+		r := Resolved{Service: s, Version: s.Version, Values: s.Defaults()}
+		if s.Cloud != "" {
+			multi, _, _ := o.multiRegion() // validated above
+			r.SetFloci(o.cloud(), o.Regions, fromFile && multi)
+		}
 		if o.Version != nil {
 			r.Version = *o.Version
 		}
@@ -233,7 +282,15 @@ func (f *File) validate() error {
 var minPasswordLen = map[string]int{"elk": 6, "forgejo": 8}
 
 func (o Override) validate(s catalog.Service) error {
-	name, d := s.Name, s.Defaults()
+	name := s.Name
+	if err := o.validateFloci(s); err != nil {
+		return err
+	}
+	if s.Cloud != "" {
+		// Credentials differ per cloud.
+		s = catalog.Floci(o.cloud(), nil, false)
+	}
+	d := s.Defaults()
 	if o.Version != nil && *o.Version == "" {
 		return fmt.Errorf("%s: version must not be empty", name)
 	}
@@ -298,6 +355,44 @@ func (o Override) validate(s catalog.Service) error {
 	return nil
 }
 
+// regionName is a region as it appears in a hostname label.
+var regionName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
+
+// validateFloci checks the cloud, multi_region and regions keys.
+func (o Override) validateFloci(s catalog.Service) error {
+	name := s.Name
+	_, multiSet, multiErr := o.multiRegion()
+	if s.Cloud == "" {
+		for key, set := range map[string]bool{"cloud": o.Cloud != nil, "multi_region": multiSet, "regions": o.Regions != nil} {
+			if set {
+				return fmt.Errorf("%s: %s is only supported for floci", name, key)
+			}
+		}
+		return nil
+	}
+	if multiErr != nil {
+		return fmt.Errorf("%s: multi_region must be true or false", name)
+	}
+	if _, ok := catalog.CloudByName(o.cloud()); !ok {
+		return fmt.Errorf("%s: unknown cloud %q (valid: %s)", name, o.cloud(), strings.Join(catalog.CloudNames(), ", "))
+	}
+	if o.Regions == nil {
+		return nil
+	}
+	if len(o.Regions) != 2 {
+		return fmt.Errorf("%s: regions must list exactly 2 regions, the first and the second", name)
+	}
+	for _, r := range o.Regions {
+		if !regionName.MatchString(r) {
+			return fmt.Errorf("%s: region %q must be lowercase letters, digits and dashes, as in us-east-1", name, r)
+		}
+	}
+	if o.Regions[0] == o.Regions[1] {
+		return fmt.Errorf("%s: regions must be two different regions", name)
+	}
+	return nil
+}
+
 // servicesWith names the catalog services for which has is true.
 func servicesWith(has func(catalog.Service) bool) string {
 	var names []string
@@ -334,6 +429,9 @@ func keys[V any](m map[string]V) string {
 
 // written is one service entry as Marshal writes it.
 type written struct {
+	Cloud       string            `yaml:"cloud,omitempty"`
+	MultiRegion bool              `yaml:"multi_region,omitempty"`
+	Regions     []string          `yaml:"regions,omitempty"`
 	Version     string            `yaml:"version,omitempty"`
 	Ports       map[string]int    `yaml:"ports,omitempty"`
 	Credentials map[string]string `yaml:"credentials,omitempty"`
@@ -349,7 +447,15 @@ func Marshal(rs []Resolved) ([]byte, error) {
 	services := &yaml.Node{Kind: yaml.MappingNode}
 	for _, r := range rs {
 		d := r.Service.Defaults()
-		w := written{Replica: r.Replica, Host: r.Host, Models: r.Values.Models}
+		w := written{Replica: r.Replica, Host: r.Host, Models: r.Values.Models, MultiRegion: r.MultiRegion}
+		if c := r.Service.Cloud; c != "" {
+			if c != catalog.CloudNames()[0] {
+				w.Cloud = c
+			}
+			if cl, _ := catalog.CloudByName(c); !slices.Equal(r.Regions, cl.Regions[:]) {
+				w.Regions = r.Regions
+			}
+		}
 		if r.Version != r.Service.Version {
 			w.Version = r.Version
 		}
