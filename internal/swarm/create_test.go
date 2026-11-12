@@ -25,10 +25,11 @@ type simLima struct {
 	notReady  map[string]bool
 	healAfter int // node ls calls after which every node turns Ready; 0 = never
 	lsCalls   int
+	stale     map[string]bool // deleted VMs whose node entry is still listed Down
 }
 
 func newSim(existing ...string) *simLima {
-	s := &simLima{vms: map[string]string{}, templates: map[string]string{}, joined: map[string]bool{}, notReady: map[string]bool{}}
+	s := &simLima{vms: map[string]string{}, templates: map[string]string{}, joined: map[string]bool{}, stale: map[string]bool{}, notReady: map[string]bool{}}
 	for _, n := range existing {
 		s.vms[n] = "Running"
 		s.order = append(s.order, n)
@@ -86,10 +87,57 @@ func (s *simLima) run(_ context.Context, args ...string) (string, error) {
 					fmt.Fprintf(&b, "%s %s\n", n, st)
 				}
 			}
+			for n := range s.stale {
+				fmt.Fprintf(&b, "%s Down\n", n)
+			}
 			return b.String(), nil
+		case strings.Contains(rest, "node rm --force "):
+			delete(s.stale, strings.TrimSpace(rest[strings.Index(rest, "node rm --force ")+len("node rm --force "):]))
 		}
 	}
 	return "", nil
+}
+
+// deleteVM removes a VM by hand: its node entry stays behind as Down.
+func (s *simLima) deleteVM(name string) {
+	delete(s.vms, name)
+	for i, n := range s.order {
+		if n == name {
+			s.order = append(s.order[:i], s.order[i+1:]...)
+			break
+		}
+	}
+	if s.joined[name] {
+		s.joined[name] = false
+		s.stale[name] = true
+	}
+}
+
+// healthyCluster is a finished managers+workers cluster: every VM running and
+// joined, with the node counts recorded.
+func healthyCluster(t *testing.T, managers, workers int) (*simLima, *Cluster) {
+	t.Helper()
+	lima := newSim()
+	for _, n := range nodesOf(Shape{managers, workers}) {
+		lima.vms[n.name] = "Running"
+		lima.order = append(lima.order, n.name)
+		lima.joined[n.name] = true
+	}
+	c := createCluster(t, lima, &fake{})
+	if err := c.RecordShape(managers, workers); err != nil {
+		t.Fatal(err)
+	}
+	return lima, c
+}
+
+// changed reports whether any call changed a VM or the swarm.
+func (s *simLima) changed() bool {
+	for _, p := range []string{"create", "start", "delete", "stop", "shell devstack-swarm-manager-1 sudo docker swarm", "shell devstack-swarm-worker"} {
+		if s.called(p) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *simLima) called(prefix string) bool {
@@ -180,17 +228,6 @@ func TestCreateWithInvalidOptionsCreatesNoVM(t *testing.T) {
 	}
 	if len(lima.calls) != 0 {
 		t.Errorf("calls = %v", lima.calls)
-	}
-}
-
-func TestCreateFailsWhenAnySwarmVMAlreadyExists(t *testing.T) {
-	lima := newSim("devstack-swarm-worker-1")
-	err := createCluster(t, lima, &fake{}).Create(context.Background(), defaults(), &strings.Builder{})
-	if err == nil || !strings.Contains(err.Error(), "devstack-swarm-worker-1") {
-		t.Errorf("err = %v", err)
-	}
-	if lima.called("create") {
-		t.Error("created a VM")
 	}
 }
 
@@ -442,5 +479,195 @@ func TestTemplateDisablesIPv6SoPublishedPortsReachLimaOverIPv4(t *testing.T) {
 	set, install := strings.Index(got, "net.ipv6.conf.all.disable_ipv6=1"), strings.Index(got, "get.docker.com")
 	if set < 0 || install < 0 || set > install {
 		t.Fatalf("IPv6 must be disabled before docker installs (sysctl at %d, install at %d):\n%s", set, install, got)
+	}
+}
+
+func TestCreateWithOtherCountsThanTheExistingClusterFailsNamingBothAndSuggestsDelete(t *testing.T) {
+	lima, c := healthyCluster(t, 1, 2)
+	o := defaults()
+	o.Managers, o.Workers = 3, 0
+	err := c.Create(context.Background(), o, &strings.Builder{})
+	if err == nil {
+		t.Fatal("no error")
+	}
+	for _, want := range []string{"1 manager", "2 worker", "3 manager", "0 worker", "devstack swarm delete"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err %q lacks %q", err, want)
+		}
+	}
+	if lima.changed() {
+		t.Errorf("changed something: %v", lima.calls)
+	}
+}
+
+func TestCreateWithDifferentCountsFailsBeforeReportingStoppedNodes(t *testing.T) {
+	lima, c := healthyCluster(t, 1, 2)
+	lima.vms["devstack-swarm-worker-1"] = "Stopped"
+	o := defaults()
+	o.Workers = 1
+	err := c.Create(context.Background(), o, &strings.Builder{})
+	if err == nil || !strings.Contains(err.Error(), "devstack swarm delete") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestCreateWithAStoppedNodeFailsNamingItAndSuggestsStart(t *testing.T) {
+	lima, c := healthyCluster(t, 1, 2)
+	lima.vms["devstack-swarm-worker-1"] = "Stopped"
+	lima.vms["devstack-swarm-worker-2"] = "Stopped"
+	err := c.Create(context.Background(), defaults(), &strings.Builder{})
+	if err == nil {
+		t.Fatal("no error")
+	}
+	for _, want := range []string{"devstack-swarm-worker-1", "devstack-swarm-worker-2", "devstack swarm start"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err %q lacks %q", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), "manager-1") {
+		t.Errorf("names a running node: %v", err)
+	}
+	if lima.changed() {
+		t.Errorf("changed something: %v", lima.calls)
+	}
+}
+
+func TestCreateOnAHealthyClusterChangesNothingAndPrintsTheStatus(t *testing.T) {
+	lima, c := healthyCluster(t, 1, 2)
+	o := defaults()
+	o.CPUs, o.Memory = 4, "8GiB" // size flags are ignored for existing VMs
+	var out strings.Builder
+	if err := c.Create(context.Background(), o, &out); err != nil {
+		t.Fatal(err)
+	}
+	if lima.changed() {
+		t.Errorf("changed something: %v", lima.calls)
+	}
+	if !strings.Contains(out.String(), "devstack-swarm-worker-2") || !strings.Contains(out.String(), "context: devstack-swarm") {
+		t.Errorf("no status in:\n%s", out.String())
+	}
+}
+
+func TestCreateWithAMissingWorkerCreatesOnlyThatVMAndJoinsItAsAWorker(t *testing.T) {
+	lima, c := healthyCluster(t, 1, 2)
+	lima.deleteVM("devstack-swarm-worker-2")
+	if err := c.Create(context.Background(), defaults(), &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	creates := 0
+	for _, call := range lima.calls {
+		if strings.HasPrefix(call, "create") {
+			creates++
+		}
+	}
+	if creates != 1 || !lima.called("create --name=devstack-swarm-worker-2") {
+		t.Errorf("calls = %v", lima.calls)
+	}
+	if !lima.called("shell devstack-swarm-worker-2 sudo docker swarm join --token WRKTOKEN 192.168.104.7:2377") {
+		t.Errorf("calls = %v", lima.calls)
+	}
+	if lima.called("shell devstack-swarm-worker-1 sudo docker swarm") {
+		t.Error("touched an intact node")
+	}
+}
+
+func TestCreateRemovesTheStaleDownEntryOfARecreatedNode(t *testing.T) {
+	lima, c := healthyCluster(t, 1, 2)
+	lima.deleteVM("devstack-swarm-worker-2")
+	if err := c.Create(context.Background(), defaults(), &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	if !lima.called("shell devstack-swarm-manager-1 sudo docker node rm --force devstack-swarm-worker-2") {
+		t.Errorf("calls = %v", lima.calls)
+	}
+	if len(lima.stale) != 0 {
+		t.Errorf("stale entries left: %v", lima.stale)
+	}
+}
+
+func TestCreateRejoinsAMissingFirstManagerThroughASurvivingManagerAsAManager(t *testing.T) {
+	lima, c := healthyCluster(t, 3, 0)
+	lima.deleteVM("devstack-swarm-manager-1")
+	if err := c.Create(context.Background(), defaults3(), &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	if !lima.called("shell devstack-swarm-manager-1 sudo docker swarm join --token MGRTOKEN") {
+		t.Errorf("calls = %v", lima.calls)
+	}
+	if !lima.called("shell devstack-swarm-manager-2 sudo docker node demote devstack-swarm-manager-1") {
+		t.Errorf("stale manager not demoted: %v", lima.calls)
+	}
+	if !lima.called("shell devstack-swarm-manager-2 sudo docker node rm --force devstack-swarm-manager-1") {
+		t.Errorf("stale manager not removed: %v", lima.calls)
+	}
+}
+
+func defaults3() Options {
+	o := defaults()
+	o.Managers, o.Workers = 3, 0
+	return o
+}
+
+func TestCreateRepointsTheContextWhenTheFirstManagerIsRecreated(t *testing.T) {
+	lima, c := healthyCluster(t, 3, 0)
+	lima.deleteVM("devstack-swarm-manager-1")
+	docker := &fake{}
+	c.Docker = docker.run
+	if err := c.Create(context.Background(), defaults3(), &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	if !docker.called("context create devstack-swarm --docker host=unix:///lima/devstack-swarm-manager-1/sock/docker.sock") {
+		t.Errorf("docker calls = %v", docker.calls)
+	}
+}
+
+func TestCreateFailsSuggestingDeleteWhenNoManagerSurvives(t *testing.T) {
+	lima, c := healthyCluster(t, 1, 2)
+	lima.deleteVM("devstack-swarm-manager-1")
+	err := c.Create(context.Background(), defaults(), &strings.Builder{})
+	if err == nil || !strings.Contains(err.Error(), "devstack swarm delete") {
+		t.Errorf("err = %v", err)
+	}
+	if lima.called("create") || lima.called("start") {
+		t.Errorf("created a VM: %v", lima.calls)
+	}
+}
+
+func TestCreateJoinsARunningVMThatIsNotInTheSwarmWithoutCreatingIt(t *testing.T) {
+	lima, c := healthyCluster(t, 1, 2)
+	lima.joined["devstack-swarm-worker-2"] = false
+	if err := c.Create(context.Background(), defaults(), &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	if lima.called("create") {
+		t.Errorf("created a VM: %v", lima.calls)
+	}
+	if !lima.called("shell devstack-swarm-worker-2 sudo docker swarm join --token WRKTOKEN") {
+		t.Errorf("calls = %v", lima.calls)
+	}
+}
+
+func TestCreateInitialisesTheSwarmWhenAnEarlierCreateFailedBeforeInit(t *testing.T) {
+	lima, c := healthyCluster(t, 1, 2)
+	for n := range lima.joined {
+		lima.joined[n] = false
+	}
+	if err := c.Create(context.Background(), defaults(), &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	if !lima.called("shell devstack-swarm-manager-1 sudo docker swarm init") || !lima.joined["devstack-swarm-worker-1"] || !lima.joined["devstack-swarm-worker-2"] {
+		t.Errorf("calls = %v", lima.calls)
+	}
+}
+
+func TestCreateFinishingAHalfBuiltClusterFailsNamingNodesNotReadyWithinTheTimeout(t *testing.T) {
+	lima, c := healthyCluster(t, 1, 2)
+	lima.deleteVM("devstack-swarm-worker-2")
+	lima.notReady["devstack-swarm-worker-2"] = true
+	o := defaults()
+	o.Timeout = 20 * time.Millisecond
+	err := c.Create(context.Background(), o, &strings.Builder{})
+	if err == nil || !strings.Contains(err.Error(), "devstack-swarm-worker-2") || !strings.Contains(err.Error(), "devstack swarm status") {
+		t.Errorf("err = %v", err)
 	}
 }
