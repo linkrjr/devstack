@@ -3,8 +3,10 @@ package cli
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/linkrjr/infrastructure/internal/swarm"
 )
@@ -13,6 +15,7 @@ import (
 type swarmCluster interface {
 	Status(ctx context.Context, w io.Writer) error
 	Delete(ctx context.Context, w io.Writer) error
+	Create(ctx context.Context, o swarm.Options, w io.Writer) error
 }
 
 // Swapped in tests.
@@ -34,9 +37,9 @@ func swarmCommand(args []string, stdout io.Writer) error {
 	}
 	sub := args[0]
 	switch sub {
-	case "create", "start", "stop":
+	case "start", "stop":
 		return fmt.Errorf("swarm %s is not implemented yet", sub)
-	case "status", "delete":
+	case "status", "delete", "create":
 	default:
 		return fmt.Errorf("unknown swarm command %q\n%s", sub, swarmUsage)
 	}
@@ -44,8 +47,33 @@ func swarmCommand(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if sub == "status" {
+	switch sub {
+	case "status":
 		return cluster.Status(context.Background(), stdout)
+	case "create":
+		o, err := parseCreateFlags(args[1:])
+		if err != nil {
+			return err
+		}
+		return cluster.Create(context.Background(), o, stdout)
 	}
 	return cluster.Delete(context.Background(), stdout)
+}
+
+const createUsage = "usage: devstack swarm create [--managers 1|3|5] [--workers 0-5] [--cpus N] [--memory SIZE] [--disk SIZE] [--timeout DURATION]"
+
+func parseCreateFlags(args []string) (swarm.Options, error) {
+	fs := flag.NewFlagSet("swarm create", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	var o swarm.Options
+	fs.IntVar(&o.Managers, "managers", 1, "")
+	fs.IntVar(&o.Workers, "workers", 2, "")
+	fs.IntVar(&o.CPUs, "cpus", 2, "")
+	fs.StringVar(&o.Memory, "memory", "2GiB", "")
+	fs.StringVar(&o.Disk, "disk", "20GiB", "")
+	fs.DurationVar(&o.Timeout, "timeout", 10*time.Minute, "")
+	if err := fs.Parse(args); err != nil || fs.NArg() > 0 {
+		return o, errors.New(createUsage)
+	}
+	return o, nil
 }

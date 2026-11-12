@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/linkrjr/infrastructure/internal/stack"
 	"github.com/linkrjr/infrastructure/internal/swarm"
@@ -24,6 +25,15 @@ func fakeSwarm(t *testing.T, limaErr error) (limaChecks, clusterCalls *int) {
 }
 
 type countingCluster struct{ calls *int }
+
+// createdWith records the options of the last Create call.
+var createdWith swarm.Options
+
+func (c countingCluster) Create(_ context.Context, o swarm.Options, _ io.Writer) error {
+	*c.calls++
+	createdWith = o
+	return nil
+}
 
 func (c countingCluster) Status(context.Context, io.Writer) error { *c.calls++; return nil }
 func (c countingCluster) Delete(context.Context, io.Writer) error { *c.calls++; return nil }
@@ -73,9 +83,40 @@ func TestSwarmUnknownSubcommandFails(t *testing.T) {
 	}
 }
 
-func TestSwarmCreateStartAndStopAreNotImplementedYet(t *testing.T) {
+func TestSwarmCreateWithoutFlagsUsesTheDefaults(t *testing.T) {
+	_, calls := fakeSwarm(t, nil)
+	if code, _, errOut := run("swarm", "create"); code != 0 || *calls != 1 {
+		t.Fatalf("code=%d calls=%d stderr=%q", code, *calls, errOut)
+	}
+	want := swarm.Options{Managers: 1, Workers: 2, CPUs: 2, Memory: "2GiB", Disk: "20GiB", Timeout: 10 * time.Minute}
+	if createdWith != want {
+		t.Errorf("options = %+v", createdWith)
+	}
+}
+
+func TestSwarmCreatePassesTheFlagsToTheCluster(t *testing.T) {
 	fakeSwarm(t, nil)
-	for _, sub := range []string{"create", "start", "stop"} {
+	code, _, errOut := run("swarm", "create", "--managers", "3", "--workers", "0", "--cpus", "4", "--memory", "512MiB", "--disk", "10GiB", "--timeout", "30s")
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	want := swarm.Options{Managers: 3, Workers: 0, CPUs: 4, Memory: "512MiB", Disk: "10GiB", Timeout: 30 * time.Second}
+	if createdWith != want {
+		t.Errorf("options = %+v", createdWith)
+	}
+}
+
+func TestSwarmCreateWithAnUnknownFlagFailsWithUsage(t *testing.T) {
+	_, calls := fakeSwarm(t, nil)
+	code, _, errOut := run("swarm", "create", "--nope")
+	if code != 1 || !strings.HasPrefix(errOut, "devstack: usage: devstack swarm create") || *calls != 0 {
+		t.Errorf("code=%d calls=%d stderr=%q", code, *calls, errOut)
+	}
+}
+
+func TestSwarmStartAndStopAreNotImplementedYet(t *testing.T) {
+	fakeSwarm(t, nil)
+	for _, sub := range []string{"start", "stop"} {
 		code, _, errOut := run("swarm", sub)
 		if code != 1 || !strings.Contains(errOut, "not implemented yet") {
 			t.Errorf("%s: code=%d stderr=%q", sub, code, errOut)
