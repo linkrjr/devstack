@@ -1,12 +1,12 @@
 ---
 title: `devstack swarm` command, Lima checks, status and delete
-status: todo
+status: done
 created-at: 2026-11-12
 ---
 
 # Intent: `devstack swarm` command, Lima checks, status and delete
 
-Author: Ronaldo Gomes. Status: todo
+Author: Ronaldo Gomes. Status: done
 
 ## Problem
 devstack has no way to manage a local multi-node Docker Swarm on Lima VMs (spec: docs/specs/devstack-swarm-lima.md). Every later swarm task needs a shared foundation: the `swarm` command group, the Lima prerequisite check, a way to find the cluster's VMs and their states, and a recorded node count.

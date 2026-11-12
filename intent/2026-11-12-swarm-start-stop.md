@@ -1,12 +1,12 @@
 ---
 title: `devstack swarm start` and `swarm stop`
-status: todo
+status: done
 created-at: 2026-11-12
 ---
 
 # Intent: `devstack swarm start` and `swarm stop`
 
-Author: Ronaldo Gomes. Status: todo
+Author: Ronaldo Gomes. Status: done
 
 ## Problem
 Lima VMs do not come back after a Mac reboot, and users want to free memory without losing the cluster (spec: docs/specs/devstack-swarm-lima.md).

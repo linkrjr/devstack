@@ -1,12 +1,12 @@
 ---
 title: `swarm create` on an existing cluster
-status: todo
+status: done
 created-at: 2026-11-12
 ---
 
 # Intent: `swarm create` on an existing cluster
 
-Author: Ronaldo Gomes. Status: todo
+Author: Ronaldo Gomes. Status: done
 
 ## Problem
 `swarm create` must be safe to re-run: a no-op on a healthy cluster, finish a half-built one, and refuse when the shape differs or VMs are stopped (spec: docs/specs/devstack-swarm-lima.md).

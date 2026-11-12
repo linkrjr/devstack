@@ -1,12 +1,12 @@
 ---
 title: `devstack swarm create` builds a new cluster
-status: todo
+status: done
 created-at: 2026-11-12
 ---
 
 # Intent: `devstack swarm create` builds a new cluster
 
-Author: Ronaldo Gomes. Status: todo
+Author: Ronaldo Gomes. Status: done
 
 ## Problem
 Developers need one command that creates Lima VMs, installs Docker, forms a Swarm and gives them a docker context (spec: docs/specs/devstack-swarm-lima.md).
