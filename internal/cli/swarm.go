@@ -16,6 +16,8 @@ type swarmCluster interface {
 	Status(ctx context.Context, w io.Writer) error
 	Delete(ctx context.Context, w io.Writer) error
 	Create(ctx context.Context, o swarm.Options, w io.Writer) error
+	Start(ctx context.Context, timeout time.Duration, w io.Writer) error
+	Stop(ctx context.Context, w io.Writer) error
 }
 
 // Swapped in tests.
@@ -37,9 +39,7 @@ func swarmCommand(args []string, stdout io.Writer) error {
 	}
 	sub := args[0]
 	switch sub {
-	case "start", "stop":
-		return fmt.Errorf("swarm %s is not implemented yet", sub)
-	case "status", "delete", "create":
+	case "status", "delete", "create", "start", "stop":
 	default:
 		return fmt.Errorf("unknown swarm command %q\n%s", sub, swarmUsage)
 	}
@@ -50,6 +50,14 @@ func swarmCommand(args []string, stdout io.Writer) error {
 	switch sub {
 	case "status":
 		return cluster.Status(context.Background(), stdout)
+	case "start":
+		timeout, err := parseStartFlags(args[1:])
+		if err != nil {
+			return err
+		}
+		return cluster.Start(context.Background(), timeout, stdout)
+	case "stop":
+		return cluster.Stop(context.Background(), stdout)
 	case "create":
 		o, err := parseCreateFlags(args[1:])
 		if err != nil {
@@ -76,4 +84,16 @@ func parseCreateFlags(args []string) (swarm.Options, error) {
 		return o, errors.New(createUsage)
 	}
 	return o, nil
+}
+
+const startUsage = "usage: devstack swarm start [--timeout DURATION]"
+
+func parseStartFlags(args []string) (time.Duration, error) {
+	fs := flag.NewFlagSet("swarm start", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	timeout := fs.Duration("timeout", 10*time.Minute, "")
+	if err := fs.Parse(args); err != nil || fs.NArg() > 0 {
+		return 0, errors.New(startUsage)
+	}
+	return *timeout, nil
 }

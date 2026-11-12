@@ -35,6 +35,17 @@ func (c countingCluster) Create(_ context.Context, o swarm.Options, _ io.Writer)
 	return nil
 }
 
+// startedWith records the timeout of the last Start call.
+var startedWith time.Duration
+
+func (c countingCluster) Start(_ context.Context, timeout time.Duration, _ io.Writer) error {
+	*c.calls++
+	startedWith = timeout
+	return nil
+}
+
+func (c countingCluster) Stop(context.Context, io.Writer) error { *c.calls++; return nil }
+
 func (c countingCluster) Status(context.Context, io.Writer) error { *c.calls++; return nil }
 func (c countingCluster) Delete(context.Context, io.Writer) error { *c.calls++; return nil }
 
@@ -114,13 +125,35 @@ func TestSwarmCreateWithAnUnknownFlagFailsWithUsage(t *testing.T) {
 	}
 }
 
-func TestSwarmStartAndStopAreNotImplementedYet(t *testing.T) {
+func TestSwarmStartWithoutFlagsUsesATenMinuteTimeout(t *testing.T) {
+	_, calls := fakeSwarm(t, nil)
+	if code, _, errOut := run("swarm", "start"); code != 0 || *calls != 1 {
+		t.Fatalf("code=%d calls=%d stderr=%q", code, *calls, errOut)
+	}
+	if startedWith != 10*time.Minute {
+		t.Errorf("timeout = %s", startedWith)
+	}
+}
+
+func TestSwarmStartPassesTheTimeoutFlag(t *testing.T) {
 	fakeSwarm(t, nil)
-	for _, sub := range []string{"start", "stop"} {
-		code, _, errOut := run("swarm", sub)
-		if code != 1 || !strings.Contains(errOut, "not implemented yet") {
-			t.Errorf("%s: code=%d stderr=%q", sub, code, errOut)
-		}
+	if code, _, errOut := run("swarm", "start", "--timeout", "45s"); code != 0 || startedWith != 45*time.Second {
+		t.Errorf("code=%d timeout=%s stderr=%q", code, startedWith, errOut)
+	}
+}
+
+func TestSwarmStartWithAnUnknownFlagFailsWithUsage(t *testing.T) {
+	_, calls := fakeSwarm(t, nil)
+	code, _, errOut := run("swarm", "start", "--nope")
+	if code != 1 || !strings.HasPrefix(errOut, "devstack: usage: devstack swarm start") || *calls != 0 {
+		t.Errorf("code=%d calls=%d stderr=%q", code, *calls, errOut)
+	}
+}
+
+func TestSwarmStopRunsTheClusterStop(t *testing.T) {
+	_, calls := fakeSwarm(t, nil)
+	if code, _, errOut := run("swarm", "stop"); code != 0 || *calls != 1 {
+		t.Errorf("code=%d calls=%d stderr=%q", code, *calls, errOut)
 	}
 }
 
