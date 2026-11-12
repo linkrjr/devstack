@@ -42,11 +42,13 @@ func (c *Cluster) resume(ctx context.Context, o Options, vms []VM, w io.Writer) 
 	if len(stopped) > 0 {
 		return fmt.Errorf("stopped nodes: %s: run `devstack swarm start` first", strings.Join(stopped, ", "))
 	}
+	// Swarm keeps listing the node of a VM deleted by hand as Ready for a few
+	// seconds, so a missing VM is never healthy whatever `node ls` says.
 	pending, err := c.notReady(ctx)
 	if err != nil {
 		return err
 	}
-	if len(pending) == 0 {
+	if len(byName) == len(nodes) && len(pending) == 0 {
 		fmt.Fprintln(w, "the swarm cluster already exists and is healthy")
 		return c.Status(ctx, w)
 	}
@@ -99,8 +101,8 @@ func (c *Cluster) repair(ctx context.Context, o Options, nodes []node, vms []VM,
 	firstBooted := false
 	for _, n := range nodes {
 		_, exists := byName[n.name]
-		_, joined := states[n.name]
-		if exists && (joined || n.name == mgr) {
+		state, listed := states[n.name]
+		if exists && (state == "ready" || n.name == mgr) {
 			continue
 		}
 		if !exists {
@@ -108,8 +110,13 @@ func (c *Cluster) repair(ctx context.Context, o Options, nodes []node, vms []VM,
 				return err
 			}
 			firstBooted = firstBooted || n.name == first
-			if joined {
-				c.forget(ctx, mgr, n, w)
+		} else if listed {
+			// The VM is up but the swarm lists it Down: drop its old membership.
+			c.Lima(ctx, "shell", n.name, "sudo", "docker", "swarm", "leave", "--force")
+		}
+		if listed {
+			if err := c.forget(ctx, mgr, n); err != nil {
+				return err
 			}
 		}
 		tok := worker
@@ -133,14 +140,17 @@ func (c *Cluster) repair(ctx context.Context, o Options, nodes []node, vms []VM,
 	return c.Status(ctx, w)
 }
 
-// forget removes the stale (Down) entry a deleted VM left in the swarm, so the
-// recreated node does not appear twice. Managers are demoted first. Best
-// effort: a failure only leaves the stale entry behind.
-func (c *Cluster) forget(ctx context.Context, mgr string, n node, w io.Writer) {
+// forget removes the stale entry a deleted or broken node left in the swarm, so
+// the node does not appear twice once it joins again. Managers are demoted
+// first.
+func (c *Cluster) forget(ctx context.Context, mgr string, n node) error {
 	if n.role == roleManager {
-		c.Lima(ctx, "shell", mgr, "sudo", "docker", "node", "demote", n.name)
+		if _, err := c.Lima(ctx, "shell", mgr, "sudo", "docker", "node", "demote", n.name); err != nil {
+			return fmt.Errorf("cannot demote the stale manager %s: %w", n.name, err)
+		}
 	}
 	if _, err := c.Lima(ctx, "shell", mgr, "sudo", "docker", "node", "rm", "--force", n.name); err != nil {
-		fmt.Fprintf(w, "cannot remove the stale entry of %s: %v\n", n.name, err)
+		return fmt.Errorf("cannot remove the stale entry of %s: %w", n.name, err)
 	}
+	return nil
 }
