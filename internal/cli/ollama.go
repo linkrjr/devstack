@@ -25,7 +25,11 @@ func realListModels(ctx context.Context, dir string, sp config.Resolved) ([]stac
 	if sp.Host {
 		return stack.HostModels(ctx, sp.Values.Port["api"])
 	}
-	return stack.ForDir(dir).Models(ctx)
+	specs := []config.Resolved{sp}
+	if err := expose(specs, dir); err != nil {
+		return nil, err
+	}
+	return stack.ForDir(dir).Models(ctx, specs[0])
 }
 
 func realPullModels(ctx context.Context, dir string, sp config.Resolved, models []string, progress io.Writer) error {

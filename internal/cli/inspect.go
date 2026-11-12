@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/signal"
 	"slices"
@@ -83,15 +84,49 @@ func projectServices() ([]projectService, error) {
 	if err != nil {
 		return nil, err
 	}
+	var recorded map[string]stack.Settings
+	if _, ok := states["floci"]; ok {
+		if recorded, err = settingsOf(context.Background(), dir); err != nil {
+			return nil, err
+		}
+	}
 	var out []projectService
 	for _, r := range resolved {
 		// Replication is a startup choice the config file may not record, so
 		// the running reader is what says the service is replicating.
 		r.Replica = r.Service.Replica != nil && hasContainers(cs, []string{r.Service.Replica.Reader.Name})
 		r.Host = onHost[r.Service.Name]
+		useRecordedFloci(&r, recorded)
 		out = append(out, projectService{r, states[r.Service.Name]})
 	}
+	resolvedOut := make([]config.Resolved, len(out))
+	for i := range out {
+		resolvedOut[i] = out[i].Resolved
+	}
+	if err := expose(resolvedOut, dir); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Resolved = resolvedOut[i]
+	}
 	return out, nil
+}
+
+// useRecordedFloci sets a floci selection to the cloud and regions its
+// containers were started with, keeping the version, ports and credentials
+// they recorded. The config file may say otherwise, or nothing.
+func useRecordedFloci(r *config.Resolved, recorded map[string]stack.Settings) {
+	st, ok := recorded[r.Service.Name]
+	if !ok || st.Cloud == "" || r.Service.Cloud == "" {
+		return
+	}
+	if _, known := catalog.CloudByName(st.Cloud); !known || len(st.Regions) != 2 {
+		return
+	}
+	r.SetFloci(st.Cloud, st.Regions, st.MultiRegion)
+	r.Version = st.Version
+	maps.Copy(r.Values.Port, st.Ports)
+	maps.Copy(r.Values.Cred, st.Credentials)
 }
 
 // noContainersOr is err, except that a project with no containers has
@@ -117,12 +152,7 @@ func hostState(r config.Resolved) string {
 // running, starting, unhealthy or stopped. Containers that belong to no
 // catalog service are ignored.
 func serviceStates(cs []stack.Container) map[string]string {
-	owner := map[string]string{}
-	for _, s := range catalog.All() {
-		for _, c := range s.Active(true) {
-			owner[c.Name] = s.Name
-		}
-	}
+	owner := containerOwners(cs)
 	// running, starting, unhealthy, stopped counts per service.
 	type tally struct{ running, starting, unhealthy, stopped int }
 	tallies := map[string]*tally{}
@@ -164,6 +194,24 @@ func serviceStates(cs []stack.Container) map[string]string {
 		}
 	}
 	return out
+}
+
+// containerOwners maps each container of cs that belongs to a catalog
+// service to that service's name.
+func containerOwners(cs []stack.Container) map[string]string {
+	owner := map[string]string{}
+	for _, s := range catalog.All() {
+		for _, c := range s.Active(true) {
+			owner[c.Name] = s.Name
+		}
+	}
+	for _, c := range cs {
+		// floci's containers are named after the regions it was started with.
+		if catalog.IsFlociContainer(c.Service) {
+			owner[c.Service] = "floci"
+		}
+	}
+	return owner
 }
 
 func status(args []string, stdout io.Writer) error {
@@ -220,7 +268,7 @@ func env(args []string, stdout io.Writer) error {
 
 // envLine is KEY=VALUE for a .env file, quoted only when the value would be misread.
 func envLine(key, value string) string {
-	if !strings.ContainsAny(value, " \t#'\"$\\`") {
+	if !strings.ContainsAny(value, " \t#'\"$\\`;") {
 		return key + "=" + value
 	}
 	if !strings.Contains(value, "'") {
@@ -246,11 +294,19 @@ func logs(args []string, stdout io.Writer) error {
 		return err
 	}
 	var containerNames []string
+	owner := containerOwners(cs)
 	for _, s := range svcs {
 		for _, c := range s.Service.Active(true) {
-			// A reader exists only in projects started with replication.
-			if c.Role != "reader" || hasContainers(cs, []string{c.Name}) {
+			// A reader exists only in projects started with replication, and
+			// floci's containers are named after the regions it runs.
+			if (c.Role != "reader" && s.Service.Cloud == "") || hasContainers(cs, []string{c.Name}) {
 				containerNames = append(containerNames, c.Name)
+			}
+		}
+		// floci's containers depend on how it was started.
+		for _, c := range cs {
+			if owner[c.Service] == s.Service.Name && !slices.Contains(containerNames, c.Service) {
+				containerNames = append(containerNames, c.Service)
 			}
 		}
 	}

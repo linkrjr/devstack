@@ -14,11 +14,12 @@ import (
 )
 
 // ollamaAPI is the HTTP API of one Ollama server, e.g. http://localhost:11434.
-// A container Ollama publishes the same port on the host, so it works for both.
-type ollamaAPI struct{ base string }
+// host, when set, is sent as the Host header, so the proxy can be dialled on
+// loopback without resolving its hostname.
+type ollamaAPI struct{ base, host string }
 
 // hostOllama is the Ollama listening on the host's port.
-func hostOllama(port int) ollamaAPI { return ollamaAPI{"http://localhost:" + strconv.Itoa(port)} }
+func hostOllama(port int) ollamaAPI { return ollamaAPI{base: "http://localhost:" + strconv.Itoa(port)} }
 
 // HostOllamaReachable reports whether an Ollama answers on the host's port.
 func HostOllamaReachable(ctx context.Context, port int) bool {
@@ -34,6 +35,9 @@ func (o ollamaAPI) do(ctx context.Context, method, path string, body any) (*http
 	req, err := http.NewRequestWithContext(ctx, method, o.base+path, payload)
 	if err != nil {
 		return nil, err
+	}
+	if o.host != "" {
+		req.Host = o.host
 	}
 	return http.DefaultClient.Do(req)
 }

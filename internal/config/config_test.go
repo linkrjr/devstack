@@ -109,7 +109,7 @@ func TestResolveRejectsUnknownCommandLineNamesListingValidOnes(t *testing.T) {
 	if err == nil {
 		t.Fatal("want an error")
 	}
-	for _, want := range []string{"cassandra", "oracle", "floci-aws", "forgejo"} {
+	for _, want := range []string{"cassandra", "oracle", "floci", "forgejo"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q should mention %q", err, want)
 		}

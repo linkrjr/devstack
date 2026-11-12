@@ -76,9 +76,22 @@ func up(args []string, stdout io.Writer) error {
 			return err
 		}
 		for i := range specs {
-			specs[i].Replica = slices.Contains(subs["replica"], specs[i].Service.Name)
-			specs[i].Host = slices.Contains(subs["host"], specs[i].Service.Name)
+			name := specs[i].Service.Name
+			specs[i].Replica = slices.Contains(subs["replica"], name)
+			specs[i].Host = slices.Contains(subs["host"], name)
+			if specs[i].Service.Cloud != "" {
+				cloud := catalog.CloudNames()[0]
+				for _, c := range catalog.CloudNames() {
+					if slices.Contains(subs[cloudKey(c)], name) {
+						cloud = c
+					}
+				}
+				specs[i].SetFloci(cloud, nil, slices.Contains(subs["multi_region"], name))
+			}
 		}
+	}
+	if err := expose(specs, dir); err != nil {
+		return err
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)

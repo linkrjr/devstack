@@ -32,6 +32,7 @@ func TestEveryCatalogServiceBecomesHealthy(t *testing.T) {
 			for name, port := range sp.Values.Port {
 				sp.Values.Port[name] = port + 20000 // stay clear of services already running on the defaults
 			}
+			sp.Expose("itest-"+svc.Name, 80)
 			s := Stack{Name: "devstack-itest-" + svc.Name, run: execDocker}
 			file, err := Definition(s.Name, []config.Resolved{sp})
 			if err != nil {
@@ -320,18 +321,15 @@ func TestLogstashForwardsABeatsEventToElasticsearchAndTheLogs(t *testing.T) {
 	marker := fmt.Sprintf("devstackmarker%d", time.Now().UnixNano())
 	sendBeatsEvent(t, fmt.Sprintf("127.0.0.1:%d", sp.Values.Port["logstash"]), marker)
 
-	search := fmt.Sprintf("http://127.0.0.1:%d/_search?q=message:%s", sp.Values.Port["elasticsearch"], marker)
+	// Elasticsearch publishes no host port (the proxy serves it), so search from inside.
+	search := fmt.Sprintf("http://localhost:9200/_search?q=message:%s", marker)
 	deadline := time.Now().Add(60 * time.Second)
 	inElasticsearch, inLogs := false, false
 	for time.Now().Before(deadline) && !(inElasticsearch && inLogs) {
 		time.Sleep(2 * time.Second)
-		if req, err := http.NewRequest(http.MethodGet, search, nil); err == nil {
-			req.SetBasicAuth("elastic", sp.Values.Cred["password"])
-			if resp, err := http.DefaultClient.Do(req); err == nil {
-				body, _ := io.ReadAll(resp.Body)
-				resp.Body.Close()
-				inElasticsearch = strings.Contains(string(body), `"value":1`)
-			}
+		var body bytes.Buffer
+		if s.Compose(ctx, nil, &body, io.Discard, "exec", "-T", "elasticsearch", "curl", "-fs", "-u", "elastic:"+sp.Values.Cred["password"], search) == nil {
+			inElasticsearch = strings.Contains(body.String(), `"value":1`)
 		}
 		var logs bytes.Buffer
 		_ = s.Compose(ctx, file, &logs, &logs, "logs", "--no-color", "logstash")
@@ -352,9 +350,9 @@ func TestUpPullsOllamaModelsOnceAndKeepsThemAcrossDown(t *testing.T) {
 	}
 	const tiny = "all-minilm" // ~45 MB; needs network access to the Ollama registry
 	sp := spec(t, "ollama")
-	sp.Values.Port["api"] += 20000
+	sp.Expose("itest-ollama-models", 80)
 	sp.Values.Models = []string{tiny}
-	s := Stack{Name: "devstack-itest-ollama-models", run: execDocker}
+	s := Stack{Name: "devstack-itest-ollama-models", Host: "itest-ollama-models", run: execDocker}
 	file, err := Definition(s.Name, []config.Resolved{sp})
 	if err != nil {
 		t.Fatal(err)
@@ -368,14 +366,14 @@ func TestUpPullsOllamaModelsOnceAndKeepsThemAcrossDown(t *testing.T) {
 	if !strings.Contains(first.String(), "pulling "+tiny) {
 		t.Errorf("first up did not pull the model:\n%s", first.String())
 	}
-	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/api/tags", sp.Values.Port["api"]))
-	if err != nil {
-		t.Fatal(err)
+	// Served through the proxy, which picks up new containers within a few seconds.
+	var models []Model
+	for i := 0; i < 10 && len(models) == 0; i++ {
+		time.Sleep(time.Second)
+		models, err = s.Models(ctx, sp)
 	}
-	tags, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if !strings.Contains(string(tags), tiny) {
-		t.Errorf("model %s not served by the API: %s", tiny, tags)
+	if err != nil || len(models) == 0 || !strings.HasPrefix(models[0].Name, tiny) {
+		t.Errorf("model %s not served by the API: %v, %v", tiny, models, err)
 	}
 
 	// Down without --volumes keeps the model; the next up must not download it again.
@@ -465,5 +463,56 @@ func TestSettingsReadBackWhatTheContainersWereStartedWith(t *testing.T) {
 	}
 	if st := got["redis"]; st.Version != sp.Version || st.Ports["redis"] != 26391 {
 		t.Errorf("Settings = %+v, want version %s and redis port 26391", got, sp.Version)
+	}
+}
+
+// viaProxy GETs path from host through the proxy on port 80, retrying while
+// the proxy picks the route up.
+func viaProxy(t *testing.T, host, path string) (int, string) {
+	t.Helper()
+	var code int
+	var body []byte
+	for i := 0; i < 15; i++ {
+		req, _ := http.NewRequest(http.MethodGet, "http://127.0.0.1"+path, nil)
+		req.Host = host
+		// A fresh connection each time: the proxy may have been recreated by an earlier test.
+		client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
+		if resp, err := client.Do(req); err == nil {
+			body, _ = io.ReadAll(resp.Body)
+			resp.Body.Close()
+			if code = resp.StatusCode; code != http.StatusNotFound {
+				break
+			}
+		}
+		time.Sleep(time.Second)
+	}
+	return code, string(body)
+}
+
+func TestFlociRunsEachCloudInTwoRegionsBehindTheProxy(t *testing.T) {
+	ctx := context.Background()
+	if err := CheckDocker(ctx); err != nil {
+		t.Skip(err)
+	}
+	health := map[string]string{"aws": "/_floci/init", "gcp": "/_floci-gcp/health", "azure": "/_floci/health"}
+	for _, cloud := range catalog.CloudNames() {
+		t.Run(cloud, func(t *testing.T) {
+			project := "itest-floci-" + cloud
+			sp := spec(t, "floci")
+			sp.SetFloci(cloud, nil, true)
+			sp.Expose(project, 80)
+			s := Stack{Name: "devstack-" + project, Host: project, run: execDocker}
+			t.Cleanup(func() { _ = s.Down(ctx, true, io.Discard, io.Discard) })
+			var out bytes.Buffer
+			if err := s.Up(ctx, []config.Resolved{sp}, 3*time.Minute, &out); err != nil {
+				t.Fatalf("%v\n%s", err, out.String())
+			}
+			for _, region := range sp.Service.Regions {
+				host := region + ".floci." + project + ".localhost"
+				if code, body := viaProxy(t, host, health[cloud]); code != http.StatusOK {
+					t.Errorf("%s: %d %s", host, code, body)
+				}
+			}
+		})
 	}
 }

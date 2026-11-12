@@ -11,6 +11,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/linkrjr/infrastructure/internal/catalog"
+	"github.com/linkrjr/infrastructure/internal/config"
 	"github.com/linkrjr/infrastructure/internal/stack"
 )
 
@@ -62,6 +63,18 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// expose fills in the proxy hostnames of specs for the project in dir.
+func expose(specs []config.Resolved, dir string) error {
+	global, err := config.LoadGlobal()
+	if err != nil {
+		return err
+	}
+	for i := range specs {
+		specs[i].Expose(stack.ProxyLabel(dir), global.Proxy.Port)
+	}
+	return nil
+}
+
 func usage(w io.Writer) {
 	names := make([]string, 0, len(commands))
 	for n := range commands {
@@ -73,19 +86,40 @@ func usage(w io.Writer) {
 
 func list(_ []string, stdout io.Writer) error {
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "NAME\tVERSION\tPORTS\tDESCRIPTION")
+	fmt.Fprintln(tw, "NAME\tVERSION\tPORTS\tHOSTS\tDESCRIPTION")
 	for _, s := range catalog.All() {
 		var ports []string
-		for _, p := range s.Ports() {
-			ports = append(ports, strconv.Itoa(p.Host))
-		}
-		portCol := strings.Join(ports, ",")
-		if s.Replica != nil {
-			for _, p := range s.Replica.Reader.Ports {
-				portCol += fmt.Sprintf(" (%d only with replica)", p.Host)
+		for _, c := range s.Containers {
+			for _, p := range c.Ports {
+				ports = append(ports, strconv.Itoa(p.Host))
 			}
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", s.Name, s.Version, portCol, s.Description)
+		var notes []string
+		if s.Replica != nil {
+			for _, p := range s.Replica.Reader.Ports {
+				ports = append(ports, strconv.Itoa(p.Host))
+				notes = append(notes, fmt.Sprintf(" (%d only with replica)", p.Host))
+			}
+		}
+		if s.Host != nil {
+			for _, p := range s.Host.Ports {
+				ports = append(ports, strconv.Itoa(p.Host))
+				notes = append(notes, fmt.Sprintf(" (%d only on the host)", p.Host))
+			}
+		}
+		portCol := strings.Join(ports, ",") + strings.Join(notes, "")
+		if portCol == "" {
+			portCol = "-"
+		}
+		var hosts []string
+		for _, r := range s.Routes() {
+			hosts = append(hosts, catalog.HostName(r.Sub, "<project>"))
+		}
+		hostCol := strings.Join(hosts, ",")
+		if hostCol == "" {
+			hostCol = "-"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", s.Name, s.Version, portCol, hostCol, s.Description)
 	}
 	return tw.Flush()
 }

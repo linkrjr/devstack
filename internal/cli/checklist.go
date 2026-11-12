@@ -14,16 +14,27 @@ import (
 
 // subOption is a choice shown under a service once the service is checked.
 // key groups the services that ticked it in the map interactiveChoose returns.
-type subOption struct{ key, label string }
+// Options sharing a group are radio buttons: exactly one is ticked, the
+// first when the service is checked.
+type subOption struct{ key, label, group string }
+
+// cloudKey is the sub-option key of floci's cloud choice.
+func cloudKey(cloud string) string { return "cloud:" + cloud }
 
 // subOptions are the options a service offers, driven by its catalog entry.
 func subOptions(s catalog.Service) []subOption {
 	var subs []subOption
+	if s.Cloud != "" {
+		for _, c := range catalog.Clouds() {
+			subs = append(subs, subOption{cloudKey(c.Name), c.Label, "cloud"})
+		}
+		subs = append(subs, subOption{key: "multi_region", label: "run two regions"})
+	}
 	if s.Replica != nil {
-		subs = append(subs, subOption{"replica", "setup read-write replication"})
+		subs = append(subs, subOption{key: "replica", label: "setup read-write replication"})
 	}
 	if s.Host != nil {
-		subs = append(subs, subOption{"host", "use " + strings.ToUpper(s.Name[:1]) + s.Name[1:] + " running on the host"})
+		subs = append(subs, subOption{key: "host", label: "use " + strings.ToUpper(s.Name[:1]) + s.Name[1:] + " running on the host"})
 	}
 	return subs
 }
@@ -107,7 +118,11 @@ func runChecklist(in io.Reader, out io.Writer, svcs []catalog.Service, width int
 				if ticked[[2]string{name, r.sub.key}] {
 					c = 'x'
 				}
-				text = fmt.Sprintf("%c     [%c] %s", p, c, r.sub.label)
+				box := "[%c]"
+				if r.sub.group != "" {
+					box = "(%c)"
+				}
+				text = fmt.Sprintf("%c     "+box+" %s", p, c, r.sub.label)
 			}
 			fmt.Fprint(out, fit(text, width), "\r\n")
 		}
@@ -131,14 +146,29 @@ func runChecklist(in io.Reader, out io.Writer, svcs []catalog.Service, width int
 				r := rows[cursor]
 				if r.sub != nil {
 					key := [2]string{svcs[r.svc].Name, r.sub.key}
-					ticked[key] = !ticked[key]
+					if r.sub.group == "" {
+						ticked[key] = !ticked[key]
+						break
+					}
+					for _, o := range subOptions(svcs[r.svc]) {
+						if o.group == r.sub.group {
+							delete(ticked, [2]string{svcs[r.svc].Name, o.key})
+						}
+					}
+					ticked[key] = true
 					break
 				}
 				checked[r.svc] = !checked[r.svc]
 				// The cursor is on the parent, so it stays valid when the sub-rows
-				// hide; unchecking also clears their ticks.
+				// hide; unchecking also clears their ticks, and checking ticks the
+				// first option of each group.
+				groups := map[string]bool{}
 				for _, o := range subOptions(svcs[r.svc]) {
 					delete(ticked, [2]string{svcs[r.svc].Name, o.key})
+					if checked[r.svc] && o.group != "" && !groups[o.group] {
+						groups[o.group] = true
+						ticked[[2]string{svcs[r.svc].Name, o.key}] = true
+					}
 				}
 				rows = visibleRows(svcs, checked)
 			case k[0] == '\r' || k[0] == '\n':

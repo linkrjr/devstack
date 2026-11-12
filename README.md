@@ -1,6 +1,6 @@
 # devstack
 
-`devstack` starts the backing services a project needs (databases, queues, mail, AWS emulation, secrets, git hosting) in Docker, one stack per project folder, and prints how to connect to them.
+`devstack` starts the backing services a project needs (databases, queues, mail, AWS, GCP or Azure emulation, secrets, git hosting) in Docker, one stack per project folder, and prints how to connect to them. Web UIs and HTTP APIs are served by hostname, such as `http://kibana.myapp.localhost`, through one shared proxy.
 
 ## Requirements
 
@@ -25,9 +25,9 @@ Run `devstack` from the project folder. Commands act only on that folder's stack
 
 | Command | What it does |
 |---|---|
-| `devstack list` | Prints each catalog service with its default version, host ports and description. Does not need Docker. |
+| `devstack list` | Prints each catalog service with its default version, host ports, proxy hostnames and description. Does not need Docker. |
 | `devstack up [--timeout 120s] [service...]` | Starts the named services, or the services in `devstack.yaml`, or the ones you pick in the checklist. Waits for health checks and prints connection details. |
-| `devstack down [--volumes]` | Stops and removes the project's containers. Data is kept unless `--volumes` is given. |
+| `devstack down [--volumes]` | Stops and removes the project's containers. Data is kept unless `--volumes` is given. Removes the shared proxy once no project needs it. |
 | `devstack status` | Lists the project's services with their state (`running`, `starting`, `unhealthy`, `stopped`) and connection details. |
 | `devstack env` | Prints `KEY=VALUE` lines for the project's services, for a `.env` file. |
 | `devstack logs [service...]` | Follows the logs of the named services, or of all the project's services. Ctrl-C stops. |
@@ -44,15 +44,15 @@ Every error exits with status 1 and a `devstack:` message.
 2. Otherwise, services listed in `devstack.yaml` in the current folder. The file is not searched for in parent folders.
 3. Otherwise, an interactive checklist. Up and down arrows move, space toggles, enter confirms, and Esc or Ctrl-C cancels. Confirming with nothing checked starts nothing. The checklist needs a terminal on stdin.
 
-   Checking `postgres` or `mysql` shows an indented `setup read-write replication` row right under it. The row is a cursor stop, and space ticks it. Checking `ollama` shows `use Ollama running on the host` (see [Ollama on the host](#ollama-on-the-host)). Unchecking the service hides the row and clears the tick. Ticked rows apply as soon as you confirm, with no further questions.
+   Checking `postgres` or `mysql` shows an indented `setup read-write replication` row right under it. The row is a cursor stop, and space ticks it. Checking `ollama` shows `use Ollama running on the host` (see [Ollama on the host](#ollama-on-the-host)). Checking `floci` shows `(x) AWS`, `( ) GCP` and `( ) Azure`, of which exactly one is picked (AWS at first, space picks another), and `[ ] run two regions` (see [Cloud emulator: floci](#cloud-emulator-floci)). Unchecking the service hides the rows and clears the ticks. Ticked rows apply as soon as you confirm, with no further questions.
 
 If `devstack.yaml` exists but lists no services, `up` fails instead of showing the checklist.
 
 Unknown service names fail before anything starts. The error lists the unknown names and the valid ones.
 
-`up` runs in this order: check Docker, validate the config and names, check host ports, check the host Ollama (if any), pull missing images, start the services, wait for health, pull Ollama models, print connection details.
+`up` runs in this order: check Docker, validate the config and names, check host ports and the proxy, check the host Ollama (if any), pull missing images, start the services, wait for health, attach the proxy, pull Ollama models, print connection details.
 
-- A host port that is already in use, or that two services both want, fails `up` before anything starts. The error names the port, the service and the `devstack.yaml` key to change.
+- A host port that is already in use, or that two services both want, fails `up` before anything starts. The error names the port, the service and the `devstack.yaml` key to change. The proxy port is checked too, unless the proxy already has it.
 - `up` only reports success once every started service is healthy and every Ollama model is pulled. Image and model pulls do not count toward the timeout. `--timeout` (a Go duration such as `90s` or `5m`) limits the health wait and the host Ollama checks, and defaults to 120s.
 - If a service is not healthy in time, `up` names it, and suggests `devstack logs <service>` and checking Docker's memory allocation. For a service with a read replica, it says whether the writer, the reader or both.
 - Ctrl-C during `up` leaves started containers running and exits with an error. Run `devstack down` to stop them.
@@ -78,7 +78,7 @@ services:
 
 - `services` names catalog services. A service with no settings can be written as `redis:` with nothing after it.
 - Each service accepts `version`, `ports` and `credentials`. Port and credential keys are the names in the table below. Quote versions so YAML reads them as text.
-- `replica` is accepted only by `postgres` and `mysql`, and `models` and `host` only by `ollama`. See [Read replicas](#read-replicas), [Ollama models](#ollama-models) and [Ollama on the host](#ollama-on-the-host).
+- `replica` is accepted only by `postgres` and `mysql`, `models` and `host` only by `ollama`, and `cloud`, `multi_region` and `regions` only by `floci`. See [Read replicas](#read-replicas), [Ollama models](#ollama-models), [Ollama on the host](#ollama-on-the-host) and [Cloud emulator: floci](#cloud-emulator-floci).
 - Unknown keys, bad YAML, more than one YAML document, unknown services, unknown port or credential names, empty values, and out-of-range ports (1-65535) fail the command before anything starts.
 - `elk`: the `user` credential cannot be overridden. The `password` must be at least 6 characters and contain no whitespace.
 - `forgejo`: the `password` must be at least 8 characters.
@@ -90,6 +90,7 @@ services:
 
 - `version`, `ports` and `credentials` are listed only where they differ from the catalog defaults. A service that uses only defaults is written as `name:`.
 - `replica: true` is set for a service that runs a reader.
+- `floci` gets the `cloud`, `regions` and `multi_region` it was started with, each only where it differs from the default.
 - `models` lists the models the project's Ollama has now. While the `ollama` container is still starting or unhealthy it cannot be asked, so `models` stays as the existing `devstack.yaml` (or the default) has it. A config cannot express an empty list, so an Ollama with no models gets no `models` key, and a later `up` pulls the default model.
 - `host: true` is set for `ollama` when the existing `devstack.yaml` already sets it, there is no `ollama` container, and the host Ollama answers on the `api` port. Its `models` come from the host Ollama. A host Ollama that does not answer is left out of the file.
 - The settings are the ones recorded on the containers when `up` created them, as plain JSON in the `devstack.settings` label of every container, credentials included. Anything that shows container labels (`docker ps --format '{{.Labels}}'`, Portainer, cAdvisor) shows them. The generated `devstack.yaml` holds any non-default password in plain text, so do not commit it blindly. Containers created by an older devstack record none: for those, the overrides in the existing `devstack.yaml` are used.
@@ -99,34 +100,85 @@ services:
 
 Editing `devstack.yaml` does not change containers that are already running, and `up` does not recreate them. After changing ports, version or credentials, run `devstack down` and then `devstack up`.
 
-Credential overrides take effect only when a service's data volume is first created. For a service that already has data, run `devstack down --volumes` and then `devstack up`, or the old credentials stay in the volume. `floci-aws` credentials are only printed for your app to use; the emulator does not read them.
+Credential overrides take effect only when a service's data volume is first created. For a service that already has data, run `devstack down --volumes` and then `devstack up`, or the old credentials stay in the volume. `floci` credentials are only printed for your app to use; the emulators do not check them.
 
 ## Services
 
-Default host ports are published on `127.0.0.1` only.
+Default host ports are published on `127.0.0.1` only. HTTP ports publish no host port: the [proxy](#proxy-hostnames) serves them at `http://<name>.<project>.localhost`, where `<project>` is the project folder's name.
 
-| Service | Version | Host ports (name: default) | Default credentials | Data kept across `down` |
-|---|---|---|---|---|
-| `floci-aws` | 2.4.0 | api: 4566 | `access_key_id`=test, `secret_access_key`=test, `region`=us-east-1 | yes |
-| `postgres` | 18 | postgres: 5432, reader: 5433 (with `replica` only) | `user`=postgres, `password`=postgres, `database`=postgres | yes |
-| `mysql` | 8.4 | mysql: 3306, reader: 3307 (with `replica` only) | `user`=root (fixed), `password`=mysql, `database`=devstack | yes |
-| `mongodb` | 8 | mongodb: 27017 | `user`=root, `password`=mongo | yes |
-| `redis` | 8 | redis: 6379 | none | yes |
-| `rabbitmq` | 4 (`-management` image) | amqp: 5672, ui: 15672 | `user`=guest, `password`=guest | yes |
-| `mailpit` | v1 | smtp: 1025, ui: 8025 | none | yes |
-| `elk` | 8.19.23 | elasticsearch: 9200, logstash: 5044, kibana: 5601 | `user`=elastic (fixed), `password`=changeme | yes |
-| `vault` | 1.21 | api: 8200 | `token`=root | no |
-| `kafka` | 4.2.2 | broker: 9092 | none | yes |
-| `forgejo` | 17 | http: 3000, ssh: 2222 | `user`=devstack, `password`=devstack-admin | yes |
-| `ollama` | 0.40.13 | api: 11434 | none | yes |
+| Service | Version | Host ports (name: default) | Proxy hostnames | Default credentials | Data kept across `down` |
+|---|---|---|---|---|---|
+| `floci` | AWS 2.4.0, GCP 0.12.0, Azure 0.16.0 | none | `floci`, or `<region>.floci` per region | depends on the cloud, see [floci](#cloud-emulator-floci) | yes |
+| `postgres` | 18 | postgres: 5432, reader: 5433 (with `replica` only) | none | `user`=postgres, `password`=postgres, `database`=postgres | yes |
+| `mysql` | 8.4 | mysql: 3306, reader: 3307 (with `replica` only) | none | `user`=root (fixed), `password`=mysql, `database`=devstack | yes |
+| `mongodb` | 8 | mongodb: 27017 | none | `user`=root, `password`=mongo | yes |
+| `redis` | 8 | redis: 6379 | none | none | yes |
+| `rabbitmq` | 4 (`-management` image) | amqp: 5672 | `rabbitmq` (web UI) | `user`=guest, `password`=guest | yes |
+| `mailpit` | v1 | smtp: 1025 | `mailpit` (web UI) | none | yes |
+| `elk` | 8.19.23 | logstash: 5044 | `elasticsearch`, `kibana` | `user`=elastic (fixed), `password`=changeme | yes |
+| `vault` | 1.21 | none | `vault` | `token`=root | no |
+| `kafka` | 4.2.2 | broker: 9092 | none | none | yes |
+| `forgejo` | 17 | ssh: 2222 | `forgejo` | `user`=devstack, `password`=devstack-admin | yes |
+| `ollama` | 0.40.13 | api: 11434 (with `host` only) | `ollama` | none | yes |
 
 - `elk` runs Elasticsearch, Logstash and Kibana as one service. Logstash receives beats on 5044 and sends every event to Elasticsearch (as `elastic`, into the default data stream, for example `logs-generic-default`, which a Kibana data view can find) and to stdout, shown by `devstack logs elk`. A stack started by an older devstack needs `devstack down` and `devstack up` to get the new pipeline.
 - `vault` runs in dev mode with no data volume, so its secrets are lost on `down`.
 - `kafka` is a single KRaft node advertised at `localhost:9092` to the host. Containers on the stack network reach it at `kafka:19092`.
 - Every container devstack starts maps `host.docker.internal` to the host. A stack started by an older devstack needs `devstack down` and `devstack up` to get the `kafka:19092` listener and this mapping, because `up` does not recreate running containers.
-- `forgejo` creates its admin account from `user` and `password`, and serves git over SSH on host port 2222.
+- `forgejo` creates its admin account from `user` and `password`, serves its web UI and git over HTTP at `http://forgejo.<project>.localhost`, and serves git over SSH on host port 2222.
 - `mongodb` is a single node with no replica set.
 - `ollama` runs on the CPU only. Its models are described in [Ollama models](#ollama-models).
+
+## Proxy hostnames
+
+One Traefik container, `devstack-proxy` (its own Compose project), serves the HTTP ports of every project's services by hostname on host port 80, on `127.0.0.1` and `::1`. `*.localhost` names resolve to the loopback address on macOS, so no `/etc/hosts` entries are needed.
+
+- Hostnames are `<name>.<project>.localhost`, where `<project>` is the project folder's name, lowercased, with anything but letters, digits and dashes turned into dashes. For example `http://mailpit.myapp.localhost` or `http://us-east-1.floci.myapp.localhost`. Any name under a hostname goes to the same service too, so S3 virtual-hosted URLs such as `http://mybucket.floci.myapp.localhost` work.
+- Two project folders with the same name would share hostnames, so `up` in the second one fails, naming the hostname and the other project, until the first one runs `devstack down` or one folder is renamed.
+- `up` starts the proxy when a project needs it, and `down` removes it once no project has a service with a hostname. The proxy reads routes from container labels through the Docker socket (read-only), and only for containers devstack started. A new route can take a couple of seconds to answer.
+- The proxy also joins each project's network under that project's hostnames, so containers on the network (such as the `app` from `devstack project compose`) reach the same URLs on port 80. Wildcard names (`mybucket.floci.myapp.localhost`) do not resolve inside containers, and some clients (curl, for one) send every `*.localhost` name to their own loopback. Use the container name and port there instead, for example `http://mailpit:8025`.
+- The dashboard is at `http://traefik.localhost`.
+- To use another port, create `~/.config/devstack/config.yaml`:
+
+  ```yaml
+  proxy:
+    port: 8080
+  ```
+
+  URLs then carry the port, for example `http://mailpit.myapp.localhost:8080`. The next `up` in any project recreates the proxy on the new port, which briefly interrupts every project's hostnames. Containers that build URLs from the port when created (floci's response URLs, forgejo's clone URLs) keep the old one until `devstack down` and `devstack up`. Inside containers the hostnames are always on port 80.
+- A port in use by something else fails `up`, naming the port and this file. Unknown keys, bad YAML and out-of-range ports fail every command that reads it.
+
+## Cloud emulator: floci
+
+`floci` runs a local emulator of AWS, GCP or Azure ([floci](https://floci.io)). Pick the cloud, and whether to run two separate regions, in `devstack.yaml`:
+
+```yaml
+services:
+  floci:
+    cloud: gcp            # aws (default), gcp or azure
+    multi_region: true    # default false: one region only
+    regions: [us-central1, europe-west1]
+```
+
+- `regions` lists exactly two different regions, the first and the second, made of lowercase letters, digits and dashes. The defaults are `us-east-1` and `eu-west-1` (AWS), `us-central1` and `europe-west1` (GCP), and `eastus` and `westeurope` (Azure).
+- Without `multi_region`, one emulator runs for the first region at `http://floci.<project>.localhost`. With `multi_region: true`, each region runs its own emulator, with its own data, at `http://<region>.floci.<project>.localhost`. The two never see each other's resources.
+- Like `replica`, `multi_region` applies only when `up` runs without names: `devstack up floci` runs one region. `cloud` and `regions` apply either way. In the checklist, the cloud and `run two regions` are rows under `floci`, and use the default regions.
+- Each emulator mounts the Docker socket, so services that start containers of their own (Lambda, Cloud Run, Azure Functions) work. The containers it starts are named after the project and region so the two regions do not collide.
+- Data is kept per cloud and region, in the volume `floci-<cloud>-<region>-data`. The single emulator uses the first region's volume, so turning `multi_region` on keeps it. Changing `cloud`, `regions` or `multi_region` takes effect after `devstack down` and `devstack up`.
+- Azure's Event Hubs, Service Bus and Kafka endpoints are not HTTP and are not published. Containers on the stack network can reach them at `floci:<port>` or `floci-<region>:<port>`.
+- AWS path-style S3 requests to the hostname itself reach floci as plain `localhost`, because floci would otherwise read the hostname as a bucket name. Bucket names under the hostname (virtual-hosted style) keep their name.
+
+`env` prints the standard variables for the cloud, pointing at the first region, and with `multi_region` a `FLOCI_ENDPOINT_<REGION>` line per region (for example `FLOCI_ENDPOINT_EU_WEST_1`):
+
+| Cloud | Credentials (overridable) | `env` keys |
+|---|---|---|
+| AWS | `access_key_id`=test, `secret_access_key`=test | `AWS_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION` |
+| GCP | `project_id`=floci-local | `PUBSUB_EMULATOR_HOST`, `FIRESTORE_EMULATOR_HOST`, `DATASTORE_EMULATOR_HOST`, `SECRET_MANAGER_EMULATOR_HOST` (all `host:port`), `STORAGE_EMULATOR_HOST` (a URL), `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_REGION` |
+| Azure | `account_name`=devstoreaccount1, `account_key`=the well-known development key | `AZURE_STORAGE_CONNECTION_STRING`, `AZURE_BLOB_ENDPOINT`, `AZURE_QUEUE_ENDPOINT`, `AZURE_TABLE_ENDPOINT`, `AZURE_LOCATION` |
+
+To reach the second region, point a client at its endpoint and name its region, for example with boto3: `boto3.client("sqs", region_name="eu-west-1", endpoint_url=os.environ["FLOCI_ENDPOINT_EU_WEST_1"])`.
+
+`floci-aws` was renamed to `floci`. A `devstack.yaml` that still lists `floci-aws` fails as an unknown service, and the old `region` credential is now the first entry of `regions`. Data is not carried over: the new emulator starts with an empty `floci-aws-<region>-data` volume, and the old `floci-aws-data` volume stays until `devstack down --volumes`. Run `devstack down` before upgrading so the old `floci-aws` container goes too.
 
 ## Read replicas
 
@@ -177,7 +229,7 @@ services:
 - `devstack ollama ls` prints the models in the project's Ollama as a table with NAME, SIZE and MODIFIED columns. With none it prints `no models` and exits 0.
 - `devstack ollama pull <model>...` downloads each named model with the same `ready`, `pulling` and `pulled` output as `up`, and the same name rules as `models`. A name given twice is pulled once, in order. The first failure stops the command and names the model and Ollama's message.
 - `pull` restarts no container and never edits `devstack.yaml`: add the model to `models` too if `up` should keep it. Ctrl-C stops the command, and the download keeps running inside Ollama.
-- The project's Ollama is its running `ollama` container or, when there is none and `devstack.yaml` has `host: true`, the host Ollama on the `api` port. A running container wins. Both commands fail, suggesting `devstack up ollama`, when neither is reachable.
+- The project's Ollama is its running `ollama` container, reached through the proxy, or, when there is none and `devstack.yaml` has `host: true`, the host Ollama on the `api` port. A running container wins. Both commands fail, suggesting `devstack up ollama`, when neither is reachable.
 
 ## Ollama on the host
 
@@ -190,7 +242,7 @@ services:
     models: [llama3.2]
 ```
 
-- `up` starts no `ollama` container and does not publish or port-check the API port. `ports: api:` is the port the host Ollama listens on (default 11434). `host` on any other service fails with a config error. Like `replica`, `host` applies only when `up` runs without names: `devstack up ollama` starts a container. A running `ollama` container wins over `host: true` in `status` and `env`, and `up` with `host: true` fails until you run `devstack down` to remove it.
+- `up` starts no `ollama` container and does not port-check the API port. `ports: api:` is the port the host Ollama listens on (default 11434); a container Ollama ignores it and is served by the proxy at `http://ollama.<project>.localhost`. `host` on any other service fails with a config error. Like `replica`, `host` applies only when `up` runs without names: `devstack up ollama` starts a container. A running `ollama` container wins over `host: true` in `status` and `env`, and `up` with `host: true` fails until you run `devstack down` to remove it.
 - Devstack never starts or stops the host Ollama. `down` and `down --volumes` leave it alone.
 - Ticking `use Ollama running on the host` in the checklist is not saved anywhere. `status`, `env`, `ollama ls`, `ollama pull`, `config create` and `project compose` read `host: true` from `devstack.yaml` only, so they do not see a host Ollama chosen that way. Add `host: true` to `devstack.yaml` to make them see it.
 - Before anything is pulled, `up` checks that the host API answers on the `api` port, then that a short-lived container (`busybox`, with `host.docker.internal` mapped to the host gateway) can reach `http://host.docker.internal:<port>`. Both checks must pass within `--timeout`. If the first fails, start Ollama on the host. If the second fails, set `OLLAMA_HOST=0.0.0.0` for the host Ollama and restart it, because by default it only listens on localhost.
@@ -202,14 +254,15 @@ services:
 - Each project's stack is named after its folder, with a short hash of the full path, so two folders with the same name get separate stacks.
 - Data lives in named Docker volumes owned by that stack.
 - `devstack down` removes containers and keeps data. `devstack down --volumes` also deletes the project's data.
+- The proxy is shared by every project. It holds no data.
 
 ## `env` output
 
-`devstack env` prints a line for each setting of every service that has a container, including ones that are still starting or unhealthy. Stopped services are skipped, and with nothing running it prints nothing and exits 0. Values are quoted only when a `.env` reader would misread them. Devstack never writes `.env` itself, so append the output yourself, for example with `devstack env >> .env`.
+`devstack env` prints a line for each setting of every service that has a container, including ones that are still starting or unhealthy. URLs of services behind the proxy use their hostnames. Stopped services are skipped, and with nothing running it prints nothing and exits 0. Values are quoted only when a `.env` reader, or a shell, would misread them. Devstack never writes `.env` itself, so append the output yourself, for example with `devstack env >> .env`.
 
 ## `project compose` output
 
-`devstack project compose` prints a Compose file to stdout (redirect it yourself, for example to `compose.app.yaml`). It has one `app` service with `build: .`, `host.docker.internal` mapped to the host gateway, and the project's stack network declared as external under its real name, so start the stack with `devstack up` first. Its `environment:` block has the keys `devstack env` prints, with values that reach each service by its container name and container port (for example `REDIS_URL: redis://redis:6379`, `KAFKA_BROKERS: kafka:19092`). Stopped services are left out. Ollama on the host (`host: true` in `devstack.yaml`, no Ollama container) is included and reached as `http://host.docker.internal:<api port>`. With no service that has a container the command fails and prints nothing. Edit the build context, ports and command in the output to suit your app.
+`devstack project compose` prints a Compose file to stdout (redirect it yourself, for example to `compose.app.yaml`). It has one `app` service with `build: .`, `host.docker.internal` mapped to the host gateway, and the project's stack network declared as external under its real name, so start the stack with `devstack up` first. Its `environment:` block has the keys `devstack env` prints, with values that reach each service by its container name and container port (for example `REDIS_URL: redis://redis:6379`, `KAFKA_BROKERS: kafka:19092`), or, for services behind the proxy, by their proxy hostname on port 80 (for example `AWS_ENDPOINT_URL: http://floci.myapp.localhost`), which the proxy answers on the stack network. Stopped services are left out. Ollama on the host (`host: true` in `devstack.yaml`, no Ollama container) is included and reached as `http://host.docker.internal:<api port>`. With no service that has a container the command fails and prints nothing. Edit the build context, ports and command in the output to suit your app.
 
 ## Testing
 
@@ -218,4 +271,4 @@ go test ./...
 go test -tags integration ./internal/stack ./internal/cli
 ```
 
-The integration tests need a running Docker. They pull every catalog image and start each service, so they are slow.
+The integration tests need a running Docker and a free port 80 (or the proxy already on it). They pull every catalog image and start each service, so they are slow.

@@ -88,7 +88,7 @@ func TestDefinitionUsesTheRequestedVersionInTheImageTag(t *testing.T) {
 
 func TestDefinitionPublishesPortsOnLoopbackOnly(t *testing.T) {
 	got := definition(t, "p", spec(t, "rabbitmq")).Services["rabbitmq"].Ports
-	want := []string{"127.0.0.1:5672:5672", "127.0.0.1:15672:15672"}
+	want := []string{"127.0.0.1:5672:5672"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ports = %v, want %v", got, want)
 	}

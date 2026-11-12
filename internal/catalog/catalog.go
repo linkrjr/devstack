@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"text/template"
 )
@@ -35,12 +36,20 @@ type Service struct {
 	// port (kafka advertises localhost to the host, so the network gets its
 	// own listener).
 	InternalPorts map[string]int
+	// Cloud is the cloud a floci service emulates (see Floci); empty for
+	// every other service.
+	Cloud string
+	// Regions are the regions floci runs, one container each.
+	Regions []string
 }
 
-// HostMode describes a service running on the host: it starts no container
-// and its Connection replaces Service.Connection.
+// HostMode describes a service running on the host: it starts no container,
+// its Connection and Env replace Service.Connection and Service.Env, and
+// Ports are the host ports it is reached on.
 type HostMode struct {
+	Ports      []Port
 	Connection []Detail
+	Env        []EnvVar
 }
 
 // Replica describes a service's optional replication. The service's first
@@ -76,7 +85,33 @@ type Container struct {
 	// Role is "writer" or "reader" for the containers of a replicating
 	// service, empty otherwise.
 	Role string
+	// Routes are the HTTP ports reached through the shared proxy by
+	// hostname; they publish no host port.
+	Routes []Route
+	// VolumeName names the data volume; empty means "<Name>-data".
+	VolumeName string
+	// DockerSocket mounts the host's Docker socket, for emulators that start
+	// containers of their own.
+	DockerSocket bool
 }
+
+// Route is an HTTP port the shared proxy serves at
+// http://<Sub>.<project>.localhost (and any name under it). Templates reach it
+// by Key: {{index .URL "<key>"}} is its base URL, {{index .Addr "<key>"}} its host:port.
+type Route struct {
+	Key  string
+	Sub  string
+	Port int
+	// H2C makes the proxy talk cleartext HTTP/2 to the container, which
+	// gRPC needs.
+	H2C bool
+	// LocalHost makes the proxy pass requests for the hostname itself (not
+	// names under it) on as Host: localhost, with no X-Forwarded-Host.
+	LocalHost bool
+}
+
+// HostName is the hostname the proxy serves sub of project at.
+func HostName(sub, project string) string { return sub + "." + project + ".localhost" }
 
 // Port is a named port. Host is the default host port; project config
 // overrides it by Name.
@@ -112,12 +147,18 @@ func (c Container) Ref(version string) string {
 }
 
 // Values feeds Detail and EnvVar templates: {{.Host}}, {{.Port.<name>}},
-// {{.Cred.<name>}} and {{.Models}}.
+// {{.Cred.<name>}}, {{.Models}}, {{.Project}} and, once Expose has run,
+// {{.URL.<route>}} and {{.Addr.<route>}}.
 type Values struct {
 	Host   string
 	Port   map[string]int
 	Cred   map[string]string
 	Models []string
+	// Project names the project in proxy hostnames.
+	Project string
+	// URL and Addr are each route's base URL and host:port through the proxy.
+	URL  map[string]string
+	Addr map[string]string
 }
 
 // Defaults returns the service's default ports and credentials.
@@ -130,6 +171,30 @@ func (s Service) Defaults() Values {
 		v.Cred[c.Name] = c.Value
 	}
 	return v
+}
+
+// Expose sets Project, URL and Addr for routes served by the proxy on
+// proxyPort. A port of 80 is left out of URLs.
+func (v *Values) Expose(routes []Route, project string, proxyPort int) {
+	v.Project, v.URL, v.Addr = project, map[string]string{}, map[string]string{}
+	for _, r := range routes {
+		host := HostName(r.Sub, project)
+		v.URL[r.Key] = "http://" + host
+		if proxyPort != 80 {
+			v.URL[r.Key] += ":" + strconv.Itoa(proxyPort)
+		}
+		v.Addr[r.Key] = host + ":" + strconv.Itoa(proxyPort)
+	}
+}
+
+// Routes returns the routes of every container of the service, the
+// reader's included.
+func (s Service) Routes() []Route {
+	var out []Route
+	for _, c := range s.Containers {
+		out = append(out, c.Routes...)
+	}
+	return out
 }
 
 // funcs are available to templates; userinfo percent-escapes credentials
@@ -159,8 +224,10 @@ var portRef = regexp.MustCompile(`\.Port\.(\w+)`)
 // RenderInNetwork renders e for a container on the stack network: the host
 // is the name of the container that owns the port the template uses (the
 // service's first container when it uses none) and ports are container
-// ports, or InternalPorts where the service names one.
+// ports, or InternalPorts where the service names one. Routes keep their
+// hostnames, which the proxy answers on the network on port 80.
 func (s Service) RenderInNetwork(e EnvVar, v Values) (string, error) {
+	v.Expose(s.Routes(), v.Project, 80)
 	host, ports := s.Containers[0].Name, map[string]int{}
 	owner := ""
 	if m := portRef.FindStringSubmatch(e.Template); m != nil {
@@ -190,6 +257,9 @@ func (s Service) Ports() []Port {
 	}
 	if s.Replica != nil {
 		out = append(out, s.Replica.Reader.Ports...)
+	}
+	if s.Host != nil {
+		out = append(out, s.Host.Ports...)
 	}
 	return out
 }
@@ -228,30 +298,7 @@ func (s Service) EnvVars(replica bool) []EnvVar {
 // must escape any "$".
 func All() []Service {
 	return []Service{
-		{
-			Name:        "floci-aws",
-			Description: "Local AWS API emulator behind a single endpoint",
-			Version:     "2.4.0",
-			Credentials: []Credential{{"access_key_id", "test"}, {"secret_access_key", "test"}, {"region", "us-east-1"}},
-			Containers: []Container{{
-				Name: "floci-aws", Image: "floci/floci",
-				Ports:       []Port{{"api", 4566, 4566}},
-				HealthCheck: []string{"CMD", "/usr/local/bin/healthcheck.sh"},
-				// The default storage mode is memory-only.
-				Env:    []EnvVar{{"FLOCI_STORAGE_MODE", "persistent"}},
-				Volume: "/app/data",
-			}},
-			Connection: []Detail{
-				{"Endpoint", "http://{{.Host}}:{{.Port.api}}"},
-				{"Credentials", "{{.Cred.access_key_id}} / {{.Cred.secret_access_key}} (region {{.Cred.region}})"},
-			},
-			Env: []EnvVar{
-				{"AWS_ENDPOINT_URL", "http://{{.Host}}:{{.Port.api}}"},
-				{"AWS_ACCESS_KEY_ID", "{{.Cred.access_key_id}}"},
-				{"AWS_SECRET_ACCESS_KEY", "{{.Cred.secret_access_key}}"},
-				{"AWS_DEFAULT_REGION", "{{.Cred.region}}"},
-			},
-		},
+		Floci("aws", nil, false),
 		{
 			Name:        "postgres",
 			Description: "PostgreSQL relational database",
@@ -430,7 +477,8 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 			Credentials: []Credential{{"user", "guest"}, {"password", "guest"}},
 			Containers: []Container{{
 				Name: "rabbitmq", Image: "rabbitmq", TagSuffix: "-management",
-				Ports:       []Port{{"amqp", 5672, 5672}, {"ui", 15672, 15672}},
+				Ports:       []Port{{"amqp", 5672, 5672}},
+				Routes:      []Route{{Key: "ui", Sub: "rabbitmq", Port: 15672}},
 				HealthCheck: []string{"CMD", "rabbitmq-diagnostics", "-q", "ping"},
 				Env: []EnvVar{
 					{"RABBITMQ_DEFAULT_USER", "{{.Cred.user}}"},
@@ -443,7 +491,7 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 			}},
 			Connection: []Detail{
 				{"AMQP", "amqp://{{userinfo .Cred.user .Cred.password}}@{{.Host}}:{{.Port.amqp}}/"},
-				{"Web UI", "http://{{.Host}}:{{.Port.ui}} ({{.Cred.user}} / {{.Cred.password}})"},
+				{"Web UI", "{{.URL.ui}} ({{.Cred.user}} / {{.Cred.password}})"},
 			},
 			Env: []EnvVar{
 				{"RABBITMQ_URL", "amqp://{{userinfo .Cred.user .Cred.password}}@{{.Host}}:{{.Port.amqp}}/"},
@@ -455,14 +503,15 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 			Version:     "v1",
 			Containers: []Container{{
 				Name: "mailpit", Image: "axllent/mailpit",
-				Ports:       []Port{{"smtp", 1025, 1025}, {"ui", 8025, 8025}},
+				Ports:       []Port{{"smtp", 1025, 1025}},
+				Routes:      []Route{{Key: "ui", Sub: "mailpit", Port: 8025}},
 				HealthCheck: []string{"CMD", "/mailpit", "readyz"},
 				Env:         []EnvVar{{"MP_DATABASE", "/data/mailpit.db"}},
 				Volume:      "/data",
 			}},
 			Connection: []Detail{
 				{"SMTP", "{{.Host}}:{{.Port.smtp}}"},
-				{"Web UI", "http://{{.Host}}:{{.Port.ui}}"},
+				{"Web UI", "{{.URL.ui}}"},
 			},
 			Env: []EnvVar{
 				{"SMTP_HOST", "{{.Host}}"},
@@ -477,7 +526,7 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 			Containers: []Container{
 				{
 					Name: "elasticsearch", Image: "docker.elastic.co/elasticsearch/elasticsearch",
-					Ports:       []Port{{"elasticsearch", 9200, 9200}},
+					Routes:      []Route{{Key: "elasticsearch", Sub: "elasticsearch", Port: 9200}},
 					HealthCheck: []string{"CMD-SHELL", `curl -fs -u "elastic:$ELASTIC_PASSWORD" http://localhost:9200/_cluster/health`},
 					Env: []EnvVar{
 						{"discovery.type", "single-node"},
@@ -504,7 +553,7 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 				},
 				{
 					Name: "kibana", Image: "docker.elastic.co/kibana/kibana",
-					Ports:       []Port{{"kibana", 5601, 5601}},
+					Routes:      []Route{{Key: "kibana", Sub: "kibana", Port: 5601}},
 					HealthCheck: []string{"CMD-SHELL", "curl -fs http://localhost:5601/api/status"},
 					Env: []EnvVar{
 						{"ELASTICSEARCH_HOSTS", "http://elasticsearch:9200"},
@@ -522,16 +571,16 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 				},
 			},
 			Connection: []Detail{
-				{"Elasticsearch", "http://{{.Host}}:{{.Port.elasticsearch}} ({{.Cred.user}} / {{.Cred.password}})"},
+				{"Elasticsearch", "{{.URL.elasticsearch}} ({{.Cred.user}} / {{.Cred.password}})"},
 				{"Logstash (beats)", "{{.Host}}:{{.Port.logstash}}"},
-				{"Kibana", "http://{{.Host}}:{{.Port.kibana}} ({{.Cred.user}} / {{.Cred.password}})"},
+				{"Kibana", "{{.URL.kibana}} ({{.Cred.user}} / {{.Cred.password}})"},
 			},
 			Env: []EnvVar{
-				{"ELASTICSEARCH_URL", "http://{{.Host}}:{{.Port.elasticsearch}}"},
+				{"ELASTICSEARCH_URL", "{{.URL.elasticsearch}}"},
 				{"ELASTICSEARCH_USERNAME", "{{.Cred.user}}"},
 				{"ELASTICSEARCH_PASSWORD", "{{.Cred.password}}"},
 				{"LOGSTASH_HOST", "{{.Host}}:{{.Port.logstash}}"},
-				{"KIBANA_URL", "http://{{.Host}}:{{.Port.kibana}}"},
+				{"KIBANA_URL", "{{.URL.kibana}}"},
 			},
 		},
 		{
@@ -541,7 +590,7 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 			Credentials: []Credential{{"token", "root"}},
 			Containers: []Container{{
 				Name: "vault", Image: "hashicorp/vault",
-				Ports:       []Port{{"api", 8200, 8200}},
+				Routes:      []Route{{Key: "api", Sub: "vault", Port: 8200}},
 				HealthCheck: []string{"CMD-SHELL", "VAULT_ADDR=http://127.0.0.1:8200 vault status"},
 				Env: []EnvVar{
 					{"VAULT_DEV_ROOT_TOKEN_ID", "{{.Cred.token}}"},
@@ -549,12 +598,12 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 				},
 			}},
 			Connection: []Detail{
-				{"Address", "http://{{.Host}}:{{.Port.api}}"},
+				{"Address", "{{.URL.api}}"},
 				{"Root token", "{{.Cred.token}}"},
-				{"Web UI", "http://{{.Host}}:{{.Port.api}}/ui"},
+				{"Web UI", "{{.URL.api}}/ui"},
 			},
 			Env: []EnvVar{
-				{"VAULT_ADDR", "http://{{.Host}}:{{.Port.api}}"},
+				{"VAULT_ADDR", "{{.URL.api}}"},
 				{"VAULT_TOKEN", "{{.Cred.token}}"},
 			},
 		},
@@ -596,13 +645,14 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 			Credentials: []Credential{{"user", "devstack"}, {"password", "devstack-admin"}},
 			Containers: []Container{{
 				Name: "forgejo", Image: "codeberg.org/forgejo/forgejo",
-				Ports: []Port{{"http", 3000, 3000}, {"ssh", 22, 2222}},
+				Ports:  []Port{{"ssh", 22, 2222}},
+				Routes: []Route{{Key: "http", Sub: "forgejo", Port: 3000}},
 				// Healthy only once the admin user exists and can authenticate.
 				HealthCheck: []string{"CMD-SHELL", `curl -fs -u "$ADMIN_USER:$ADMIN_PASSWORD" http://localhost:3000/api/v1/user`},
 				Env: []EnvVar{
 					{"FORGEJO__security__INSTALL_LOCK", "true"},
 					{"FORGEJO__server__DOMAIN", "{{.Host}}"},
-					{"FORGEJO__server__ROOT_URL", "http://{{.Host}}:{{.Port.http}}/"},
+					{"FORGEJO__server__ROOT_URL", "{{.URL.http}}/"},
 					{"FORGEJO__server__SSH_PORT", "{{.Port.ssh}}"},
 					{"ADMIN_USER", "{{.Cred.user}}"},
 					{"ADMIN_PASSWORD", "{{.Cred.password}}"},
@@ -616,11 +666,11 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 					`exec /usr/bin/entrypoint /usr/bin/s6-svscan /etc/s6`},
 			}},
 			Connection: []Detail{
-				{"Web UI", "http://{{.Host}}:{{.Port.http}} ({{.Cred.user}} / {{.Cred.password}})"},
+				{"Web UI", "{{.URL.http}} ({{.Cred.user}} / {{.Cred.password}})"},
 				{"Git over SSH", "ssh://git@{{.Host}}:{{.Port.ssh}}"},
 			},
 			Env: []EnvVar{
-				{"FORGEJO_URL", "http://{{.Host}}:{{.Port.http}}"},
+				{"FORGEJO_URL", "{{.URL.http}}"},
 				{"FORGEJO_SSH_URL", "ssh://git@{{.Host}}:{{.Port.ssh}}"},
 			},
 		},
@@ -631,20 +681,25 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 			Models:      []string{"llama3.2"},
 			Containers: []Container{{
 				Name: "ollama", Image: "ollama/ollama",
-				Ports:       []Port{{"api", 11434, 11434}},
+				Routes:      []Route{{Key: "api", Sub: "ollama", Port: 11434}},
 				HealthCheck: []string{"CMD", "ollama", "list"},
 				Volume:      "/root/.ollama",
 			}},
 			Connection: []Detail{
-				{"API", "http://{{.Host}}:{{.Port.api}}"},
+				{"API", "{{.URL.api}}"},
 				{"Models", `{{join .Models ", "}}`},
 			},
-			Env: []EnvVar{{"OLLAMA_HOST", "http://{{.Host}}:{{.Port.api}}"}},
-			Host: &HostMode{Connection: []Detail{
-				{"API (host)", "http://{{.Host}}:{{.Port.api}}"},
-				{"API (containers)", "http://host.docker.internal:{{.Port.api}}"},
-				{"Models", `{{join .Models ", "}}`},
-			}},
+			Env: []EnvVar{{"OLLAMA_HOST", "{{.URL.api}}"}},
+			Host: &HostMode{
+				// The host Ollama's own port; a container Ollama is reached through the proxy.
+				Ports: []Port{{"api", 11434, 11434}},
+				Connection: []Detail{
+					{"API (host)", "http://{{.Host}}:{{.Port.api}}"},
+					{"API (containers)", "http://host.docker.internal:{{.Port.api}}"},
+					{"Models", `{{join .Models ", "}}`},
+				},
+				Env: []EnvVar{{"OLLAMA_HOST", "http://{{.Host}}:{{.Port.api}}"}},
+			},
 		},
 	}
 }

@@ -16,7 +16,7 @@ func TestAllReturnsEveryV1ServiceInOrder(t *testing.T) {
 	for _, s := range All() {
 		got = append(got, s.Name)
 	}
-	want := []string{"floci-aws", "postgres", "mysql", "mongodb", "redis", "rabbitmq", "mailpit", "elk", "vault", "kafka", "forgejo", "ollama"}
+	want := []string{"floci", "postgres", "mysql", "mongodb", "redis", "rabbitmq", "mailpit", "elk", "vault", "kafka", "forgejo", "ollama"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("service names = %v, want %v", got, want)
 	}
@@ -42,8 +42,8 @@ func TestEveryServiceHasTheDataLaterCommandsNeed(t *testing.T) {
 					t.Errorf("container %+v needs name, image and health check", c)
 				}
 			}
-			if len(s.Ports()) == 0 {
-				t.Error("no host ports")
+			if len(s.Ports()) == 0 && len(s.Routes()) == 0 {
+				t.Error("no host ports or routes")
 			}
 		})
 	}
@@ -73,9 +73,16 @@ func TestDefaultHostPortsDoNotCollideAcrossServices(t *testing.T) {
 	}
 }
 
+// exposed is s's default values with its routes served for project "app" on port 80.
+func exposed(s Service) Values {
+	v := s.Defaults()
+	v.Expose(s.Routes(), "app", 80)
+	return v
+}
+
 func TestEveryTemplateRendersWithDefaultValues(t *testing.T) {
 	for _, s := range All() {
-		v := s.Defaults()
+		v := exposed(s)
 		var tmpls []string
 		for _, d := range s.Connection {
 			tmpls = append(tmpls, d.Template)
@@ -96,7 +103,7 @@ func TestEveryContainerEnvRendersWithDefaultValues(t *testing.T) {
 	for _, s := range All() {
 		for _, c := range s.Containers {
 			for _, e := range c.Env {
-				got, err := Render(e.Template, s.Defaults())
+				got, err := Render(e.Template, exposed(s))
 				if err != nil || strings.Contains(got, "<no value>") {
 					t.Errorf("%s/%s: Render(%q) = %q, %v", s.Name, c.Name, e.Template, got, err)
 				}
@@ -106,7 +113,7 @@ func TestEveryContainerEnvRendersWithDefaultValues(t *testing.T) {
 }
 
 func TestServicesKeepingDataDeclareAVolume(t *testing.T) {
-	for _, name := range []string{"floci-aws", "postgres", "mysql", "mongodb", "redis", "rabbitmq", "mailpit", "kafka", "forgejo", "ollama"} {
+	for _, name := range []string{"floci", "postgres", "mysql", "mongodb", "redis", "rabbitmq", "mailpit", "kafka", "forgejo", "ollama"} {
 		if v := byName(t, name).Containers[0].Volume; v == "" {
 			t.Errorf("%s: no volume, data would not survive down/up", name)
 		}
@@ -117,12 +124,16 @@ func TestServicesKeepingDataDeclareAVolume(t *testing.T) {
 }
 
 func TestFlociWritesItsStateToDiskInsteadOfMemory(t *testing.T) {
-	for _, e := range byName(t, "floci-aws").Containers[0].Env {
-		if e.Key == "FLOCI_STORAGE_MODE" && e.Template == "persistent" {
-			return
+	prefix := map[string]string{"aws": "FLOCI_", "gcp": "FLOCI_GCP_", "azure": "FLOCI_AZ_"}
+	for _, cloud := range CloudNames() {
+		found := false
+		for _, e := range Floci(cloud, nil, false).Containers[0].Env {
+			found = found || e.Key == prefix[cloud]+"STORAGE_MODE" && e.Template == "persistent"
+		}
+		if !found {
+			t.Errorf("%s: floci does not set %sSTORAGE_MODE=persistent, its data is lost on down", cloud, prefix[cloud])
 		}
 	}
-	t.Error("floci-aws does not set FLOCI_STORAGE_MODE=persistent, its data is lost on down")
 }
 
 func TestKibanaWaitsForElasticsearch(t *testing.T) {
@@ -318,7 +329,7 @@ func TestContainerRefAppendsTagSuffixToVersion(t *testing.T) {
 
 func TestOllamaDefaultsToLlama32AndRendersItsAPIAndModelDetails(t *testing.T) {
 	s := byName(t, "ollama")
-	v := s.Defaults()
+	v := exposed(s)
 	if !reflect.DeepEqual(v.Models, []string{"llama3.2"}) {
 		t.Fatalf("default models = %v, want [llama3.2]", v.Models)
 	}
@@ -330,7 +341,7 @@ func TestOllamaDefaultsToLlama32AndRendersItsAPIAndModelDetails(t *testing.T) {
 		}
 		got[d.Label] = r
 	}
-	if got["API"] != "http://localhost:11434" || got["Models"] != "llama3.2" {
+	if got["API"] != "http://ollama.app.localhost" || got["Models"] != "llama3.2" {
 		t.Errorf("connection = %v", got)
 	}
 }
@@ -345,8 +356,8 @@ func TestOllamaModelsDetailListsEveryModelCommaSeparated(t *testing.T) {
 
 func TestOllamaEnvPrintsOllamaHost(t *testing.T) {
 	s := byName(t, "ollama")
-	got, err := Render(s.Env[0].Template, s.Defaults())
-	if err != nil || s.Env[0].Key != "OLLAMA_HOST" || got != "http://localhost:11434" {
+	got, err := Render(s.Env[0].Template, exposed(s))
+	if err != nil || s.Env[0].Key != "OLLAMA_HOST" || got != "http://ollama.app.localhost" {
 		t.Errorf("%s = %q, %v", s.Env[0].Key, got, err)
 	}
 }
@@ -762,16 +773,18 @@ func TestRenderInNetworkUsesKafkasInNetworkListener(t *testing.T) {
 	}
 }
 
-func TestRenderInNetworkPicksTheContainerThatOwnsThePortsOfAMultiContainerService(t *testing.T) {
+func TestRenderInNetworkPicksTheOwningContainerAndKeepsProxyHostnamesOnPort80(t *testing.T) {
 	elk := byName(t, "elk")
 	want := map[string]string{
-		"ELASTICSEARCH_URL": "http://elasticsearch:9200",
+		"ELASTICSEARCH_URL": "http://elasticsearch.app.localhost",
 		"LOGSTASH_HOST":     "logstash:5044",
-		"KIBANA_URL":        "http://kibana:5601",
+		"KIBANA_URL":        "http://kibana.app.localhost",
 	}
+	v := elk.Defaults()
+	v.Expose(elk.Routes(), "app", 8080)
 	for _, e := range elk.Env {
 		if w, ok := want[e.Key]; ok {
-			if got, _ := elk.RenderInNetwork(e, elk.Defaults()); got != w {
+			if got, _ := elk.RenderInNetwork(e, v); got != w {
 				t.Errorf("%s = %q, want %q", e.Key, got, w)
 			}
 			delete(want, e.Key)

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -27,8 +28,8 @@ func TestDownRemovesTheProjectContainersButKeepsItsVolumes(t *testing.T) {
 	if err := s.Down(context.Background(), false, io.Discard, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"compose", "-p", "p", "down"}; !reflect.DeepEqual(calls[len(calls)-1], want) {
-		t.Errorf("last call = %v, want %v", calls[len(calls)-1], want)
+	if want := []string{"compose", "-p", "p", "down"}; !slices.ContainsFunc(calls, func(c []string) bool { return reflect.DeepEqual(c, want) }) {
+		t.Errorf("calls = %v, want %v", calls, want)
 	}
 }
 
@@ -38,8 +39,8 @@ func TestDownWithVolumesAlsoDeletesTheProjectVolumes(t *testing.T) {
 	if err := s.Down(context.Background(), true, io.Discard, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"compose", "-p", "p", "down", "--volumes"}; !reflect.DeepEqual(calls[len(calls)-1], want) {
-		t.Errorf("last call = %v, want %v", calls[len(calls)-1], want)
+	if want := []string{"compose", "-p", "p", "down", "--volumes"}; !slices.ContainsFunc(calls, func(c []string) bool { return reflect.DeepEqual(c, want) }) {
+		t.Errorf("calls = %v, want %v", calls, want)
 	}
 }
 
@@ -49,8 +50,8 @@ func TestDownWithVolumesStillDeletesVolumesWhenNoContainersExist(t *testing.T) {
 	if err := s.Down(context.Background(), true, io.Discard, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"compose", "-p", "p", "down", "--volumes"}; !reflect.DeepEqual(calls[len(calls)-1], want) {
-		t.Errorf("last call = %v, want %v", calls[len(calls)-1], want)
+	if want := []string{"compose", "-p", "p", "down", "--volumes"}; !slices.ContainsFunc(calls, func(c []string) bool { return reflect.DeepEqual(c, want) }) {
+		t.Errorf("calls = %v, want %v", calls, want)
 	}
 }
 

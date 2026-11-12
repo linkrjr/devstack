@@ -19,6 +19,10 @@ type Settings struct {
 	Version     string            `json:"version"`
 	Ports       map[string]int    `json:"ports"`
 	Credentials map[string]string `json:"credentials"`
+	// Cloud, Regions and MultiRegion are floci's (see config.Resolved).
+	Cloud       string   `json:"cloud,omitempty"`
+	Regions     []string `json:"regions,omitempty"`
+	MultiRegion bool     `json:"multi_region,omitempty"`
 }
 
 // Settings returns the settings recorded on the project's containers, keyed
