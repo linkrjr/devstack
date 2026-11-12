@@ -28,6 +28,7 @@ var commands = map[string]command{
 	"ollama":  ollama,
 	"config":  configCommand,
 	"project": project,
+	"swarm":   swarmCommand,
 }
 
 // checkDocker is swapped in tests.
@@ -50,7 +51,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		usage(stderr)
 		return 1
 	}
-	if args[0] != "list" {
+	// list and swarm do not need a local Docker daemon.
+	if args[0] != "list" && args[0] != "swarm" {
 		if err := checkDocker(context.Background()); err != nil {
 			fmt.Fprintf(stderr, "devstack: %v\n", err)
 			return 1
