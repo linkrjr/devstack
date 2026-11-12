@@ -78,10 +78,13 @@ func (c *Cluster) Status(ctx context.Context, w io.Writer) error {
 			}
 			cpus, mem = fmt.Sprint(v.CPUs), formatMemory(v.Memory)
 			swarmState = "down"
-			if s, joined := states[n.name]; joined {
-				swarmState = s
-			} else if states != nil {
-				swarmState = "not joined"
+			// A stopped VM stays "down": node ls from a live manager may still list it ready.
+			if v.Running() {
+				if s, joined := states[n.name]; joined {
+					swarmState = s
+				} else if states != nil {
+					swarmState = "not joined"
+				}
 			}
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", n.name, n.role, vmState, swarmState, cpus, mem)

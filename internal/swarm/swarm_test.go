@@ -149,6 +149,22 @@ func TestStatusShowsEveryNodeDownWhenNoManagerIsRunning(t *testing.T) {
 	}
 }
 
+func TestStatusShowsStoppedVMAsDownEvenWhenNodeLsReportsReady(t *testing.T) {
+	lima := &fake{out: map[string]string{
+		"list --json": vmJSON("devstack-swarm-manager-1", "Running", 2, 2) + vmJSON("devstack-swarm-worker-1", "Stopped", 2, 2),
+		nodeLs:        "devstack-swarm-manager-1 Ready\ndevstack-swarm-worker-1 Ready\n",
+	}}
+	var out strings.Builder
+	if err := newCluster(t, lima, &fake{}).Status(context.Background(), &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range strings.Split(out.String(), "\n") {
+		if f := strings.Fields(row); len(f) > 3 && f[0] == "devstack-swarm-worker-1" && f[3] != "down" {
+			t.Errorf("row = %q", row)
+		}
+	}
+}
+
 func TestStatusShowsRunningNodeAbsentFromNodeLsAsNotJoined(t *testing.T) {
 	lima := &fake{out: map[string]string{
 		"list --json": vmJSON("devstack-swarm-manager-1", "Running", 2, 2) + vmJSON("devstack-swarm-worker-1", "Running", 2, 2),
@@ -187,14 +203,36 @@ func TestShapeRoundTripsThroughRecordShape(t *testing.T) {
 	}
 }
 
-func TestDeletePrintsNoSwarmClusterAndTouchesNothingWhenNoSwarmVMExists(t *testing.T) {
+func TestDeletePrintsNoSwarmClusterAndRemovesNothingWhenNothingExists(t *testing.T) {
 	lima, docker := &fake{}, &fake{}
 	var out strings.Builder
 	if err := newCluster(t, lima, docker).Delete(context.Background(), &out); err != nil {
 		t.Fatal(err)
 	}
-	if strings.TrimSpace(out.String()) != "no swarm cluster" || lima.called("delete") || len(docker.calls) != 0 {
+	if strings.TrimSpace(out.String()) != "no swarm cluster" || lima.called("delete") || docker.called("context rm") {
 		t.Errorf("out=%q lima=%v docker=%v", out.String(), lima.calls, docker.calls)
+	}
+}
+
+func TestDeleteRemovesLeftoverContextAndShapeWhenNoSwarmVMExists(t *testing.T) {
+	docker := &fake{out: map[string]string{"context ls --quiet": "default\ndevstack-swarm\n"}}
+	c := newCluster(t, &fake{}, docker)
+	if err := c.RecordShape(1, 1); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	if err := c.Delete(context.Background(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := c.loadShape(); ok || !docker.called("context rm --force devstack-swarm") || strings.Contains(out.String(), "no swarm cluster") {
+		t.Errorf("out=%q docker=%v", out.String(), docker.calls)
+	}
+}
+
+func TestDeleteSucceedsWhenCurrentDockerContextCannotBeRead(t *testing.T) {
+	docker := &fake{out: map[string]string{"context ls --quiet": "devstack-swarm\n"}, err: map[string]error{"context show": errors.New("docker: not found")}}
+	if err := newCluster(t, twoVMs(), docker).Delete(context.Background(), &strings.Builder{}); err != nil {
+		t.Errorf("err = %v", err)
 	}
 }
 
@@ -217,7 +255,7 @@ func TestDeleteForceDeletesEveryNodeVM(t *testing.T) {
 }
 
 func TestDeleteRemovesTheDockerContext(t *testing.T) {
-	docker := &fake{out: map[string]string{"context show": "orbstack\n"}}
+	docker := &fake{out: map[string]string{"context ls --quiet": "devstack-swarm\n", "context show": "orbstack\n"}}
 	if err := newCluster(t, twoVMs(), docker).Delete(context.Background(), &strings.Builder{}); err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +268,7 @@ func TestDeleteRemovesTheDockerContext(t *testing.T) {
 }
 
 func TestDeleteSwitchesToDefaultContextWhenSwarmContextIsCurrent(t *testing.T) {
-	docker := &fake{out: map[string]string{"context show": "devstack-swarm\n"}}
+	docker := &fake{out: map[string]string{"context ls --quiet": "devstack-swarm\n", "context show": "devstack-swarm\n"}}
 	if err := newCluster(t, twoVMs(), docker).Delete(context.Background(), &strings.Builder{}); err != nil {
 		t.Fatal(err)
 	}
