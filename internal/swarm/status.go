@@ -51,13 +51,7 @@ func (c *Cluster) Status(ctx context.Context, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var nodes []node
-	for i := 1; i <= shape.Managers; i++ {
-		nodes = append(nodes, node{nodeName(roleManager, i), roleManager})
-	}
-	for i := 1; i <= shape.Workers; i++ {
-		nodes = append(nodes, node{nodeName(roleWorker, i), roleWorker})
-	}
+	nodes := nodesOf(shape)
 	states, err := c.swarmStates(ctx, vms)
 	if err != nil {
 		return err

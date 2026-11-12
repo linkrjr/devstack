@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -46,6 +47,8 @@ type Cluster struct {
 	Lima, Docker Runner
 	// ShapePath is the file holding the recorded node counts (see RecordShape).
 	ShapePath string
+	// PollEvery is how often WaitReady polls the nodes; zero means 5s.
+	PollEvery time.Duration
 }
 
 // New returns a Cluster that runs the real limactl and docker.
@@ -89,6 +92,7 @@ type VM struct {
 	Status string `json:"status"`
 	CPUs   int    `json:"cpus"`
 	Memory int64  `json:"memory"`
+	Dir    string `json:"dir"`
 }
 
 // Running reports whether the VM is up.
