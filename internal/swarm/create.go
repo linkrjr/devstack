@@ -137,7 +137,7 @@ func (c *Cluster) Create(ctx context.Context, o Options, w io.Writer) error {
 		return err
 	}
 	if len(vms) > 0 {
-		return fmt.Errorf("%s already exists: run `devstack swarm delete` first", vms[0].Name)
+		return c.resume(ctx, o, vms, w)
 	}
 	if err := c.RecordShape(o.Managers, o.Workers); err != nil {
 		return err
@@ -222,19 +222,28 @@ func (c *Cluster) boot(ctx context.Context, name string, o Options, first bool, 
 	return nil
 }
 
-// initSwarm runs swarm init on the first manager, using its user-v2 address (the source of its default route: with
-// user-v2 the VM has no separate lima0 interface),
-// and returns that address.
-func (c *Cluster) initSwarm(ctx context.Context, name string) (string, error) {
+// address returns the user-v2 address of a node: the source of its default
+// route (with user-v2 the VM has no separate lima0 interface).
+func (c *Cluster) address(ctx context.Context, name string) (string, error) {
 	out, err := c.Lima(ctx, "shell", name, "ip", "-4", "route", "get", "1.1.1.1")
 	m := inetRe.FindStringSubmatch(out)
 	if err != nil || m == nil {
 		return "", fmt.Errorf("cannot read the user-v2 address of %s: %v", name, err)
 	}
-	if _, err := c.Lima(ctx, "shell", name, "sudo", "docker", "swarm", "init", "--advertise-addr", m[1]); err != nil {
+	return m[1], nil
+}
+
+// initSwarm runs swarm init on the first manager, advertising its user-v2
+// address, and returns that address.
+func (c *Cluster) initSwarm(ctx context.Context, name string) (string, error) {
+	addr, err := c.address(ctx, name)
+	if err != nil {
+		return "", err
+	}
+	if _, err := c.Lima(ctx, "shell", name, "sudo", "docker", "swarm", "init", "--advertise-addr", addr); err != nil {
 		return "", fmt.Errorf("cannot initialise the swarm on %s: %w", name, err)
 	}
-	return m[1], nil
+	return addr, nil
 }
 
 func (c *Cluster) token(ctx context.Context, manager, role string) (string, error) {

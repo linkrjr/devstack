@@ -149,3 +149,50 @@ func TestSwarmCreateWithThreeManagersMakesAllNodesManagers(t *testing.T) {
 		}
 	}
 }
+
+func TestSwarmCreateRerunIsANoOpThenRestoresADeletedWorker(t *testing.T) {
+	freshSwarm(t)
+	if code, _, errOut := run("swarm", "create"); code != 0 {
+		t.Fatalf("create exited %d: %s", code, errOut)
+	}
+
+	// AC6: a second create on a healthy cluster changes nothing.
+	before := sh(t, "limactl", "list", "--format", "{{.Name}} {{.Status}}")
+	code, out, errOut := run("swarm", "create")
+	if code != 0 || !strings.Contains(out, "devstack-swarm-worker-2") {
+		t.Fatalf("re-run exited %d: %s\n%s", code, errOut, out)
+	}
+	if after := sh(t, "limactl", "list", "--format", "{{.Name}} {{.Status}}"); after != before {
+		t.Errorf("VMs changed:\n%s\n->\n%s", before, after)
+	}
+
+	// AC7: a worker deleted by hand is recreated and rejoined as a worker.
+	sh(t, "limactl", "delete", "--force", "devstack-swarm-worker-2")
+	if code, _, errOut := run("swarm", "create"); code != 0 {
+		t.Fatalf("repair exited %d: %s", code, errOut)
+	}
+	rows := nodeLs(t)
+	if len(rows) != 3 {
+		t.Fatalf("nodes = %v", rows)
+	}
+	for _, r := range rows {
+		if !strings.Contains(r, " Ready") {
+			t.Errorf("not ready: %s", r)
+		}
+	}
+}
+
+func TestSwarmCreateRerunWithOtherCountsFailsAndChangesNothing(t *testing.T) {
+	freshSwarm(t)
+	if code, _, errOut := run("swarm", "create", "--managers", "1", "--workers", "0"); code != 0 {
+		t.Fatalf("create exited %d: %s", code, errOut)
+	}
+	before := sh(t, "limactl", "list", "--format", "{{.Name}} {{.Status}}")
+	code, _, errOut := run("swarm", "create")
+	if code != 1 || !strings.Contains(errOut, "devstack swarm delete") {
+		t.Errorf("exit %d: %s", code, errOut)
+	}
+	if after := sh(t, "limactl", "list", "--format", "{{.Name}} {{.Status}}"); after != before {
+		t.Errorf("VMs changed:\n%s\n->\n%s", before, after)
+	}
+}
