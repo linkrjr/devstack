@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,10 +26,11 @@ type simLima struct {
 	notReady  map[string]bool
 	healAfter int // node ls calls after which every node turns Ready; 0 = never
 	lsCalls   int
-	stale     map[string]bool // deleted VMs whose node entry is still listed Down
-	ghost     map[string]bool // deleted VMs whose node entry is still listed Ready
-	failRm    string          // node whose `node rm` fails
-	failDem   bool            // `node demote` fails
+	stale     map[string]bool   // deleted VMs whose node entry is still listed Down
+	ghost     map[string]bool   // deleted VMs whose node entry is still listed Ready
+	failRm    string            // node whose `node rm` fails
+	failDem   bool              // `node demote` fails
+	stdins    map[string]string // call -> what was piped to its stdin
 }
 
 func newSim(existing ...string) *simLima {
@@ -38,6 +40,19 @@ func newSim(existing ...string) *simLima {
 		s.order = append(s.order, n)
 	}
 	return s
+}
+
+// runStdin is run for a call that also pipes stdin; it keeps what was piped.
+func (s *simLima) runStdin(ctx context.Context, stdin io.Reader, args ...string) (string, error) {
+	data, err := io.ReadAll(stdin)
+	if err != nil {
+		return "", err
+	}
+	if s.stdins == nil {
+		s.stdins = map[string]string{}
+	}
+	s.stdins[strings.Join(args, " ")] = string(data)
+	return s.run(ctx, args...)
 }
 
 func (s *simLima) run(_ context.Context, args ...string) (string, error) {
@@ -141,7 +156,7 @@ func healthyCluster(t *testing.T, managers, workers int) (*simLima, *Cluster) {
 		lima.joined[n.name] = true
 	}
 	c := createCluster(t, lima, &fake{})
-	if err := c.RecordShape(managers, workers); err != nil {
+	if err := c.recordShape(managers, workers); err != nil {
 		t.Fatal(err)
 	}
 	return lima, c
@@ -178,7 +193,7 @@ func (s *simLima) index(prefix string) int {
 func createCluster(t *testing.T, lima *simLima, docker *fake) *Cluster {
 	t.Helper()
 	dir := t.TempDir()
-	return &Cluster{Lima: lima.run, Docker: docker.run, ShapePath: filepath.Join(dir, "swarm.json"), ArcanePath: filepath.Join(dir, "arcane.json"),
+	return &Cluster{Lima: lima.run, LimaStdin: lima.runStdin, Docker: docker.run, ShapePath: filepath.Join(dir, "swarm.json"), ArcanePath: filepath.Join(dir, "arcane.json"),
 		Probe: func(context.Context, string) error { return nil }, PollEvery: time.Millisecond}
 }
 
@@ -426,7 +441,7 @@ func TestWaitReadyReturnsOnceEveryExpectedNodeIsReady(t *testing.T) {
 	lima := newSim("devstack-swarm-manager-1", "devstack-swarm-worker-1")
 	lima.joined["devstack-swarm-manager-1"], lima.joined["devstack-swarm-worker-1"] = true, true
 	c := createCluster(t, lima, &fake{})
-	if err := c.RecordShape(1, 1); err != nil {
+	if err := c.recordShape(1, 1); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.WaitReady(context.Background(), time.Second); err != nil {
@@ -438,7 +453,7 @@ func TestWaitReadyNamesNodesThatNeverJoined(t *testing.T) {
 	lima := newSim("devstack-swarm-manager-1", "devstack-swarm-worker-1")
 	lima.joined["devstack-swarm-manager-1"] = true
 	c := createCluster(t, lima, &fake{})
-	if err := c.RecordShape(1, 1); err != nil {
+	if err := c.recordShape(1, 1); err != nil {
 		t.Fatal(err)
 	}
 	err := c.WaitReady(context.Background(), 20*time.Millisecond)
@@ -452,7 +467,7 @@ func TestWaitReadyKeepsPollingUntilNodesBecomeReady(t *testing.T) {
 	lima.joined["devstack-swarm-manager-1"] = true
 	lima.notReady["devstack-swarm-manager-1"] = true
 	c := createCluster(t, lima, &fake{})
-	if err := c.RecordShape(1, 0); err != nil {
+	if err := c.recordShape(1, 0); err != nil {
 		t.Fatal(err)
 	}
 	lima.healAfter = 3

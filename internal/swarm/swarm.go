@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,11 +30,22 @@ const (
 // failure carries the tool's last stderr line.
 type Runner func(ctx context.Context, args ...string) (string, error)
 
+// StdinRunner is a Runner that also pipes stdin to the command, for input that
+// must not appear in its arguments.
+type StdinRunner func(ctx context.Context, stdin io.Reader, args ...string) (string, error)
+
 func execRunner(bin string) Runner {
+	run := execStdinRunner(bin)
 	return func(ctx context.Context, args ...string) (string, error) {
+		return run(ctx, nil, args...)
+	}
+}
+
+func execStdinRunner(bin string) StdinRunner {
+	return func(ctx context.Context, stdin io.Reader, args ...string) (string, error) {
 		var out, errb bytes.Buffer
 		cmd := exec.CommandContext(ctx, bin, args...)
-		cmd.Stdout, cmd.Stderr = &out, &errb
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, &out, &errb
 		if err := cmd.Run(); err != nil {
 			lines := strings.Split(strings.TrimSpace(errb.String()), "\n")
 			return out.String(), fmt.Errorf("%w: %s", err, lines[len(lines)-1])
@@ -45,7 +57,9 @@ func execRunner(bin string) Runner {
 // Cluster drives the swarm VMs. The zero value is not usable; call New.
 type Cluster struct {
 	Lima, Docker Runner
-	// ShapePath is the file holding the recorded node counts (see RecordShape).
+	// LimaStdin is Lima with a stdin; it carries the Arcane secrets to the VM.
+	LimaStdin StdinRunner
+	// ShapePath is the file holding the recorded node counts (see record).
 	ShapePath string
 	// ArcanePath is the owner-only file holding the Arcane login (see ArcaneLogin).
 	ArcanePath string
@@ -63,6 +77,7 @@ func New() (*Cluster, error) {
 	}
 	return &Cluster{
 		Lima:       execRunner("limactl"),
+		LimaStdin:  execStdinRunner("limactl"),
 		Docker:     execRunner("docker"),
 		ShapePath:  filepath.Join(home, ".config", "devstack", "swarm.json"),
 		ArcanePath: filepath.Join(home, ".config", "devstack", "arcane.json"),
@@ -138,14 +153,10 @@ type record struct {
 	Arcane bool `json:"arcane"`
 }
 
-// RecordShape stores the node counts chosen at create time, for a cluster
-// without Arcane. They live in a file under ~/.config/devstack rather than on
-// the VMs so that status and create still know which nodes should exist when a
-// VM has been deleted by hand. delete removes the file.
-func (c *Cluster) RecordShape(managers, workers int) error {
-	return c.recordCluster(record{Shape: Shape{managers, workers}})
-}
-
+// recordCluster stores the choices made at create time. They live in a file
+// under ~/.config/devstack rather than on the VMs so that status and create
+// still know which nodes should exist when a VM has been deleted by hand.
+// delete removes the file.
 func (c *Cluster) recordCluster(r record) error {
 	data, err := json.Marshal(r)
 	if err != nil {

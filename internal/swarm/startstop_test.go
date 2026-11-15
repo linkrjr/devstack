@@ -39,7 +39,7 @@ func clusterWith(t *testing.T, status map[string]string) (*simLima, *Cluster) {
 		}
 	}
 	c := &Cluster{Lima: stopSim{lima}.run, Docker: (&fake{}).run, ShapePath: filepath.Join(t.TempDir(), "swarm.json"), PollEvery: time.Millisecond}
-	if err := c.RecordShape(1, 2); err != nil {
+	if err := c.recordShape(1, 2); err != nil {
 		t.Fatal(err)
 	}
 	return lima, c

@@ -43,6 +43,11 @@ func newCluster(t *testing.T, lima, docker *fake) *Cluster {
 	return &Cluster{Lima: lima.run, Docker: docker.run, ShapePath: filepath.Join(t.TempDir(), "swarm.json")}
 }
 
+// recordShape records a cluster without Arcane, as an older devstack did.
+func (c *Cluster) recordShape(managers, workers int) error {
+	return c.recordCluster(record{Shape: Shape{managers, workers}})
+}
+
 func TestCheckLimaFailsWithInstallHintWhenLimactlIsMissing(t *testing.T) {
 	err := checkLima(context.Background(), func(string) (string, error) { return "", errors.New("not found") }, nil)
 	if err == nil || !strings.Contains(err.Error(), "brew install lima") {
@@ -113,7 +118,7 @@ func TestStatusShowsMissingNodesFromRecordedShapeAsNotJoined(t *testing.T) {
 		nodeLs:        "devstack-swarm-manager-1 Ready\n",
 	}}
 	c := newCluster(t, lima, &fake{})
-	if err := c.RecordShape(1, 2); err != nil {
+	if err := c.recordShape(1, 2); err != nil {
 		t.Fatal(err)
 	}
 	var out strings.Builder
@@ -194,7 +199,7 @@ func TestStatusDerivesExpectedNodesFromExistingVMsWhenNoShapeIsRecorded(t *testi
 
 func TestShapeRoundTripsThroughRecordShape(t *testing.T) {
 	c := newCluster(t, &fake{}, &fake{})
-	if err := c.RecordShape(3, 4); err != nil {
+	if err := c.recordShape(3, 4); err != nil {
 		t.Fatal(err)
 	}
 	s, ok, err := c.loadShape()
@@ -217,7 +222,7 @@ func TestDeletePrintsNoSwarmClusterAndRemovesNothingWhenNothingExists(t *testing
 func TestDeleteRemovesLeftoverContextAndShapeWhenNoSwarmVMExists(t *testing.T) {
 	docker := &fake{out: map[string]string{"context ls --quiet": "default\ndevstack-swarm\n"}}
 	c := newCluster(t, &fake{}, docker)
-	if err := c.RecordShape(1, 1); err != nil {
+	if err := c.recordShape(1, 1); err != nil {
 		t.Fatal(err)
 	}
 	var out strings.Builder
@@ -297,7 +302,7 @@ func TestDeleteErrorNamesTheNodeAndTheLimactlMessage(t *testing.T) {
 
 func TestDeleteRemovesTheRecordedShape(t *testing.T) {
 	c := newCluster(t, twoVMs(), &fake{})
-	if err := c.RecordShape(1, 1); err != nil {
+	if err := c.recordShape(1, 1); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.Delete(context.Background(), &strings.Builder{}); err != nil {

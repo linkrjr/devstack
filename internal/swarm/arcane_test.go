@@ -2,7 +2,6 @@ package swarm
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"strings"
@@ -84,18 +83,6 @@ func TestLoadRecordTreatsAShapeWrittenBeforeArcaneAsNoArcane(t *testing.T) {
 	}
 }
 
-func TestRecordShapeKeepsWritingJustTheNodeCounts(t *testing.T) {
-	c := createCluster(t, newSim(), &fake{})
-	if err := c.RecordShape(3, 1); err != nil {
-		t.Fatal(err)
-	}
-	var m map[string]any
-	data, _ := os.ReadFile(c.ShapePath)
-	if err := json.Unmarshal(data, &m); err != nil || m["managers"] != 3.0 || m["workers"] != 1.0 || m["arcane"] != false {
-		t.Errorf("file = %s", data)
-	}
-}
-
 func TestCreatePullsTheArcaneManagerImageOnTheFirstManagerAfterEveryNodeIsReady(t *testing.T) {
 	lima := newSim()
 	if _, err := createWithArcane(t, createCluster(t, lima, &fake{})); err != nil {
@@ -129,7 +116,7 @@ func TestCreateRunsArcaneAsAPlainRestartingContainerWithTheDockerSocketADataVolu
 	}
 }
 
-func TestCreateConfiguresArcaneWithTheSavedLogin(t *testing.T) {
+func TestCreateGivesArcaneTheSavedLoginThroughAnEnvFileOnStdin(t *testing.T) {
 	lima := newSim()
 	c := createCluster(t, lima, &fake{})
 	if _, err := createWithArcane(t, c); err != nil {
@@ -142,15 +129,58 @@ func TestCreateConfiguresArcaneWithTheSavedLogin(t *testing.T) {
 			run = call
 		}
 	}
+	if !strings.Contains(run, "--env-file /dev/stdin") {
+		t.Errorf("docker run does not read an env file from stdin: %s", run)
+	}
 	for _, want := range []string{
-		"-e ARCANE_DEFAULT_ADMIN_USERNAME=arcane",
-		"-e ARCANE_DEFAULT_ADMIN_PASSWORD=" + l.Password,
-		"-e ARCANE_ADMIN_STATIC_API_KEY=" + l.APIKey,
-		"-e ARCANE_ENCRYPTION_KEY=" + l.EncryptionKey,
+		"ARCANE_DEFAULT_ADMIN_USERNAME=arcane\n",
+		"ARCANE_DEFAULT_ADMIN_PASSWORD=" + l.Password + "\n",
+		"ARCANE_ADMIN_STATIC_API_KEY=" + l.APIKey + "\n",
+		"ARCANE_ENCRYPTION_KEY=" + l.EncryptionKey + "\n",
 	} {
-		if !strings.Contains(run, want) {
-			t.Errorf("docker run lacks %q: %s", want, run)
+		if !strings.Contains(lima.stdins[run], want) {
+			t.Errorf("stdin lacks %q:\n%s", want, lima.stdins[run])
 		}
+	}
+}
+
+func TestCreateKeepsTheArcaneSecretsOutOfEveryLimactlAndDockerArgument(t *testing.T) {
+	lima, docker := newSim(), &fake{}
+	c := createCluster(t, lima, docker)
+	if _, err := createWithArcane(t, c); err != nil {
+		t.Fatal(err)
+	}
+	l := savedLogin(t, c)
+	for _, call := range append(lima.calls, docker.calls...) {
+		for _, secret := range []string{l.Password, l.APIKey, l.EncryptionKey} {
+			if strings.Contains(call, secret) {
+				t.Errorf("secret %q in argv: %s", secret, call)
+			}
+		}
+	}
+}
+
+func TestStartArcaneUsesTheLoginItIsGivenAndLeavesTheSavedLoginAlone(t *testing.T) {
+	lima := newSim()
+	c := createCluster(t, lima, &fake{})
+	saved := ArcaneLogin{Username: "arcane", Password: "Saved-Pass.1234", APIKey: "arc_saved", EncryptionKey: strings.Repeat("a", 32)}
+	if err := c.saveArcane(saved); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.startArcane(context.Background(), saved, time.Minute, &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	var run string
+	for _, call := range lima.calls {
+		if strings.HasPrefix(call, "shell "+manager1+" sudo docker run") {
+			run = call
+		}
+	}
+	if !strings.Contains(lima.stdins[run], "ARCANE_DEFAULT_ADMIN_PASSWORD=Saved-Pass.1234\n") {
+		t.Errorf("stdin = %q", lima.stdins[run])
+	}
+	if got := savedLogin(t, c); got != saved {
+		t.Errorf("saved login changed: %+v", got)
 	}
 }
 

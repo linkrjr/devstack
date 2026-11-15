@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -160,10 +161,8 @@ func arcaneError(node, step string, err error) error {
 	return fmt.Errorf("cannot set up Arcane on %s, failed to %s: %w; the swarm nodes are ready: run `devstack swarm create` to finish", node, step, err)
 }
 
-// setupArcane saves a new login, starts the Arcane manager container on the
-// first manager and waits until it answers on the Mac.
+// setupArcane saves a new login, then starts Arcane with it.
 func (c *Cluster) setupArcane(ctx context.Context, timeout time.Duration, w io.Writer) error {
-	first := nodeName(roleManager, 1)
 	login, err := newArcaneLogin()
 	if err != nil {
 		return err
@@ -171,19 +170,29 @@ func (c *Cluster) setupArcane(ctx context.Context, timeout time.Duration, w io.W
 	if err := c.saveArcane(login); err != nil {
 		return err
 	}
+	return c.startArcane(ctx, login, timeout, w)
+}
+
+// startArcane starts the Arcane manager container on the first manager with
+// login and waits until it answers on the Mac.
+func (c *Cluster) startArcane(ctx context.Context, login ArcaneLogin, timeout time.Duration, w io.Writer) error {
+	first := nodeName(roleManager, 1)
 	fmt.Fprintf(w, "pulling %s on %s\n", arcaneImage, first)
 	if _, err := c.Lima(ctx, "shell", first, "sudo", "docker", "pull", arcaneImage); err != nil {
 		return arcaneError(first, "pull the Arcane image", err)
 	}
-	_, err = c.Lima(ctx, "shell", first, "sudo", "docker", "run", "-d",
+	// The secrets go to docker as an env file on stdin, not as -e arguments,
+	// so they never show in the process list or in `docker inspect` args.
+	env := strings.NewReader("ARCANE_DEFAULT_ADMIN_USERNAME=" + login.Username + "\n" +
+		"ARCANE_DEFAULT_ADMIN_PASSWORD=" + login.Password + "\n" +
+		"ARCANE_ADMIN_STATIC_API_KEY=" + login.APIKey + "\n" +
+		"ARCANE_ENCRYPTION_KEY=" + login.EncryptionKey + "\n")
+	_, err := c.LimaStdin(ctx, env, "shell", first, "sudo", "docker", "run", "-d",
 		"--name", arcaneName, "--restart", "unless-stopped",
 		"-p", arcanePort+":"+arcanePort,
 		"-v", "/var/run/docker.sock:/var/run/docker.sock",
 		"-v", arcaneDataVol+":/app/data",
-		"-e", "ARCANE_DEFAULT_ADMIN_USERNAME="+login.Username,
-		"-e", "ARCANE_DEFAULT_ADMIN_PASSWORD="+login.Password,
-		"-e", "ARCANE_ADMIN_STATIC_API_KEY="+login.APIKey,
-		"-e", "ARCANE_ENCRYPTION_KEY="+login.EncryptionKey,
+		"--env-file", "/dev/stdin",
 		arcaneImage)
 	if err != nil {
 		return arcaneError(first, "start the Arcane container", err)
