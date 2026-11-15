@@ -163,3 +163,21 @@ func TestSwarmUsageListsTheSwarmCommand(t *testing.T) {
 		t.Errorf("usage = %q", out)
 	}
 }
+
+func TestSwarmCreateWithNoArcaneAsksForAClusterWithoutArcane(t *testing.T) {
+	fakeSwarm(t, nil)
+	if code, _, errOut := run("swarm", "create", "--no-arcane"); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	if !createdWith.NoArcane {
+		t.Errorf("options = %+v", createdWith)
+	}
+}
+
+func TestSwarmCreateUsageMentionsNoArcane(t *testing.T) {
+	fakeSwarm(t, nil)
+	_, _, errOut := run("swarm", "create", "--nope")
+	if !strings.Contains(errOut, "[--no-arcane]") {
+		t.Errorf("stderr = %q", errOut)
+	}
+}

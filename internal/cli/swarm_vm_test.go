@@ -3,7 +3,10 @@
 package cli
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -50,6 +53,7 @@ func freshSwarm(t *testing.T) {
 		exec.Command("docker", "context", "rm", "--force", "devstack-swarm").Run()
 		if home, err := os.UserHomeDir(); err == nil {
 			os.Remove(filepath.Join(home, ".config", "devstack", "swarm.json"))
+			os.Remove(filepath.Join(home, ".config", "devstack", "arcane.json"))
 		}
 	})
 }
@@ -132,6 +136,102 @@ func TestSwarmCreateDefaultBuildsAWorkingThreeNodeCluster(t *testing.T) {
 		t.Errorf("tasks run on %v", nodes)
 	}
 	fmt.Println("service nodes:", nodes)
+}
+
+// arcaneLogin reads the password swarm create saved, and checks the file is owner-only.
+func arcaneLogin(t *testing.T) (user, password string) {
+	t.Helper()
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(home, ".config", "devstack", "arcane.json")
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Errorf("%s mode = %v", path, info.Mode().Perm())
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var l struct{ Username, Password string }
+	if err := json.Unmarshal(data, &l); err != nil {
+		t.Fatal(err)
+	}
+	return l.Username, l.Password
+}
+
+func TestSwarmCreateStartsArcaneOnTheFirstManagerAndTheSavedLoginSignsIn(t *testing.T) {
+	freshSwarm(t)
+	code, out, errOut := run("swarm", "create", "--managers", "1", "--workers", "0")
+	if code != 0 {
+		t.Fatalf("create exited %d: %s", code, errOut)
+	}
+	user, password := arcaneLogin(t)
+	if user != "arcane" || !strings.Contains(out, password) || !strings.Contains(out, "http://127.0.0.1:3552") {
+		t.Errorf("user=%q, output lacks the URL or password:\n%s", user, out)
+	}
+
+	// AC1: the sign-in page is served and the saved login signs in without a password change.
+	resp, err := http.Get("http://127.0.0.1:3552/")
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("sign-in page: %v %v", resp, err)
+	}
+	resp.Body.Close()
+	body, _ := json.Marshal(map[string]string{"username": user, "password": password})
+	resp, err = http.Post("http://127.0.0.1:3552/api/auth/login", "application/json", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	reply, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != 200 || !strings.Contains(string(reply), `"requiresPasswordChange":false`) {
+		t.Errorf("login %d: %s", resp.StatusCode, reply)
+	}
+
+	// AC2: a plain container, not a Swarm service.
+	if svc := sh(t, "docker", "--context", "devstack-swarm", "service", "ls", "--quiet"); svc != "" {
+		t.Errorf("services: %s", svc)
+	}
+	if name := sh(t, "limactl", "shell", "devstack-swarm-manager-1", "sudo", "docker", "ps", "--filter", "name=arcane", "--format", "{{.Names}}"); name != "arcane" {
+		t.Errorf("container = %q", name)
+	}
+}
+
+func TestSwarmCreateWithNoArcaneLeavesNoArcaneBehind(t *testing.T) {
+	freshSwarm(t)
+	if code, _, errOut := run("swarm", "create", "--managers", "1", "--workers", "0", "--no-arcane"); code != 0 {
+		t.Fatalf("create exited %d: %s", code, errOut)
+	}
+	if ps := sh(t, "limactl", "shell", "devstack-swarm-manager-1", "sudo", "docker", "ps", "--format", "{{.Names}}"); ps != "" {
+		t.Errorf("containers: %s", ps)
+	}
+	if resp, err := http.Get("http://127.0.0.1:3552/"); err == nil {
+		resp.Body.Close()
+		t.Error("something answers on 127.0.0.1:3552")
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		if _, err := os.Stat(filepath.Join(home, ".config", "devstack", "arcane.json")); !os.IsNotExist(err) {
+			t.Errorf("saved login: %v", err)
+		}
+	}
+}
+
+func TestSwarmDeleteRemovesTheSavedArcaneLogin(t *testing.T) {
+	freshSwarm(t)
+	if code, _, errOut := run("swarm", "create", "--managers", "1", "--workers", "0"); code != 0 {
+		t.Fatalf("create exited %d: %s", code, errOut)
+	}
+	if code, _, errOut := run("swarm", "delete"); code != 0 {
+		t.Fatalf("delete exited %d: %s", code, errOut)
+	}
+	home, _ := os.UserHomeDir()
+	if _, err := os.Stat(filepath.Join(home, ".config", "devstack", "arcane.json")); !os.IsNotExist(err) {
+		t.Errorf("saved login: %v", err)
+	}
 }
 
 func TestSwarmCreateWithThreeManagersMakesAllNodesManagers(t *testing.T) {

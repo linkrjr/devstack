@@ -68,7 +68,7 @@ func swarmCommand(args []string, stdout io.Writer) error {
 	return cluster.Delete(context.Background(), stdout)
 }
 
-const createUsage = "usage: devstack swarm create [--managers 1|3|5] [--workers 0-5] [--cpus N] [--memory SIZE] [--disk SIZE] [--timeout DURATION]"
+const createUsage = "usage: devstack swarm create [--managers 1|3|5] [--workers 0-5] [--cpus N] [--memory SIZE] [--disk SIZE] [--timeout DURATION] [--no-arcane]"
 
 func parseCreateFlags(args []string) (swarm.Options, error) {
 	fs := flag.NewFlagSet("swarm create", flag.ContinueOnError)
@@ -80,6 +80,7 @@ func parseCreateFlags(args []string) (swarm.Options, error) {
 	fs.StringVar(&o.Memory, "memory", "2GiB", "")
 	fs.StringVar(&o.Disk, "disk", "20GiB", "")
 	fs.DurationVar(&o.Timeout, "timeout", 10*time.Minute, "")
+	fs.BoolVar(&o.NoArcane, "no-arcane", false, "")
 	if err := fs.Parse(args); err != nil || fs.NArg() > 0 {
 		return o, errors.New(createUsage)
 	}

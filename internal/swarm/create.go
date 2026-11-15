@@ -26,6 +26,7 @@ type Options struct {
 	Managers, Workers, CPUs int
 	Memory, Disk            string // Lima-style sizes such as 2GiB or 512MiB
 	Timeout                 time.Duration
+	NoArcane                bool // build the plain cluster, without Arcane
 }
 
 var sizeRe = regexp.MustCompile(`^(\d+)(MiB|GiB|MB|GB)$`)
@@ -139,7 +140,7 @@ func (c *Cluster) Create(ctx context.Context, o Options, w io.Writer) error {
 	if len(vms) > 0 {
 		return c.resume(ctx, o, vms, w)
 	}
-	if err := c.RecordShape(o.Managers, o.Workers); err != nil {
+	if err := c.recordCluster(record{Shape: Shape{o.Managers, o.Workers}, Arcane: !o.NoArcane}); err != nil {
 		return err
 	}
 	first := nodeName(roleManager, 1)
@@ -178,8 +179,18 @@ func (c *Cluster) Create(ctx context.Context, o Options, w io.Writer) error {
 	if err := c.WaitReady(ctx, o.Timeout); err != nil {
 		return err
 	}
+	if !o.NoArcane {
+		if err := c.setupArcane(ctx, o.Timeout, w); err != nil {
+			return err
+		}
+	}
 	if err := c.Status(ctx, w); err != nil {
 		return err
+	}
+	if !o.NoArcane {
+		if err := c.printArcane(w); err != nil {
+			return err
+		}
 	}
 	fmt.Fprintf(w, "\nlist the nodes: docker --context %s node ls\n", ContextName)
 	fmt.Fprintf(w, "published service ports are reachable on 127.0.0.1 (forwarded from %s)\n", first)

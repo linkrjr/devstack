@@ -177,7 +177,9 @@ func (s *simLima) index(prefix string) int {
 
 func createCluster(t *testing.T, lima *simLima, docker *fake) *Cluster {
 	t.Helper()
-	return &Cluster{Lima: lima.run, Docker: docker.run, ShapePath: filepath.Join(t.TempDir(), "swarm.json"), PollEvery: time.Millisecond}
+	dir := t.TempDir()
+	return &Cluster{Lima: lima.run, Docker: docker.run, ShapePath: filepath.Join(dir, "swarm.json"), ArcanePath: filepath.Join(dir, "arcane.json"),
+		Probe: func(context.Context, string) error { return nil }, PollEvery: time.Millisecond}
 }
 
 func defaults() Options {
