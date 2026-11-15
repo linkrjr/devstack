@@ -294,10 +294,10 @@
     "semantic_hash": "a03e667ed52c3f01ed7c0017740f3b86"
   },
   "README.md": {
-    "mtime": 1794461432.793618,
-    "seen": 1794463122.120974,
-    "ast_hash": "c46c532089185b0db1296d3447971fb3",
-    "semantic_hash": "c46c532089185b0db1296d3447971fb3"
+    "mtime": 1794523688.149539,
+    "seen": 1794782440.325309,
+    "ast_hash": "c38fcfff15b52e42fa3720275e8bcb76",
+    "semantic_hash": ""
   },
   "docs/specs/devstack-config-compose-host-ollama.md": {
     "mtime": 1794461432.7940805,
@@ -498,9 +498,9 @@
     "semantic_hash": ""
   },
   "intent/2026-11-12-swarm-create-rerun.md": {
-    "mtime": 1794521765.8125777,
-    "seen": 1794522484.263118,
-    "ast_hash": "7a86e0105b7f08fa5582e5c04288051a",
+    "mtime": 1794523627.8316143,
+    "seen": 1794782440.325342,
+    "ast_hash": "c729b7daf9f59b0aa8f101f394538d60",
     "semantic_hash": ""
   },
   "intent/2026-11-12-swarm-create.md": {
@@ -555,6 +555,12 @@
     "mtime": 1794523626.8406599,
     "seen": 1794523627.7717388,
     "ast_hash": "c0cc429e2f6594f1c9e314a6634d422b",
+    "semantic_hash": ""
+  },
+  "docs/specs/devstack-swarm-arcane.md": {
+    "mtime": 1794782290.0248268,
+    "seen": 1794782440.325312,
+    "ast_hash": "c7ca8d6b528332f93823f6340c5b669d",
     "semantic_hash": ""
   }
 }
