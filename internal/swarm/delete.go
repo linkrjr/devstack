@@ -16,6 +16,7 @@ func (c *Cluster) Delete(ctx context.Context, w io.Writer) error {
 		return err
 	}
 	removed := len(vms) > 0
+	arcane := c.hadArcane()
 	for _, v := range vms {
 		if _, err := c.Lima(ctx, "delete", "--force", v.Name); err != nil {
 			return fmt.Errorf("cannot delete %s: %w", v.Name, err)
@@ -30,6 +31,9 @@ func (c *Cluster) Delete(ctx context.Context, w io.Writer) error {
 	}
 	if err := os.Remove(c.ArcanePath); err != nil && !os.IsNotExist(err) {
 		return err
+	}
+	if arcane {
+		c.removeRoute(ctx, w)
 	}
 	if c.hasContext(ctx) {
 		removed = true

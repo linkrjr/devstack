@@ -181,3 +181,14 @@ func TestSwarmCreateUsageMentionsNoArcane(t *testing.T) {
 		t.Errorf("stderr = %q", errOut)
 	}
 }
+
+func TestDefaultSwarmClusterRoutesArcaneThroughTheDevstackProxy(t *testing.T) {
+	cluster, err := newSwarm()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, ok := cluster.(*swarm.Cluster)
+	if !ok || c.AddRoute == nil || c.RemoveRoute == nil {
+		t.Errorf("cluster = %#v, want the proxy route wired", cluster)
+	}
+}

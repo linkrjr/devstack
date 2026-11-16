@@ -8,6 +8,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/linkrjr/infrastructure/internal/stack"
 	"github.com/linkrjr/infrastructure/internal/swarm"
 )
 
@@ -23,8 +24,18 @@ type swarmCluster interface {
 // Swapped in tests.
 var (
 	checkLima = swarm.CheckLima
-	newSwarm  = func() (swarmCluster, error) { return swarm.New() }
+	newSwarm  = realSwarm
 )
+
+// realSwarm is the cluster that serves Arcane on the devstack proxy.
+func realSwarm() (swarmCluster, error) {
+	c, err := swarm.New()
+	if err != nil {
+		return nil, err
+	}
+	c.AddRoute, c.RemoveRoute = stack.AddArcaneRoute, stack.RemoveArcaneRoute
+	return c, nil
+}
 
 const swarmUsage = "usage: devstack swarm create|start|stop|status|delete"
 

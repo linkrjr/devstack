@@ -4,16 +4,21 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/linkrjr/infrastructure/internal/config"
+	"github.com/linkrjr/infrastructure/internal/stack"
 )
 
 // Run with: go test -tags swarm -timeout 40m ./internal/cli
@@ -51,6 +56,8 @@ func freshSwarm(t *testing.T) {
 			}
 		}
 		exec.Command("docker", "context", "rm", "--force", "devstack-swarm").Run()
+		// The route and, when no project needs it, the proxy; fails harmlessly without local Docker.
+		stack.RemoveArcaneRoute(context.Background())
 		if home, err := os.UserHomeDir(); err == nil {
 			os.Remove(filepath.Join(home, ".config", "devstack", "swarm.json"))
 			os.Remove(filepath.Join(home, ".config", "devstack", "arcane.json"))
@@ -294,5 +301,80 @@ func TestSwarmCreateRerunWithOtherCountsFailsAndChangesNothing(t *testing.T) {
 	}
 	if after := sh(t, "limactl", "list", "--format", "{{.Name}} {{.Status}}"); after != before {
 		t.Errorf("VMs changed:\n%s\n->\n%s", before, after)
+	}
+}
+
+// localContainers lists the names of the local containers (running or not) matching filter.
+func localContainers(t *testing.T, filter string) []string {
+	t.Helper()
+	return strings.Fields(sh(t, "docker", "ps", "-a", "--filter", "name="+filter, "--format", "{{.Names}}"))
+}
+
+// viaProxy sends a request for url to the local proxy, whatever *.localhost resolves to.
+func viaProxy(t *testing.T, method, rawURL, body string) (int, string) {
+	t.Helper()
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := u.Port()
+	if port == "" {
+		port = "80"
+	}
+	req, err := http.NewRequest(method, "http://127.0.0.1:"+port+u.Path, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Host = u.Host
+	req.Header.Set("Origin", "http://"+u.Host) // Arcane rejects a cross-origin sign-in
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(data)
+}
+
+func TestSwarmCreateServesArcaneOnTheProxyAndDeleteRemovesTheRoute(t *testing.T) {
+	freshSwarm(t)
+	global, err := config.LoadGlobal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxyBefore := len(localContainers(t, "^devstack-proxy$")) > 0
+	if code, _, errOut := run("swarm", "create", "--managers", "1", "--workers", "0"); code != 0 {
+		t.Fatalf("create exited %d: %s", code, errOut)
+	}
+	user, password := arcaneLogin(t)
+
+	// AC1: the proxy URL serves the sign-in page and the saved login signs in.
+	arcaneURL := stack.ArcaneProxyURL(global.Proxy.Port)
+	if status, _ := viaProxy(t, http.MethodGet, arcaneURL+"/", ""); status != 200 {
+		t.Errorf("sign-in page: %d", status)
+	}
+	login, _ := json.Marshal(map[string]string{"username": user, "password": password})
+	if status, reply := viaProxy(t, http.MethodPost, arcaneURL+"/api/auth/login", string(login)); status != 200 || !strings.Contains(reply, `"requiresPasswordChange":false`) {
+		t.Errorf("login %d: %s", status, reply)
+	}
+
+	// AC8: down in another project leaves the proxy and the route working.
+	if code, _, errOut := run("down"); code != 0 {
+		t.Fatalf("down exited %d: %s", code, errOut)
+	}
+	if status, _ := viaProxy(t, http.MethodGet, arcaneURL+"/", ""); status != 200 {
+		t.Errorf("sign-in page after down: %d", status)
+	}
+
+	// AC9: delete removes the route, and the proxy if it wasn't there before.
+	if code, _, errOut := run("swarm", "delete"); code != 0 {
+		t.Fatalf("delete exited %d: %s", code, errOut)
+	}
+	if left := localContainers(t, "^devstack-arcane-route$"); len(left) > 0 {
+		t.Errorf("route left behind: %v", left)
+	}
+	if proxyAfter := len(localContainers(t, "^devstack-proxy$")) > 0; proxyAfter != proxyBefore {
+		t.Errorf("proxy present = %v, was %v before", proxyAfter, proxyBefore)
 	}
 }
