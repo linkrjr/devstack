@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Delete removes every swarm VM, the recorded shape and the docker context,
+// Delete removes every swarm VM, the recorded shape, the saved Arcane login and the docker context,
 // switching to the default context first when the swarm one is current.
 func (c *Cluster) Delete(ctx context.Context, w io.Writer) error {
 	vms, err := c.vms(ctx)
@@ -26,6 +26,9 @@ func (c *Cluster) Delete(ctx context.Context, w io.Writer) error {
 		removed = true
 	}
 	if err := os.Remove(c.ShapePath); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if err := os.Remove(c.ArcanePath); err != nil && !os.IsNotExist(err) {
 		return err
 	}
 	if c.hasContext(ctx) {

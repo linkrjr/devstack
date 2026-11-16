@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,11 +30,22 @@ const (
 // failure carries the tool's last stderr line.
 type Runner func(ctx context.Context, args ...string) (string, error)
 
+// StdinRunner is a Runner that also pipes stdin to the command, for input that
+// must not appear in its arguments.
+type StdinRunner func(ctx context.Context, stdin io.Reader, args ...string) (string, error)
+
 func execRunner(bin string) Runner {
+	run := execStdinRunner(bin)
 	return func(ctx context.Context, args ...string) (string, error) {
+		return run(ctx, nil, args...)
+	}
+}
+
+func execStdinRunner(bin string) StdinRunner {
+	return func(ctx context.Context, stdin io.Reader, args ...string) (string, error) {
 		var out, errb bytes.Buffer
 		cmd := exec.CommandContext(ctx, bin, args...)
-		cmd.Stdout, cmd.Stderr = &out, &errb
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, &out, &errb
 		if err := cmd.Run(); err != nil {
 			lines := strings.Split(strings.TrimSpace(errb.String()), "\n")
 			return out.String(), fmt.Errorf("%w: %s", err, lines[len(lines)-1])
@@ -45,8 +57,14 @@ func execRunner(bin string) Runner {
 // Cluster drives the swarm VMs. The zero value is not usable; call New.
 type Cluster struct {
 	Lima, Docker Runner
-	// ShapePath is the file holding the recorded node counts (see RecordShape).
+	// LimaStdin is Lima with a stdin; it carries the Arcane secrets to the VM.
+	LimaStdin StdinRunner
+	// ShapePath is the file holding the recorded node counts (see record).
 	ShapePath string
+	// ArcanePath is the owner-only file holding the Arcane login (see ArcaneLogin).
+	ArcanePath string
+	// Probe checks that Arcane answers on the Mac; New sets an HTTP GET.
+	Probe Prober
 	// PollEvery is how often WaitReady polls the nodes; zero means 5s.
 	PollEvery time.Duration
 }
@@ -58,9 +76,12 @@ func New() (*Cluster, error) {
 		return nil, err
 	}
 	return &Cluster{
-		Lima:      execRunner("limactl"),
-		Docker:    execRunner("docker"),
-		ShapePath: filepath.Join(home, ".config", "devstack", "swarm.json"),
+		Lima:       execRunner("limactl"),
+		LimaStdin:  execStdinRunner("limactl"),
+		Docker:     execRunner("docker"),
+		ShapePath:  filepath.Join(home, ".config", "devstack", "swarm.json"),
+		ArcanePath: filepath.Join(home, ".config", "devstack", "arcane.json"),
+		Probe:      httpProbe,
 	}, nil
 }
 
@@ -124,12 +145,20 @@ type Shape struct {
 	Workers  int `json:"workers"`
 }
 
-// RecordShape stores the node counts chosen at create time. They live in a
-// file under ~/.config/devstack rather than on the VMs so that status and
-// create still know which nodes should exist when a VM has been deleted by
-// hand. delete removes the file.
-func (c *Cluster) RecordShape(managers, workers int) error {
-	data, err := json.Marshal(Shape{managers, workers})
+// record is what the recorded file holds: the node counts and whether the
+// cluster has Arcane. A file written before Arcane existed has no such field,
+// which reads as false.
+type record struct {
+	Shape
+	Arcane bool `json:"arcane"`
+}
+
+// recordCluster stores the choices made at create time. They live in a file
+// under ~/.config/devstack rather than on the VMs so that status and create
+// still know which nodes should exist when a VM has been deleted by hand.
+// delete removes the file.
+func (c *Cluster) recordCluster(r record) error {
+	data, err := json.Marshal(r)
 	if err != nil {
 		return err
 	}
@@ -139,19 +168,24 @@ func (c *Cluster) RecordShape(managers, workers int) error {
 	return os.WriteFile(c.ShapePath, data, 0o644)
 }
 
-func (c *Cluster) loadShape() (Shape, bool, error) {
+func (c *Cluster) loadRecord() (record, bool, error) {
 	data, err := os.ReadFile(c.ShapePath)
 	if errors.Is(err, os.ErrNotExist) {
-		return Shape{}, false, nil
+		return record{}, false, nil
 	}
 	if err != nil {
-		return Shape{}, false, err
+		return record{}, false, err
 	}
-	var s Shape
-	if err := json.Unmarshal(data, &s); err != nil {
-		return Shape{}, false, fmt.Errorf("cannot read %s: %w", c.ShapePath, err)
+	var r record
+	if err := json.Unmarshal(data, &r); err != nil {
+		return record{}, false, fmt.Errorf("cannot read %s: %w", c.ShapePath, err)
 	}
-	return s, true, nil
+	return r, true, nil
+}
+
+func (c *Cluster) loadShape() (Shape, bool, error) {
+	r, ok, err := c.loadRecord()
+	return r.Shape, ok, err
 }
 
 func nodeName(role string, n int) string { return fmt.Sprintf("%s%s-%d", vmPrefix, role, n) }
