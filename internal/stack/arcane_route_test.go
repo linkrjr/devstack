@@ -3,21 +3,17 @@ package stack
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"slices"
 	"strings"
 	"testing"
 )
 
-// routeRunner records every docker call and the stdin of each, and answers
-// `docker ps` with ps.
-func routeRunner(calls *[][]string, stdins map[string]string, ps string) runner {
-	return func(_ context.Context, _ string, stdin io.Reader, stdout, _ io.Writer, args ...string) error {
+// routeRunner records every docker call and answers `docker ps` with ps.
+func routeRunner(calls *[][]string, ps string) runner {
+	return func(_ context.Context, _ string, _ io.Reader, stdout, _ io.Writer, args ...string) error {
 		*calls = append(*calls, args)
-		if stdin != nil {
-			data, _ := io.ReadAll(stdin)
-			stdins[strings.Join(args, " ")] = string(data)
-		}
 		switch {
 		case args[0] == "ps":
 			_, _ = io.WriteString(stdout, ps)
@@ -88,8 +84,7 @@ func TestArcaneProxyURLLeavesOutPort80(t *testing.T) {
 
 func TestAddArcaneRouteStartsTheRouteThenTheProxy(t *testing.T) {
 	var calls [][]string
-	stdins := map[string]string{}
-	s := Stack{run: routeRunner(&calls, stdins, arcaneRoutePS)}
+	s := Stack{run: routeRunner(&calls, arcaneRoutePS)}
 	if err := s.addArcaneRoute(context.Background(), 80, 3552); err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +100,7 @@ func TestAddArcaneRouteFailsNamingTheBusyProxyPort(t *testing.T) {
 	portInUse = busy(8080)
 	t.Cleanup(func() { portInUse = old })
 	var calls [][]string
-	s := Stack{run: routeRunner(&calls, map[string]string{}, arcaneRoutePS)}
+	s := Stack{run: routeRunner(&calls, arcaneRoutePS)}
 	err := s.addArcaneRoute(context.Background(), 8080, 3552)
 	if err == nil || !strings.Contains(err.Error(), "8080") {
 		t.Errorf("err = %v, want the busy port named", err)
@@ -117,7 +112,7 @@ func TestAddArcaneRouteFailsNamingTheBusyProxyPort(t *testing.T) {
 
 func TestOtherProjectsDownKeepsTheProxyWhileTheArcaneRouteExists(t *testing.T) {
 	var calls [][]string
-	s := Stack{Name: "shop", run: routeRunner(&calls, map[string]string{}, arcaneRoutePS)}
+	s := Stack{Name: "shop", run: routeRunner(&calls, arcaneRoutePS)}
 	if err := s.SyncProxy(context.Background(), 80); err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +123,7 @@ func TestOtherProjectsDownKeepsTheProxyWhileTheArcaneRouteExists(t *testing.T) {
 
 func TestRemoveArcaneRouteDetachesThenRemovesTheRouteAndTheProxyWhenNothingElseNeedsIt(t *testing.T) {
 	var calls [][]string
-	s := Stack{run: routeRunner(&calls, map[string]string{}, "")}
+	s := Stack{run: routeRunner(&calls, "")}
 	if err := s.removeArcaneRoute(context.Background(), 80); err != nil {
 		t.Fatal(err)
 	}
@@ -148,11 +143,122 @@ func TestRemoveArcaneRouteDetachesThenRemovesTheRouteAndTheProxyWhenNothingElseN
 
 func TestRemoveArcaneRouteKeepsTheProxyForAProjectThatStillNeedsIt(t *testing.T) {
 	var calls [][]string
-	s := Stack{run: routeRunner(&calls, map[string]string{}, "shop\tmailpit.shop.localhost\n")}
+	s := Stack{run: routeRunner(&calls, "shop\tmailpit.shop.localhost\n")}
 	if err := s.removeArcaneRoute(context.Background(), 80); err != nil {
 		t.Fatal(err)
 	}
 	if composeDown(calls, "devstack-proxy") {
 		t.Errorf("calls = %v, want the proxy kept", calls)
+	}
+}
+
+func TestDownInAnotherProjectKeepsTheProxyWhileTheArcaneRouteExists(t *testing.T) {
+	var calls [][]string
+	run := routeRunner(&calls, arcaneRoutePS)
+	s := Stack{Name: "shop", run: func(ctx context.Context, dir string, stdin io.Reader, stdout, stderr io.Writer, args ...string) error {
+		if args[len(args)-1] == "-aq" {
+			_, _ = io.WriteString(stdout, "abc123\n")
+			return nil
+		}
+		return run(ctx, dir, stdin, stdout, stderr, args...)
+	}}
+	if err := s.Down(context.Background(), false, io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if !composeDown(calls, "shop") {
+		t.Fatalf("calls = %v, want the project taken down", calls)
+	}
+	if composeDown(calls, "devstack-proxy") || !composeUp(calls, "devstack-proxy") {
+		t.Errorf("calls = %v, want the proxy kept", calls)
+	}
+}
+
+func TestLocalDockerPinsTheDefaultContextWhenTheSwarmContextIsCurrent(t *testing.T) {
+	var calls [][]string
+	run := localDocker(context.Background(), contextRunner(&calls, "devstack-swarm\n"))
+	if err := run(context.Background(), "", nil, io.Discard, io.Discard, "info"); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"--context", "default", "info"}; !slices.ContainsFunc(calls, func(c []string) bool { return slices.Equal(c, want) }) {
+		t.Errorf("calls = %v, want %v", calls, want)
+	}
+}
+
+func TestLocalDockerPinsTheCurrentContextWhenItIsNotTheSwarmOne(t *testing.T) {
+	var calls [][]string
+	run := localDocker(context.Background(), contextRunner(&calls, "orbstack\n"))
+	if err := run(context.Background(), "", nil, io.Discard, io.Discard, "info"); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"--context", "orbstack", "info"}; !slices.ContainsFunc(calls, func(c []string) bool { return slices.Equal(c, want) }) {
+		t.Errorf("calls = %v, want %v", calls, want)
+	}
+}
+
+func TestLocalDockerLeavesCallsAloneWhenTheCurrentContextCannotBeRead(t *testing.T) {
+	var calls [][]string
+	base := func(_ context.Context, _ string, _ io.Reader, _, _ io.Writer, args ...string) error {
+		calls = append(calls, args)
+		if args[0] == "context" {
+			return errors.New("no docker")
+		}
+		return nil
+	}
+	if err := localDocker(context.Background(), base)(context.Background(), "", nil, io.Discard, io.Discard, "info"); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"info"}; !slices.ContainsFunc(calls, func(c []string) bool { return slices.Equal(c, want) }) {
+		t.Errorf("calls = %v, want %v", calls, want)
+	}
+}
+
+// contextRunner answers `docker context show` with current and records every call.
+func contextRunner(calls *[][]string, current string) runner {
+	return func(_ context.Context, _ string, _ io.Reader, stdout, _ io.Writer, args ...string) error {
+		*calls = append(*calls, args)
+		if slices.Equal(args, []string{"context", "show"}) {
+			_, _ = io.WriteString(stdout, current)
+		}
+		return nil
+	}
+}
+
+func TestArcaneRouteExistsWhenTheRouteContainerIsListed(t *testing.T) {
+	var calls [][]string
+	run := func(_ context.Context, _ string, _ io.Reader, stdout, _ io.Writer, args ...string) error {
+		calls = append(calls, args)
+		_, _ = io.WriteString(stdout, "0123abc\n")
+		return nil
+	}
+	if !(Stack{run: run}).arcaneRouteExists(context.Background()) {
+		t.Errorf("want the route found, calls = %v", calls)
+	}
+	if want := []string{"ps", "-aq", "--filter", "name=^devstack-arcane-route$"}; !slices.ContainsFunc(calls, func(c []string) bool { return slices.Equal(c, want) }) {
+		t.Errorf("calls = %v, want %v", calls, want)
+	}
+}
+
+func TestArcaneRouteDoesNotExistWhenNoContainerIsListed(t *testing.T) {
+	var calls [][]string
+	if (Stack{run: routeRunner(&calls, "")}).arcaneRouteExists(context.Background()) {
+		t.Error("want no route")
+	}
+}
+
+func TestArcaneRouteDoesNotExistWhenDockerFails(t *testing.T) {
+	run := func(context.Context, string, io.Reader, io.Writer, io.Writer, ...string) error {
+		return errors.New("down")
+	}
+	if (Stack{run: run}).arcaneRouteExists(context.Background()) {
+		t.Error("want no route")
+	}
+}
+
+func TestLeftoverRouteErrorNamesTheContainerAndTheRetry(t *testing.T) {
+	err := arcaneRouteLeftover(errors.New("docker is not running"))
+	for _, want := range []string{"docker is not running", "devstack-arcane-route", "devstack-swarm-arcane", "devstack swarm delete"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %v, want it to name %q", err, want)
+		}
 	}
 }

@@ -3,6 +3,7 @@ package swarm
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 )
@@ -13,7 +14,13 @@ type fakeRoute struct {
 	port           int
 	addErr         error
 	removeErr      error
+	// left is whether a route container is left on the proxy, found by has.
+	left bool
+	// onRemove, when set, runs as the route is removed.
+	onRemove func()
 }
+
+func (f *fakeRoute) has(context.Context) bool { return f.left }
 
 func (f *fakeRoute) add(_ context.Context, port int) (string, error) {
 	f.added++
@@ -23,13 +30,16 @@ func (f *fakeRoute) add(_ context.Context, port int) (string, error) {
 
 func (f *fakeRoute) remove(context.Context) error {
 	f.removed++
+	if f.onRemove != nil {
+		f.onRemove()
+	}
 	return f.removeErr
 }
 
 func routedCluster(t *testing.T, route *fakeRoute) *Cluster {
 	t.Helper()
 	c := createCluster(t, newSim(), &fake{})
-	c.AddRoute, c.RemoveRoute = route.add, route.remove
+	c.AddRoute, c.RemoveRoute, c.HasRoute = route.add, route.remove, route.has
 	return c
 }
 
@@ -130,5 +140,50 @@ func TestDeleteWarnsAndExitsCleanlyWhenTheRouteCannotBeRemoved(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "devstack: warning:") || !strings.Contains(out.String(), "docker is not running") {
 		t.Errorf("output:\n%s", out.String())
+	}
+}
+
+func TestDeleteRemovesTheRouteAfterSwitchingOffTheSwarmContext(t *testing.T) {
+	route := &fakeRoute{}
+	docker := &fake{out: map[string]string{"context ls --quiet": ContextName + "\n", "context show": ContextName + "\n"}}
+	c := createCluster(t, newSim(), docker)
+	c.AddRoute, c.RemoveRoute, c.HasRoute = route.add, route.remove, route.has
+	if _, err := createWithArcane(t, c); err != nil {
+		t.Fatal(err)
+	}
+	docker.calls = nil
+	switched := false
+	route.onRemove = func() { switched = docker.called("context use default") }
+	if err := c.Delete(context.Background(), &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	if route.removed != 1 || !switched {
+		t.Errorf("removed = %d, switched to the default context first = %v", route.removed, switched)
+	}
+}
+
+func TestDeleteRemovesALeftoverRouteWhenNoRecordOrLoginIsLeft(t *testing.T) {
+	route := &fakeRoute{left: true}
+	c := routedCluster(t, route)
+	var out strings.Builder
+	if err := c.Delete(context.Background(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if route.removed != 1 {
+		t.Errorf("removed = %d, output:\n%s", route.removed, out.String())
+	}
+}
+
+func TestDeleteRemovesTheRouteOfAClusterWhoseCreateFailedBeforeItWasRecorded(t *testing.T) {
+	route := &fakeRoute{}
+	c := routedCluster(t, route)
+	if err := os.WriteFile(c.ArcanePath, []byte(`{"username":"arcane"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Delete(context.Background(), &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	if route.removed != 1 {
+		t.Errorf("removed = %d", route.removed)
 	}
 }

@@ -33,7 +33,7 @@ func realSwarm() (swarmCluster, error) {
 	if err != nil {
 		return nil, err
 	}
-	c.AddRoute, c.RemoveRoute = stack.AddArcaneRoute, stack.RemoveArcaneRoute
+	c.AddRoute, c.RemoveRoute, c.HasRoute = stack.AddArcaneRoute, stack.RemoveArcaneRoute, stack.ArcaneRouteExists
 	return c, nil
 }
 

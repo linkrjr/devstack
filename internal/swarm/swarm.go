@@ -66,10 +66,12 @@ type Cluster struct {
 	// Probe checks that Arcane answers on the Mac; New sets an HTTP GET.
 	Probe Prober
 	// AddRoute serves the Mac's port, where Arcane answers, on the devstack
-	// proxy and returns the URL; RemoveRoute takes it off. Nil means no proxy
-	// route (see route.go).
+	// proxy and returns the URL; RemoveRoute takes it off; HasRoute reports a
+	// route left on the proxy, so a delete can clear one an earlier delete
+	// could not. Nil means no proxy route (see route.go).
 	AddRoute    func(ctx context.Context, port int) (string, error)
 	RemoveRoute func(ctx context.Context) error
+	HasRoute    func(ctx context.Context) bool
 	// PollEvery is how often WaitReady polls the nodes; zero means 5s.
 	PollEvery time.Duration
 }

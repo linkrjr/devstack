@@ -359,15 +359,27 @@ func TestSwarmCreateServesArcaneOnTheProxyAndDeleteRemovesTheRoute(t *testing.T)
 		t.Errorf("login %d: %s", status, reply)
 	}
 
-	// AC8: down in another project leaves the proxy and the route working.
+	// AC8: down in another project, one that has a container to remove,
+	// leaves the proxy and the route working.
+	t.Chdir(t.TempDir())
+	project := stack.ProjectName(".")
+	image := sh(t, "docker", "inspect", "--format", "{{.Config.Image}}", "devstack-arcane-route")
+	sh(t, "docker", "run", "--detach", "--name", project+"-probe", "--label", "com.docker.compose.project="+project,
+		"--label", "com.docker.compose.service=probe", image, "sh", "-c", "exec tail -f /dev/null")
+	t.Cleanup(func() { exec.Command("docker", "rm", "--force", project+"-probe").Run() })
 	if code, _, errOut := run("down"); code != 0 {
 		t.Fatalf("down exited %d: %s", code, errOut)
+	}
+	if left := localContainers(t, "^"+project+"-probe$"); len(left) > 0 {
+		t.Fatalf("down left the project's container: %v", left)
 	}
 	if status, _ := viaProxy(t, http.MethodGet, arcaneURL+"/", ""); status != 200 {
 		t.Errorf("sign-in page after down: %d", status)
 	}
 
-	// AC9: delete removes the route, and the proxy if it wasn't there before.
+	// AC9: delete removes the route, and the proxy if it wasn't there before,
+	// even while the swarm context is the current one.
+	sh(t, "docker", "context", "use", "devstack-swarm")
 	if code, _, errOut := run("swarm", "delete"); code != 0 {
 		t.Fatalf("delete exited %d: %s", code, errOut)
 	}

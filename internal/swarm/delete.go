@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// Delete removes every swarm VM, the recorded shape, the saved Arcane login and the docker context,
-// switching to the default context first when the swarm one is current.
+// Delete removes every swarm VM, the recorded shape, the saved Arcane login, the docker context and
+// the Arcane route, switching to the default context first when the swarm one is current.
 func (c *Cluster) Delete(ctx context.Context, w io.Writer) error {
 	vms, err := c.vms(ctx)
 	if err != nil {
@@ -32,9 +32,6 @@ func (c *Cluster) Delete(ctx context.Context, w io.Writer) error {
 	if err := os.Remove(c.ArcanePath); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	if arcane {
-		c.removeRoute(ctx, w)
-	}
 	if c.hasContext(ctx) {
 		removed = true
 		// A failing `context show` just means we cannot tell; skip the switch.
@@ -46,6 +43,12 @@ func (c *Cluster) Delete(ctx context.Context, w io.Writer) error {
 		if _, err := c.Docker(ctx, "context", "rm", "--force", ContextName); err != nil {
 			return fmt.Errorf("cannot remove docker context %s: %w", ContextName, err)
 		}
+	}
+	// The route lives on the Mac's Docker, so it goes once the swarm context is
+	// off the current one; a route a first delete left behind goes too.
+	if arcane || c.hasLeftoverRoute(ctx) {
+		removed = true
+		c.removeRoute(ctx, w)
 	}
 	if !removed {
 		fmt.Fprintln(w, noCluster)

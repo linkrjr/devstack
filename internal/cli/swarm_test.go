@@ -188,7 +188,7 @@ func TestDefaultSwarmClusterRoutesArcaneThroughTheDevstackProxy(t *testing.T) {
 		t.Fatal(err)
 	}
 	c, ok := cluster.(*swarm.Cluster)
-	if !ok || c.AddRoute == nil || c.RemoveRoute == nil {
+	if !ok || c.AddRoute == nil || c.RemoveRoute == nil || c.HasRoute == nil {
 		t.Errorf("cluster = %#v, want the proxy route wired", cluster)
 	}
 }

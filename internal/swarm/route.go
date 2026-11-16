@@ -33,7 +33,15 @@ func (c *Cluster) removeRoute(ctx context.Context, w io.Writer) {
 	}
 	if err := c.RemoveRoute(ctx); err != nil {
 		fmt.Fprintf(w, "devstack: warning: cannot remove the Arcane route from the devstack proxy: %v\n", err)
+		return
 	}
+	fmt.Fprintln(w, "removed the Arcane route")
+}
+
+// hasLeftoverRoute reports whether the proxy still carries a route, which
+// outlives the cluster's record and login when it could not be removed.
+func (c *Cluster) hasLeftoverRoute(ctx context.Context) bool {
+	return c.HasRoute != nil && c.HasRoute(ctx)
 }
 
 // hadArcane reports whether the cluster was built with Arcane, going by the
