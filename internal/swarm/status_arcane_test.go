@@ -209,3 +209,14 @@ func TestCreatePrintsTheProxyURLAndTheDirectURL(t *testing.T) {
 		}
 	}
 }
+
+func TestCreatePrintsThePasswordExactlyOnce(t *testing.T) {
+	c := createCluster(t, newSim(), &fake{})
+	out, err := createWithArcane(t, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(out, savedLogin(t, c).Password); n != 1 {
+		t.Errorf("password printed %d times:\n%s", n, out)
+	}
+}
