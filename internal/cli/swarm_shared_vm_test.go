@@ -37,6 +37,7 @@ func TestSwarmShared(t *testing.T) {
 		{"EnrollsAnAgentOnEveryOtherNode", testSwarmCreateEnrollsAnAgentOnEveryOtherNodeAndArcaneListsEveryNodeAndItsContainers},
 		{"StartsArcaneAndTheSavedLoginSignsIn", testSwarmCreateStartsArcaneOnTheFirstManagerAndTheSavedLoginSignsIn},
 		{"ServesArcaneOnTheProxyAndDownLeavesTheRoute", testSwarmCreateServesArcaneOnTheProxyAndDownLeavesTheRoute},
+		{"RerunWithOtherCountsFailsAndChangesNothing", testSwarmCreateRerunWithOtherCountsFailsAndChangesNothing},
 		{"RerunWithAnotherArcaneChoiceFailsAndChangesNothing", testSwarmCreateRerunWithAnotherArcaneChoiceFailsAndChangesNothing},
 		{"RerunIsANoOpThenRestoresADeletedWorker", testSwarmCreateRerunIsANoOpThenRestoresADeletedWorker},
 		{"RerunSetsUpWhateverArcanePartIsMissing", testSwarmCreateRerunSetsUpWhateverArcanePartIsMissing},
@@ -537,5 +538,17 @@ func testSwarmCreateRerunWithAnotherArcaneChoiceFailsAndChangesNothing(t *testin
 	}
 	if got := sh(t, "limactl", "shell", "devstack-swarm-manager-1", "sudo", "docker", "ps", "--filter", "name=^arcane$", "--format", "{{.Names}}"); got != "arcane" {
 		t.Errorf("Arcane container after the refused re-run = %q", got)
+	}
+}
+
+func testSwarmCreateRerunWithOtherCountsFailsAndChangesNothing(t *testing.T) {
+	sharedSwarm(t)
+	before := sh(t, "limactl", "list", "--format", "{{.Name}} {{.Status}}")
+	code, _, errOut := run("swarm", "create", "--managers", "1", "--workers", "0")
+	if code != 1 || !strings.Contains(errOut, "devstack swarm delete") {
+		t.Errorf("exit %d: %s", code, errOut)
+	}
+	if after := sh(t, "limactl", "list", "--format", "{{.Name}} {{.Status}}"); after != before {
+		t.Errorf("VMs changed:\n%s\n->\n%s", before, after)
 	}
 }

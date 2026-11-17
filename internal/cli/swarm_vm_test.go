@@ -158,21 +158,6 @@ func TestSwarmCreateWithThreeManagersMakesAllNodesManagers(t *testing.T) {
 	}
 }
 
-func TestSwarmCreateRerunWithOtherCountsFailsAndChangesNothing(t *testing.T) {
-	freshSwarm(t)
-	if code, _, errOut := run("swarm", "create", "--managers", "1", "--workers", "0"); code != 0 {
-		t.Fatalf("create exited %d: %s", code, errOut)
-	}
-	before := sh(t, "limactl", "list", "--format", "{{.Name}} {{.Status}}")
-	code, _, errOut := run("swarm", "create")
-	if code != 1 || !strings.Contains(errOut, "devstack swarm delete") {
-		t.Errorf("exit %d: %s", code, errOut)
-	}
-	if after := sh(t, "limactl", "list", "--format", "{{.Name}} {{.Status}}"); after != before {
-		t.Errorf("VMs changed:\n%s\n->\n%s", before, after)
-	}
-}
-
 // localContainers lists the names of the containers (running or not) on the
 // Mac's docker context local that match the docker ps filter.
 func localContainers(t *testing.T, local, filter string) []string {
