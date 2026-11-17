@@ -12,24 +12,33 @@ import (
 type fakeRoute struct {
 	added, removed int
 	port           int
-	addErr         error
-	removeErr      error
+	// addedOn, removedOn and probedOn are the docker context each call was told to use.
+	addedOn, removedOn, probedOn string
+	probes                       int
+	addErr                       error
+	removeErr                    error
 	// left is whether a route container is left on the proxy, found by has.
 	left bool
 	// onRemove, when set, runs as the route is removed.
 	onRemove func()
 }
 
-func (f *fakeRoute) has(context.Context) bool { return f.left }
+func (f *fakeRoute) has(_ context.Context, dockerContext string) bool {
+	f.probes++
+	f.probedOn = dockerContext
+	return f.left
+}
 
-func (f *fakeRoute) add(_ context.Context, port int) (string, error) {
+func (f *fakeRoute) add(_ context.Context, port int, dockerContext string) (string, error) {
 	f.added++
 	f.port = port
+	f.addedOn = dockerContext
 	return "http://arcane.swarm.localhost", f.addErr
 }
 
-func (f *fakeRoute) remove(context.Context) error {
+func (f *fakeRoute) remove(_ context.Context, dockerContext string) error {
 	f.removed++
+	f.removedOn = dockerContext
 	if f.onRemove != nil {
 		f.onRemove()
 	}
@@ -185,5 +194,121 @@ func TestDeleteRemovesTheRouteOfAClusterWhoseCreateFailedBeforeItWasRecorded(t *
 	}
 	if route.removed != 1 {
 		t.Errorf("removed = %d", route.removed)
+	}
+}
+
+// swarmCurrent is a docker whose current context is the swarm's, as after
+// `docker context use devstack-swarm`.
+func swarmCurrent() *fake {
+	return &fake{out: map[string]string{"context ls --quiet": ContextName + "\n", "context show": ContextName + "\n"}}
+}
+
+func TestCreateRoutesOnTheCurrentLocalContextAndRecordsIt(t *testing.T) {
+	route := &fakeRoute{}
+	docker := &fake{out: map[string]string{"context show": "orbstack\n"}}
+	c := createCluster(t, newSim(), docker)
+	c.AddRoute, c.RemoveRoute, c.HasRoute = route.add, route.remove, route.has
+	if _, err := createWithArcane(t, c); err != nil {
+		t.Fatal(err)
+	}
+	r, _, _ := c.loadRecord()
+	if route.addedOn != "orbstack" || r.LocalContext != "orbstack" {
+		t.Errorf("route added on %q, recorded %q, want orbstack", route.addedOn, r.LocalContext)
+	}
+}
+
+func TestCreateRecordsNoLocalContextWhenTheRouteCannotBeAdded(t *testing.T) {
+	route := &fakeRoute{addErr: errors.New("docker is not running")}
+	docker := &fake{out: map[string]string{"context show": "orbstack\n"}}
+	c := createCluster(t, newSim(), docker)
+	c.AddRoute, c.RemoveRoute, c.HasRoute = route.add, route.remove, route.has
+	if _, err := createWithArcane(t, c); err != nil {
+		t.Fatal(err)
+	}
+	if r, _, _ := c.loadRecord(); r.LocalContext != "" {
+		t.Errorf("recorded %q", r.LocalContext)
+	}
+}
+
+func TestDeleteRemovesTheRouteOnTheRecordedContextWhileTheSwarmContextIsCurrent(t *testing.T) {
+	route := &fakeRoute{}
+	docker := &fake{out: map[string]string{"context show": "orbstack\n"}}
+	c := createCluster(t, newSim(), docker)
+	c.AddRoute, c.RemoveRoute, c.HasRoute = route.add, route.remove, route.has
+	if _, err := createWithArcane(t, c); err != nil {
+		t.Fatal(err)
+	}
+	docker.out = swarmCurrent().out
+	docker.calls = nil
+	if err := c.Delete(context.Background(), &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	if route.removedOn != "orbstack" {
+		t.Errorf("route removed on %q, want orbstack", route.removedOn)
+	}
+}
+
+func TestDeleteSwitchesBackToTheRecordedContextRatherThanDefault(t *testing.T) {
+	route := &fakeRoute{}
+	docker := &fake{out: map[string]string{"context show": "orbstack\n"}}
+	c := createCluster(t, newSim(), docker)
+	c.AddRoute, c.RemoveRoute, c.HasRoute = route.add, route.remove, route.has
+	if _, err := createWithArcane(t, c); err != nil {
+		t.Fatal(err)
+	}
+	docker.out = swarmCurrent().out
+	docker.calls = nil
+	if err := c.Delete(context.Background(), &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	if !docker.called("context use orbstack") || docker.called("context use default") {
+		t.Errorf("docker calls: %v", docker.calls)
+	}
+}
+
+func TestDeleteFallsBackToDefaultWhenTheRecordedContextCannotBeUsed(t *testing.T) {
+	route := &fakeRoute{}
+	docker := &fake{out: map[string]string{"context show": "orbstack\n"}, err: map[string]error{"context use orbstack": errors.New("not found")}}
+	c := createCluster(t, newSim(), docker)
+	c.AddRoute, c.RemoveRoute, c.HasRoute = route.add, route.remove, route.has
+	if _, err := createWithArcane(t, c); err != nil {
+		t.Fatal(err)
+	}
+	docker.out = swarmCurrent().out
+	docker.calls = nil
+	if err := c.Delete(context.Background(), &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	if !docker.called("context use default") || !docker.called("context rm --force "+ContextName) {
+		t.Errorf("docker calls: %v", docker.calls)
+	}
+}
+
+func TestDeleteLeavesTheLocalContextUnknownWhenTheSwarmContextWasCurrentAtCreate(t *testing.T) {
+	route := &fakeRoute{}
+	c := createCluster(t, newSim(), swarmCurrent())
+	c.AddRoute, c.RemoveRoute, c.HasRoute = route.add, route.remove, route.has
+	if _, err := createWithArcane(t, c); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Delete(context.Background(), &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	if route.addedOn != "" || route.removedOn != "" {
+		t.Errorf("route added on %q, removed on %q, want neither pinned", route.addedOn, route.removedOn)
+	}
+}
+
+func TestDeleteDoesNotLookForALeftoverRouteOnAClusterWithoutArcane(t *testing.T) {
+	route := &fakeRoute{}
+	c := routedCluster(t, route)
+	if err := c.Create(context.Background(), noArcane(), &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Delete(context.Background(), &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	if route.probes != 0 {
+		t.Errorf("probes = %d", route.probes)
 	}
 }

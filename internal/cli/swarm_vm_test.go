@@ -41,9 +41,12 @@ func swarmVMs(t *testing.T) []string {
 	return strings.Fields(sh(t, "limactl", "list", "--format", "{{.Name}}"))
 }
 
-// freshSwarm fails when swarm VMs exist, and schedules the full cleanup.
-func freshSwarm(t *testing.T) {
+// freshSwarm fails when swarm VMs exist, and schedules the full cleanup, which
+// also makes the user's current docker context current again. It returns that
+// context: the Mac's own Docker, which tests that switch contexts run on.
+func freshSwarm(t *testing.T) string {
 	t.Helper()
+	original := sh(t, "docker", "context", "show")
 	for _, n := range swarmVMs(t) {
 		if strings.HasPrefix(n, "devstack-swarm-") {
 			t.Fatalf("%s already exists: delete it before running this test", n)
@@ -55,14 +58,17 @@ func freshSwarm(t *testing.T) {
 				exec.Command("limactl", "delete", "--force", n).Run()
 			}
 		}
+		// Back to the user's context before the swarm one is removed.
+		exec.Command("docker", "context", "use", original).Run()
 		exec.Command("docker", "context", "rm", "--force", "devstack-swarm").Run()
 		// The route and, when no project needs it, the proxy; fails harmlessly without local Docker.
-		stack.RemoveArcaneRoute(context.Background())
+		stack.RemoveArcaneRoute(context.Background(), original)
 		if home, err := os.UserHomeDir(); err == nil {
 			os.Remove(filepath.Join(home, ".config", "devstack", "swarm.json"))
 			os.Remove(filepath.Join(home, ".config", "devstack", "arcane.json"))
 		}
 	})
+	return original
 }
 
 func nodeLs(t *testing.T) []string {
@@ -304,10 +310,11 @@ func TestSwarmCreateRerunWithOtherCountsFailsAndChangesNothing(t *testing.T) {
 	}
 }
 
-// localContainers lists the names of the local containers (running or not) matching filter.
-func localContainers(t *testing.T, filter string) []string {
+// localContainers lists the names of the containers (running or not) on the
+// Mac's docker context local that match the docker ps filter.
+func localContainers(t *testing.T, local, filter string) []string {
 	t.Helper()
-	return strings.Fields(sh(t, "docker", "ps", "-a", "--filter", "name="+filter, "--format", "{{.Names}}"))
+	return strings.Fields(sh(t, "docker", "--context", local, "ps", "-a", "--filter", filter, "--format", "{{.Names}}"))
 }
 
 // viaProxy sends a request for url to the local proxy, whatever *.localhost resolves to.
@@ -338,12 +345,12 @@ func viaProxy(t *testing.T, method, rawURL, body string) (int, string) {
 }
 
 func TestSwarmCreateServesArcaneOnTheProxyAndDeleteRemovesTheRoute(t *testing.T) {
-	freshSwarm(t)
+	local := freshSwarm(t)
 	global, err := config.LoadGlobal()
 	if err != nil {
 		t.Fatal(err)
 	}
-	proxyBefore := len(localContainers(t, "^devstack-proxy$")) > 0
+	proxyBefore := len(localContainers(t, local, "name=^devstack-proxy$")) > 0
 	if code, _, errOut := run("swarm", "create", "--managers", "1", "--workers", "0"); code != 0 {
 		t.Fatalf("create exited %d: %s", code, errOut)
 	}
@@ -359,18 +366,25 @@ func TestSwarmCreateServesArcaneOnTheProxyAndDeleteRemovesTheRoute(t *testing.T)
 		t.Errorf("login %d: %s", status, reply)
 	}
 
-	// AC8: down in another project, one that has a container to remove,
-	// leaves the proxy and the route working.
+	// AC8: down in another project, a real Compose project with a container
+	// to remove, leaves the proxy and the route working.
 	t.Chdir(t.TempDir())
 	project := stack.ProjectName(".")
-	image := sh(t, "docker", "inspect", "--format", "{{.Config.Image}}", "devstack-arcane-route")
-	sh(t, "docker", "run", "--detach", "--name", project+"-probe", "--label", "com.docker.compose.project="+project,
-		"--label", "com.docker.compose.service=probe", image, "sh", "-c", "exec tail -f /dev/null")
-	t.Cleanup(func() { exec.Command("docker", "rm", "--force", project+"-probe").Run() })
+	image := sh(t, "docker", "--context", local, "inspect", "--format", "{{.Config.Image}}", "devstack-arcane-route")
+	up := exec.Command("docker", "--context", local, "compose", "-p", project, "-f", "-", "up", "--detach")
+	up.Stdin = strings.NewReader(fmt.Sprintf(`{"services":{"probe":{"image":%q,"command":["sh","-c","exec tail -f /dev/null"]}}}`, image))
+	if out, err := up.CombinedOutput(); err != nil {
+		t.Fatalf("starting the probe project: %v\n%s", err, out)
+	}
+	t.Cleanup(func() { exec.Command("docker", "--context", local, "compose", "-p", project, "down").Run() })
+	projectFilter := "label=com.docker.compose.project=" + project
+	if len(localContainers(t, local, projectFilter)) == 0 {
+		t.Fatal("the probe project has no container")
+	}
 	if code, _, errOut := run("down"); code != 0 {
 		t.Fatalf("down exited %d: %s", code, errOut)
 	}
-	if left := localContainers(t, "^"+project+"-probe$"); len(left) > 0 {
+	if left := localContainers(t, local, projectFilter); len(left) > 0 {
 		t.Fatalf("down left the project's container: %v", left)
 	}
 	if status, _ := viaProxy(t, http.MethodGet, arcaneURL+"/", ""); status != 200 {
@@ -378,15 +392,19 @@ func TestSwarmCreateServesArcaneOnTheProxyAndDeleteRemovesTheRoute(t *testing.T)
 	}
 
 	// AC9: delete removes the route, and the proxy if it wasn't there before,
-	// even while the swarm context is the current one.
+	// even while the swarm context is the current one, and puts the user's
+	// context back.
 	sh(t, "docker", "context", "use", "devstack-swarm")
 	if code, _, errOut := run("swarm", "delete"); code != 0 {
 		t.Fatalf("delete exited %d: %s", code, errOut)
 	}
-	if left := localContainers(t, "^devstack-arcane-route$"); len(left) > 0 {
+	if current := sh(t, "docker", "context", "show"); current != local {
+		t.Errorf("current context after delete = %q, want %q", current, local)
+	}
+	if left := localContainers(t, local, "name=^devstack-arcane-route$"); len(left) > 0 {
 		t.Errorf("route left behind: %v", left)
 	}
-	if proxyAfter := len(localContainers(t, "^devstack-proxy$")) > 0; proxyAfter != proxyBefore {
+	if proxyAfter := len(localContainers(t, local, "name=^devstack-proxy$")) > 0; proxyAfter != proxyBefore {
 		t.Errorf("proxy present = %v, was %v before", proxyAfter, proxyBefore)
 	}
 }

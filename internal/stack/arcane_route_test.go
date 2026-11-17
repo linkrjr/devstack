@@ -173,20 +173,34 @@ func TestDownInAnotherProjectKeepsTheProxyWhileTheArcaneRouteExists(t *testing.T
 	}
 }
 
-func TestLocalDockerPinsTheDefaultContextWhenTheSwarmContextIsCurrent(t *testing.T) {
+func TestLocalDockerRefusesToGuessWhenTheSwarmContextIsCurrentAndNoContextIsGiven(t *testing.T) {
 	var calls [][]string
-	run := localDocker(context.Background(), contextRunner(&calls, "devstack-swarm\n"))
+	_, err := localDocker(context.Background(), contextRunner(&calls, "devstack-swarm\n"), "")
+	if err == nil || !strings.Contains(err.Error(), "devstack-swarm") || !strings.Contains(err.Error(), "docker context use") {
+		t.Errorf("err = %v, want the swarm context named and `docker context use` suggested", err)
+	}
+}
+
+func TestLocalDockerPinsTheGivenContextWithoutReadingTheCurrentOne(t *testing.T) {
+	var calls [][]string
+	run, err := localDocker(context.Background(), contextRunner(&calls, "devstack-swarm\n"), "orbstack")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := run(context.Background(), "", nil, io.Discard, io.Discard, "info"); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"--context", "default", "info"}; !slices.ContainsFunc(calls, func(c []string) bool { return slices.Equal(c, want) }) {
+	if want := [][]string{{"--context", "orbstack", "info"}}; !slices.EqualFunc(calls, want, slices.Equal) {
 		t.Errorf("calls = %v, want %v", calls, want)
 	}
 }
 
 func TestLocalDockerPinsTheCurrentContextWhenItIsNotTheSwarmOne(t *testing.T) {
 	var calls [][]string
-	run := localDocker(context.Background(), contextRunner(&calls, "orbstack\n"))
+	run, err := localDocker(context.Background(), contextRunner(&calls, "orbstack\n"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := run(context.Background(), "", nil, io.Discard, io.Discard, "info"); err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +218,11 @@ func TestLocalDockerLeavesCallsAloneWhenTheCurrentContextCannotBeRead(t *testing
 		}
 		return nil
 	}
-	if err := localDocker(context.Background(), base)(context.Background(), "", nil, io.Discard, io.Discard, "info"); err != nil {
+	run, err := localDocker(context.Background(), base, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := run(context.Background(), "", nil, io.Discard, io.Discard, "info"); err != nil {
 		t.Fatal(err)
 	}
 	if want := []string{"info"}; !slices.ContainsFunc(calls, func(c []string) bool { return slices.Equal(c, want) }) {
@@ -260,5 +278,21 @@ func TestLeftoverRouteErrorNamesTheContainerAndTheRetry(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("err = %v, want it to name %q", err, want)
 		}
+	}
+}
+
+func TestArcaneRouteLookupAsksDockerOnlyOnceOnTheGivenContext(t *testing.T) {
+	var calls [][]string
+	run := pinned(contextRunner(&calls, ""), "orbstack")
+	(Stack{run: run}).arcaneRouteExists(context.Background())
+	want := [][]string{{"--context", "orbstack", "ps", "-aq", "--filter", "name=^devstack-arcane-route$"}}
+	if !slices.EqualFunc(calls, want, slices.Equal) {
+		t.Errorf("calls = %v, want %v", calls, want)
+	}
+}
+
+func TestLeftoverRouteErrorSaysHowToPointDockerAtTheMacsContext(t *testing.T) {
+	if err := arcaneRouteLeftover(errors.New("x")); !strings.Contains(err.Error(), "docker context use") {
+		t.Errorf("err = %v", err)
 	}
 }

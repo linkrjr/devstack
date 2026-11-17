@@ -68,10 +68,11 @@ type Cluster struct {
 	// AddRoute serves the Mac's port, where Arcane answers, on the devstack
 	// proxy and returns the URL; RemoveRoute takes it off; HasRoute reports a
 	// route left on the proxy, so a delete can clear one an earlier delete
-	// could not. Nil means no proxy route (see route.go).
-	AddRoute    func(ctx context.Context, port int) (string, error)
-	RemoveRoute func(ctx context.Context) error
-	HasRoute    func(ctx context.Context) bool
+	// could not. Each takes the Mac's docker context to run on, empty when it
+	// is not known (see localContext). Nil means no proxy route (see route.go).
+	AddRoute    func(ctx context.Context, port int, dockerContext string) (string, error)
+	RemoveRoute func(ctx context.Context, dockerContext string) error
+	HasRoute    func(ctx context.Context, dockerContext string) bool
 	// PollEvery is how often WaitReady polls the nodes; zero means 5s.
 	PollEvery time.Duration
 }
@@ -152,12 +153,14 @@ type Shape struct {
 	Workers  int `json:"workers"`
 }
 
-// record is what the recorded file holds: the node counts and whether the
-// cluster has Arcane. A file written before Arcane existed has no such field,
-// which reads as false.
+// record is what the recorded file holds: the node counts, whether the
+// cluster has Arcane, and the Mac's docker context the Arcane route was added
+// on. A file written before Arcane existed has no such field, which reads as
+// false.
 type record struct {
 	Shape
-	Arcane bool `json:"arcane"`
+	Arcane       bool   `json:"arcane"`
+	LocalContext string `json:"localContext,omitempty"`
 }
 
 // recordCluster stores the choices made at create time. They live in a file

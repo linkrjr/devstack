@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/linkrjr/infrastructure/internal/config"
 	"github.com/linkrjr/infrastructure/internal/swarm"
@@ -99,22 +100,33 @@ func (s Stack) removeArcaneRoute(ctx context.Context, proxyPort int) error {
 	return s.SyncProxy(ctx, proxyPort)
 }
 
-// localDocker runs docker against the Mac's own daemon, whatever the user's
-// current context: the swarm's context points at a VM, so while it is current
-// the default context is used instead. If the current context cannot be read,
-// calls go through unchanged.
-func localDocker(ctx context.Context, run runner) runner {
-	var out bytes.Buffer
-	if err := run(ctx, "", nil, &out, io.Discard, "context", "show"); err != nil {
-		return run
-	}
-	name := strings.TrimSpace(out.String())
-	if name == "" || name == swarm.ContextName {
-		name = "default"
-	}
+// pinned runs every docker call on the named context.
+func pinned(run runner, name string) runner {
 	return func(ctx context.Context, dir string, stdin io.Reader, stdout, stderr io.Writer, args ...string) error {
 		return run(ctx, dir, stdin, stdout, stderr, append([]string{"--context", name}, args...)...)
 	}
+}
+
+// localDocker runs docker against the Mac's own daemon on the context name,
+// the one the route was added on. With no name it uses the current context,
+// which must not be the swarm's: that one points at a VM, and which context is
+// the Mac's cannot be told from here. If the current context cannot be read,
+// calls go through unchanged.
+func localDocker(ctx context.Context, run runner, name string) (runner, error) {
+	if name == "" {
+		var out bytes.Buffer
+		if err := run(ctx, "", nil, &out, io.Discard, "context", "show"); err != nil {
+			return run, nil
+		}
+		name = strings.TrimSpace(out.String())
+		if name == swarm.ContextName {
+			return nil, fmt.Errorf("the current docker context is %s, which points at the swarm VMs, and the Mac's own context is not known: run `docker context use <your local context>` first", swarm.ContextName)
+		}
+		if name == "" {
+			return run, nil
+		}
+	}
+	return pinned(run, name), nil
 }
 
 // arcaneRouteExists reports whether the route container is there, running or
@@ -129,12 +141,16 @@ func (s Stack) arcaneRouteExists(ctx context.Context) bool {
 
 // arcaneRouteLeftover says what stays behind when the route cannot be removed.
 func arcaneRouteLeftover(err error) error {
-	return fmt.Errorf("%w; the route container %s (Compose project %s) is still there and keeps the devstack proxy running: run `devstack swarm delete` again once Docker is running", err, arcaneRouteName, arcaneRouteProject)
+	return fmt.Errorf("%w; the route container %s (Compose project %s) is still there and keeps the devstack proxy running: once your local Docker is running and is the current context (`docker context use <your local context>`), run `devstack swarm delete` again", err, arcaneRouteName, arcaneRouteProject)
 }
 
-// local is the Mac's own Docker, or an error when it is not usable.
-func local(ctx context.Context) (Stack, error) {
-	run := localDocker(ctx, execDocker)
+// local is the Mac's own Docker on the context dockerContext (empty: the
+// current one), or an error when it is not usable.
+func local(ctx context.Context, dockerContext string) (Stack, error) {
+	run, err := localDocker(ctx, execDocker, dockerContext)
+	if err != nil {
+		return Stack{}, err
+	}
 	if err := check(ctx, exec.LookPath, run); err != nil {
 		return Stack{}, err
 	}
@@ -143,9 +159,9 @@ func local(ctx context.Context) (Stack, error) {
 
 // AddArcaneRoute serves the Arcane on the Mac's upstream port at ArcaneHost,
 // starting the proxy if it is not running, and returns the URL. It needs the
-// local Docker daemon, never the swarm's.
-func AddArcaneRoute(ctx context.Context, upstream int) (string, error) {
-	s, err := local(ctx)
+// local Docker daemon, never the swarm's, on the context dockerContext.
+func AddArcaneRoute(ctx context.Context, upstream int, dockerContext string) (string, error) {
+	s, err := local(ctx, dockerContext)
 	if err != nil {
 		return "", err
 	}
@@ -160,10 +176,10 @@ func AddArcaneRoute(ctx context.Context, upstream int) (string, error) {
 }
 
 // RemoveArcaneRoute removes the Arcane route, and the proxy when no project
-// needs it any more. It needs the local Docker daemon, never the swarm's; its
-// error names what is left behind.
-func RemoveArcaneRoute(ctx context.Context) error {
-	s, err := local(ctx)
+// needs it any more. It needs the local Docker daemon, never the swarm's, on the
+// context dockerContext; its error names what is left behind.
+func RemoveArcaneRoute(ctx context.Context, dockerContext string) error {
+	s, err := local(ctx, dockerContext)
 	if err != nil {
 		return arcaneRouteLeftover(err)
 	}
@@ -178,9 +194,15 @@ func RemoveArcaneRoute(ctx context.Context) error {
 }
 
 // ArcaneRouteExists reports whether a route container is left on the Mac's
-// Docker, so a later delete can clear one a first delete could not. It is false
-// without local Docker.
-func ArcaneRouteExists(ctx context.Context) bool {
-	s, err := local(ctx)
-	return err == nil && s.arcaneRouteExists(ctx)
+// Docker on the context dockerContext, so a later delete can clear one a first
+// delete could not. It is one `docker ps`, false when that fails.
+func ArcaneRouteExists(ctx context.Context, dockerContext string) bool {
+	run := runner(execDocker)
+	if dockerContext != "" {
+		run = pinned(run, dockerContext)
+	}
+	// A daemon that is still booting can leave `docker ps` hanging.
+	probe, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	return Stack{run: run}.arcaneRouteExists(probe)
 }
