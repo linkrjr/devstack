@@ -102,6 +102,7 @@ func TestSwarmStopThenStartBringsArcaneAndEveryAgentBackWithItsData(t *testing.T
 		t.Fatalf("start exited %d: %s", code, errOut)
 	}
 	assertArcaneSeesEveryNode(t)
+	assertOneArcaneEntryPerWorker(t)
 
 	// AC7: the route works again, and the saved login still signs in.
 	arcaneURL := stack.ArcaneProxyURL(global.Proxy.Port)

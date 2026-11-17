@@ -243,3 +243,183 @@ func (c *Cluster) printArcane(w io.Writer) error {
 	fmt.Fprintf(w, "\nArcane: %s\n  username: %s\n  password: %s\n", ArcaneDirectURL, login.Username, login.Password)
 	return nil
 }
+
+// containerState is the state docker reports for the container name on node
+// ("running", "exited", ...), empty when there is none.
+func (c *Cluster) containerState(ctx context.Context, node, name string) (string, error) {
+	out, err := c.Lima(ctx, "shell", node, "sudo", "docker", "ps", "-a", "--filter", "name=^"+name+"$", "--format", "{{.State}}")
+	return strings.TrimSpace(out), err
+}
+
+// wipeContainer removes the container name on node and the volume holding its
+// data, so the next one starts with nothing left of an old registration.
+func (c *Cluster) wipeContainer(ctx context.Context, node, name, volume string) error {
+	if _, err := c.Lima(ctx, "shell", node, "sudo", "docker", "rm", "-f", name); err != nil {
+		return err
+	}
+	_, err := c.Lima(ctx, "shell", node, "sudo", "docker", "volume", "rm", "-f", volume)
+	return err
+}
+
+// volumeExists reports whether node has the docker volume name.
+func (c *Cluster) volumeExists(ctx context.Context, node, name string) (bool, error) {
+	out, err := c.Lima(ctx, "shell", node, "sudo", "docker", "volume", "ls", "-q", "--filter", "name=^"+name+"$")
+	return strings.TrimSpace(out) == name, err
+}
+
+// repairArcane sets up whatever Arcane is missing on an existing cluster, the
+// manager container and then every agent, and waits until they answer and are
+// connected. A manager started on an empty data volume has forgotten its
+// agents, so every one of them enrols again.
+func (c *Cluster) repairArcane(ctx context.Context, shape Shape, timeout time.Duration, w io.Writer) error {
+	first := nodeName(roleManager, 1)
+	login, saved, err := c.loadArcane()
+	if err != nil {
+		return err
+	}
+	state, err := c.containerState(ctx, first, arcaneName)
+	if err != nil {
+		return arcaneError(first, "look for the Arcane container", err)
+	}
+	hadData, err := c.volumeExists(ctx, first, arcaneDataVol)
+	if err != nil {
+		return arcaneError(first, "look for the Arcane data", err)
+	}
+	if !saved {
+		// What is on the volume is unreadable without the lost encryption key,
+		// and devstack never wipes it: only a manager that never ran Arcane can
+		// take a new login.
+		if state != "" || hadData {
+			return fmt.Errorf("cannot set up Arcane on %s: %s is missing but Arcane's data is still on it: run `devstack swarm delete` to start over", first, c.ArcanePath)
+		}
+		if login, err = newArcaneLogin(); err != nil {
+			return err
+		}
+		if err := c.saveArcane(login); err != nil {
+			return err
+		}
+	}
+	switch state {
+	case "":
+		err = c.startArcane(ctx, login, timeout, w)
+	case "running":
+		if err = c.waitArcane(ctx, timeout); err != nil {
+			err = arcaneError(first, "wait for Arcane to answer", err)
+		}
+	default:
+		if _, err = c.Lima(ctx, "shell", first, "sudo", "docker", "start", arcaneName); err != nil {
+			err = arcaneError(first, "start the Arcane container", err)
+		} else if err = c.waitArcane(ctx, timeout); err != nil {
+			err = arcaneError(first, "wait for Arcane to answer", err)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	return c.repairAgents(ctx, login, shape, !hadData, timeout, w)
+}
+
+// enrollAgentAgain deletes the agent entries Arcane lists under node's name,
+// which would stay bound to the Swarm node as offline duplicates of the new
+// agent, gets a new enrollment token and the image, removes the agent container
+// on node and its data, then starts a new one. No container is removed unless
+// the entries could be listed and deleted and the token and image are ready.
+func (c *Cluster) enrollAgentAgain(ctx context.Context, login ArcaneLogin, node, managerURL string, w io.Writer) error {
+	ids, err := c.Arcane.AgentIDs(ctx, login.APIKey, node)
+	if err != nil {
+		return arcaneError(node, "list the Arcane agent entries", err)
+	}
+	for _, id := range ids {
+		if err := c.Arcane.DeleteAgent(ctx, login.APIKey, id); err != nil {
+			return arcaneError(node, "delete the old Arcane agent entry", err)
+		}
+	}
+	token, err := c.prepareAgent(ctx, login, node, w)
+	if err != nil {
+		return err
+	}
+	if err := c.wipeContainer(ctx, node, arcaneAgentName, arcaneAgentDataVol); err != nil {
+		return arcaneError(node, "remove the old Arcane agent", err)
+	}
+	return c.runAgent(ctx, node, managerURL, token, w)
+}
+
+// repairAgents makes every agent connect: it enrols again the ones that are
+// missing, that the manager no longer knows (managerFresh) or that stay down
+// after one grace period shared by all of them. Agents that stopped are
+// started first, so they get the same wait.
+func (c *Cluster) repairAgents(ctx context.Context, login ArcaneLogin, shape Shape, managerFresh bool, timeout time.Duration, w io.Writer) error {
+	first := nodeName(roleManager, 1)
+	again := map[string]bool{}
+	var running []string
+	for _, n := range nodesOf(shape) {
+		if n.name == first {
+			continue
+		}
+		state, err := c.containerState(ctx, n.name, arcaneAgentName)
+		if err != nil {
+			return arcaneError(n.name, "look for the Arcane agent", err)
+		}
+		switch state {
+		case "running", "restarting":
+			// A restarting agent may be crash-looping on a bad token, so it is
+			// waited on like a running one and enrolled again if it stays down.
+			if managerFresh {
+				again[n.name] = true
+			} else {
+				running = append(running, n.name)
+			}
+		case "exited", "created":
+			if managerFresh {
+				again[n.name] = true
+				break
+			}
+			if _, err := c.Lima(ctx, "shell", n.name, "sudo", "docker", "start", arcaneAgentName); err != nil {
+				return arcaneError(n.name, "start the Arcane agent", err)
+			}
+			fmt.Fprintf(w, "started the Arcane agent on %s\n", n.name)
+			running = append(running, n.name)
+		default:
+			again[n.name] = true
+		}
+	}
+	down, err := c.agentsStillDown(ctx, login, running, timeout/2)
+	if err != nil {
+		return err
+	}
+	for _, n := range down {
+		again[n] = true
+	}
+	return c.setUpAgents(ctx, login, shape, timeout, func(node, managerURL string) error {
+		if again[node] {
+			return c.enrollAgentAgain(ctx, login, node, managerURL, w)
+		}
+		return nil
+	})
+}
+
+// agentsStillDown waits up to grace for the agents on nodes to connect and
+// returns the ones that did not, or an error when Arcane could not be asked.
+func (c *Cluster) agentsStillDown(ctx context.Context, login ArcaneLogin, nodes []string, grace time.Duration) ([]string, error) {
+	if len(nodes) == 0 {
+		return nil, nil
+	}
+	err := c.waitAgents(ctx, login, nodes, grace)
+	if err == nil {
+		return nil, nil
+	}
+	if !errors.Is(err, errAgentNotConnected) {
+		return nil, err
+	}
+	connected, err := c.Arcane.ConnectedAgents(ctx, login.APIKey)
+	if err != nil {
+		return nil, arcaneError(nodes[0], "list the Arcane agents", err)
+	}
+	var down []string
+	for _, n := range nodes {
+		if !connected[n] {
+			down = append(down, n)
+		}
+	}
+	return down, nil
+}

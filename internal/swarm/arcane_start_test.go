@@ -77,7 +77,8 @@ func TestStartWaitsUntilEveryAgentShowsConnected(t *testing.T) {
 	api := c.Arcane.(*fakeArcane)
 	api.listed = nil
 	api.connectAt = 3
-	api.lima.calls = append(api.lima.calls, "shell "+w1+" sudo docker run getarcaneapp/agent:latest", "shell "+w2+" sudo docker run getarcaneapp/agent:latest")
+	api.lima.setContainer(w1, arcaneAgentName, "running")
+	api.lima.setContainer(w2, arcaneAgentName, "running")
 	if _, err := startWith(c, 2*time.Second); err != nil {
 		t.Fatal(err)
 	}
@@ -277,6 +278,37 @@ func TestStartEnrollsAgainOnlyTheAgentArcaneDoesNotListAtAll(t *testing.T) {
 	}
 	if lima.called("shell " + w1 + " sudo docker rm") {
 		t.Errorf("calls = %v", lima.calls)
+	}
+}
+
+func TestStartDeletesTheStaleAgentEntriesOfTheStuckNodeBeforeRemovingItsAgentContainer(t *testing.T) {
+	lima, c := stoppedArcaneCluster(t, nil)
+	api := &stuckArcane{fakeArcane: &fakeArcane{lima: lima, entries: map[string][]string{w1: {"6"}, w2: {"7", "9"}}}, stuck: map[string]bool{w2: true}}
+	c.Arcane = api
+	if _, err := startWith(c, 100*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(api.deleted, ","); got != "7,9" {
+		t.Errorf("deleted entries %q", got)
+	}
+	del, rm := lima.index("arcane delete 9"), lima.index("shell "+w2+" sudo docker rm")
+	if del < 0 || rm < del {
+		t.Errorf("delete=%d rm=%d calls=%v", del, rm, lima.calls)
+	}
+}
+
+func TestStartRemovesNothingWhenAStaleAgentEntryCannotBeDeleted(t *testing.T) {
+	lima, c := stoppedArcaneCluster(t, nil)
+	api := &stuckArcane{fakeArcane: &fakeArcane{lima: lima, entries: map[string][]string{w2: {"7"}}, deleteErr: errors.New("Arcane answered 500")}, stuck: map[string]bool{w2: true}}
+	c.Arcane = api
+	_, err := startWith(c, 100*time.Millisecond)
+	for _, want := range []string{w2, "delete the old Arcane agent entry", "Arcane answered 500", statusAdvice} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("err %v lacks %q", err, want)
+		}
+	}
+	if len(api.tokenFor) != 0 || lima.called("shell "+w2+" sudo docker rm") || lima.called("shell "+w2+" sudo docker volume rm") || lima.called("shell "+w2+" sudo docker run") {
+		t.Errorf("tokens = %v calls = %v", api.tokenFor, lima.calls)
 	}
 }
 
