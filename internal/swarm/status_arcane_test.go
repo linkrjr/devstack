@@ -227,7 +227,7 @@ func TestStatusShowsTheArcaneColumnAndSaysTheLoginIsMissingWhenTheRecordSaysArca
 	if got := arcaneCell(t, out, manager1); got != "manager" {
 		t.Errorf("manager-1 = %q in:\n%s", got, out)
 	}
-	if !strings.Contains(out, "Arcane login file is missing: "+c.ArcanePath) {
+	if !strings.Contains(out, "Arcane login file is missing: "+c.ArcanePath+"; agent states cannot be checked without it") {
 		t.Errorf("no missing-login note in:\n%s", out)
 	}
 }

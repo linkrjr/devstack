@@ -103,7 +103,7 @@ func (a *arcaneView) print(w io.Writer, proxyURL func() (string, error), path st
 	}
 	fmt.Fprintf(w, "  direct URL: %s\n", ArcaneDirectURL)
 	if a.loginMissing {
-		fmt.Fprintf(w, "  Arcane login file is missing: %s\n", path)
+		fmt.Fprintf(w, "  Arcane login file is missing: %s; agent states cannot be checked without it\n", path)
 		return
 	}
 	fmt.Fprintf(w, "  username:   %s\n  password:   %s\n", a.login.Username, a.login.Password)
