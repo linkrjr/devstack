@@ -19,12 +19,17 @@ func (c *Cluster) ensureRoute(ctx context.Context, w io.Writer) {
 	}
 	port, _ := strconv.Atoi(arcanePort)
 	local := c.localContext(ctx)
+	// The route is asked for again either way, which also starts a stopped
+	// proxy, but only a new one is worth a line.
+	existed := c.hasLeftoverRoute(ctx, local)
 	url, err := c.AddRoute(ctx, port, local)
 	if err != nil {
 		fmt.Fprintf(w, "devstack: warning: cannot add the Arcane route to the devstack proxy: %v; Arcane is still at %s\n", err, ArcaneDirectURL)
 		return
 	}
-	fmt.Fprintf(w, "added route %s\n", url)
+	if !existed {
+		fmt.Fprintf(w, "added route %s\n", url)
+	}
 	if err := c.rememberLocalContext(local); err != nil {
 		fmt.Fprintf(w, "devstack: warning: cannot record the docker context of the Arcane route: %v\n", err)
 	}

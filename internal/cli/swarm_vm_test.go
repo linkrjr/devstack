@@ -572,6 +572,27 @@ func TestSwarmCreateRerunSetsUpWhateverArcanePartIsMissing(t *testing.T) {
 		t.Fatalf("re-run on an empty Arcane database exited %d: %s\n%s", code, errOut, out)
 	}
 	assertSignsInAndNodesConnected(t)
+
+	// Only the agent container on a worker is gone, so Arcane still lists its
+	// old agent. The re-run deletes that entry before enrolling the new agent,
+	// else the Swarm node stays bound to the old, offline entry.
+	sh(t, "limactl", "shell", "devstack-swarm-worker-1", "sudo", "docker", "rm", "-f", "arcane-agent")
+	code, out, errOut = run(args...)
+	if code != 0 {
+		t.Fatalf("re-run after the agent container was removed exited %d: %s\n%s", code, errOut, out)
+	}
+	assertSignsInAndNodesConnected(t)
+	var agents struct{ Data []struct{ Name string } }
+	arcaneGet(t, "/agents?limit=100", &agents)
+	entries := 0
+	for _, a := range agents.Data {
+		if a.Name == "devstack-swarm-worker-1" {
+			entries++
+		}
+	}
+	if entries != 1 {
+		t.Errorf("Arcane lists %d agents named devstack-swarm-worker-1, want 1: %+v", entries, agents.Data)
+	}
 }
 
 func TestSwarmCreateRerunWithAnotherArcaneChoiceFailsAndChangesNothing(t *testing.T) {

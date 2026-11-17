@@ -316,9 +316,20 @@ func (c *Cluster) repairArcane(ctx context.Context, shape Shape, timeout time.Du
 	return c.repairAgents(ctx, login, shape, !hadData, timeout, w)
 }
 
-// enrollAgentAgain removes the agent container on node and its data, then
-// enrols a new one.
+// enrollAgentAgain deletes the agent entries Arcane lists under node's name,
+// which would stay bound to the Swarm node as offline duplicates of the new
+// agent, removes the agent container on node and its data, then enrols a new
+// one. Nothing is removed unless the entries could be listed and deleted.
 func (c *Cluster) enrollAgentAgain(ctx context.Context, login ArcaneLogin, node, managerURL string, w io.Writer) error {
+	ids, err := c.Arcane.AgentIDs(ctx, login.APIKey, node)
+	if err != nil {
+		return arcaneError(node, "list the Arcane agent entries", err)
+	}
+	for _, id := range ids {
+		if err := c.Arcane.DeleteAgent(ctx, login.APIKey, id); err != nil {
+			return arcaneError(node, "delete the old Arcane agent entry", err)
+		}
+	}
 	if err := c.wipeContainer(ctx, node, arcaneAgentName, arcaneAgentDataVol); err != nil {
 		return arcaneError(node, "remove the old Arcane agent", err)
 	}

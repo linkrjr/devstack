@@ -30,6 +30,11 @@ type ArcaneAPI interface {
 	// ConnectedAgents maps each agent's name (the hostname of its node) to
 	// whether it is connected.
 	ConnectedAgents(ctx context.Context, apiKey string) (map[string]bool, error)
+	// AgentIDs returns the IDs of the agent entries named name, the ones left
+	// behind by an agent that was enrolled before.
+	AgentIDs(ctx context.Context, apiKey, name string) ([]string, error)
+	// DeleteAgent deletes the agent entry id.
+	DeleteAgent(ctx context.Context, apiKey, id string) error
 	// ReconcileNodes binds each connected agent to its Swarm node, which Arcane
 	// otherwise leaves for a click in its Swarm view, and returns the Swarm nodes
 	// still without a connected agent.
@@ -110,6 +115,32 @@ func (h httpArcane) ConnectedAgents(ctx context.Context, apiKey string) (map[str
 		agents[a.Name] = agents[a.Name] || (a.Connected != nil && *a.Connected)
 	}
 	return agents, nil
+}
+
+func (h httpArcane) AgentIDs(ctx context.Context, apiKey, name string) ([]string, error) {
+	data, err := h.do(ctx, http.MethodGet, "/agents?limit=100", apiKey, nil)
+	if err != nil {
+		return nil, err
+	}
+	var reply struct {
+		Data []struct{ ID, Name string }
+	}
+	if err := json.Unmarshal(data, &reply); err != nil {
+		return nil, fmt.Errorf("cannot read the Arcane agent list: %w", err)
+	}
+	var ids []string
+	for _, a := range reply.Data {
+		// Entry 0 is the manager's own Docker, never an agent.
+		if a.Name == name && a.ID != "0" {
+			ids = append(ids, a.ID)
+		}
+	}
+	return ids, nil
+}
+
+func (h httpArcane) DeleteAgent(ctx context.Context, apiKey, id string) error {
+	_, err := h.do(ctx, http.MethodDelete, "/agents/"+id, apiKey, nil)
+	return err
 }
 
 func (h httpArcane) ReconcileNodes(ctx context.Context, apiKey string) ([]UnboundNode, error) {

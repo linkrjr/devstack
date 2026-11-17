@@ -596,3 +596,106 @@ func TestHTTPArcaneCountsAnAgentConnectedWhenAnotherAgentOfTheSameNameIsNot(t *t
 		t.Errorf("got %v", got)
 	}
 }
+
+func TestCreateRerunDeletesEveryStaleAgentEntryOfANodeWhoseAgentContainerIsGone(t *testing.T) {
+	lima, c := finishedArcaneCluster(t)
+	api := c.Arcane.(*fakeArcane)
+	api.entries = map[string][]string{worker1: {"7", "9"}, worker2: {"8"}}
+	delete(lima.containers[worker1], arcaneAgentName)
+	if _, err := rerun(c); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(api.deleted, ","); got != "7,9" {
+		t.Errorf("deleted entries %q", got)
+	}
+}
+
+func TestCreateRerunDeletesTheStaleAgentEntriesBeforeEnrollingTheNodesAgentAgain(t *testing.T) {
+	lima, c := finishedArcaneCluster(t)
+	c.Arcane.(*fakeArcane).entries = map[string][]string{worker1: {"7"}}
+	delete(lima.containers[worker1], arcaneAgentName)
+	if _, err := rerun(c); err != nil {
+		t.Fatal(err)
+	}
+	del, run := lima.index("arcane delete 7"), lima.index("shell "+worker1+" sudo docker run")
+	if del < 0 || run < del {
+		t.Errorf("delete=%d run=%d calls=%v", del, run, lima.calls)
+	}
+}
+
+func TestCreateRerunKeepsTheAgentEntriesOfNodesWhoseAgentIsHealthy(t *testing.T) {
+	lima, c := finishedArcaneCluster(t)
+	api := c.Arcane.(*fakeArcane)
+	api.entries = map[string][]string{worker1: {"7"}, worker2: {"8"}}
+	delete(lima.containers[worker1], arcaneAgentName)
+	if _, err := rerun(c); err != nil {
+		t.Fatal(err)
+	}
+	if lima.called("arcane list " + worker2) {
+		t.Errorf("looked up the healthy node's entries: %v", lima.calls)
+	}
+}
+
+func TestCreateRerunFailsNamingTheNodeBeforeRemovingAnythingWhenTheAgentEntriesCannotBeListed(t *testing.T) {
+	lima, c := finishedArcaneCluster(t)
+	api := c.Arcane.(*fakeArcane)
+	api.idsErr = errors.New("Arcane answered 500")
+	delete(lima.containers[worker1], arcaneAgentName)
+	err := rerunErr(c)
+	for _, want := range []string{worker1, "list the Arcane agent entries", "Arcane answered 500"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("err %v lacks %q", err, want)
+		}
+	}
+	if len(api.deleted) != 0 || len(api.tokenFor) != 0 || lima.called("shell "+worker1+" sudo docker run") {
+		t.Errorf("deleted = %v tokens = %v calls = %v", api.deleted, api.tokenFor, lima.calls)
+	}
+}
+
+func TestCreateRerunFailsNamingTheNodeBeforeRemovingTheAgentContainerWhenAnEntryCannotBeDeleted(t *testing.T) {
+	lima, c := finishedArcaneCluster(t)
+	api := c.Arcane.(*fakeArcane)
+	api.entries = map[string][]string{worker1: {"7"}}
+	api.deleteErr = errors.New("Arcane answered 500")
+	delete(lima.containers[worker1], arcaneAgentName)
+	err := rerunErr(c)
+	for _, want := range []string{worker1, "delete the old Arcane agent entry", "Arcane answered 500"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("err %v lacks %q", err, want)
+		}
+	}
+	if len(api.tokenFor) != 0 || lima.called("shell "+worker1+" sudo docker rm") || lima.called("shell "+worker1+" sudo docker run") {
+		t.Errorf("tokens = %v calls = %v", api.tokenFor, lima.calls)
+	}
+}
+
+func TestCreateRerunPrintsNothingAboutTheRouteWhenItAlreadyExists(t *testing.T) {
+	route := &fakeRoute{}
+	c := routedCluster(t, route)
+	if _, err := createWithArcane(t, c); err != nil {
+		t.Fatal(err)
+	}
+	route.left = true
+	out, err := rerun(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out, "added route") {
+		t.Errorf("output:\n%s", out)
+	}
+}
+
+func TestCreateRerunStillAsksTheProxyForTheRouteWhenItAlreadyExists(t *testing.T) {
+	route := &fakeRoute{}
+	c := routedCluster(t, route)
+	if _, err := createWithArcane(t, c); err != nil {
+		t.Fatal(err)
+	}
+	route.left, route.added = true, 0
+	if _, err := rerun(c); err != nil {
+		t.Fatal(err)
+	}
+	if route.added != 1 {
+		t.Errorf("route added %d times", route.added)
+	}
+}

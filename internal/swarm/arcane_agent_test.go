@@ -38,6 +38,25 @@ type fakeArcane struct {
 	listErr          error // what every agent list call fails with
 	listErrFrom      int   // the list call from which listErr applies; 0 = every call
 	listed           map[string]bool
+
+	entries   map[string][]string // IDs of the agent entries Arcane lists under each node name
+	deleted   []string            // IDs of the agent entries deleted
+	idsErr    error               // what looking up an agent's entries fails with
+	deleteErr error               // what deleting an agent entry fails with
+}
+
+func (f *fakeArcane) AgentIDs(_ context.Context, _, name string) ([]string, error) {
+	f.lima.calls = append(f.lima.calls, "arcane list "+name)
+	return f.entries[name], f.idsErr
+}
+
+func (f *fakeArcane) DeleteAgent(_ context.Context, _, id string) error {
+	f.lima.calls = append(f.lima.calls, "arcane delete "+id)
+	if f.deleteErr != nil {
+		return f.deleteErr
+	}
+	f.deleted = append(f.deleted, id)
+	return nil
 }
 
 func (f *fakeArcane) ReconcileNodes(_ context.Context, apiKey string) ([]UnboundNode, error) {
@@ -534,5 +553,59 @@ func TestHTTPArcaneBindsTheSwarmNodesToTheirAgentsWithAnEmptyBody(t *testing.T) 
 	}
 	if gotKey != "arc_key" || gotMethod != http.MethodPost || gotPath != "/api/agents/0/swarm/nodes/agents/reconcile" || gotBody != "{}" {
 		t.Errorf("key=%q %s %s body=%q", gotKey, gotMethod, gotPath, gotBody)
+	}
+}
+
+func TestHTTPArcaneListsTheIDsOfTheAgentEntriesNamedAfterANode(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/agents" || r.URL.Query().Get("limit") != "100" || r.Header.Get("X-Api-Key") != "arc_key" {
+			t.Errorf("request = %s key %q", r.URL, r.Header.Get("X-Api-Key"))
+		}
+		w.Write([]byte(`{"data":[{"id":"0","name":"Local Docker"},{"id":"7","name":"` + worker1 + `"},{"id":"8","name":"` + worker2 + `"},{"id":"9","name":"` + worker1 + `"}],"success":true}`))
+	}))
+	defer srv.Close()
+	got, err := httpArcane{baseURL: srv.URL}.AgentIDs(context.Background(), "arc_key", worker1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(got, ",") != "7,9" {
+		t.Errorf("ids = %v", got)
+	}
+}
+
+func TestHTTPArcaneNeverListsTheLocalEnvironmentAsAnAgentEntry(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"data":[{"id":"0","name":"` + worker1 + `"}],"success":true}`))
+	}))
+	defer srv.Close()
+	got, err := httpArcane{baseURL: srv.URL}.AgentIDs(context.Background(), "arc_key", worker1)
+	if err != nil || len(got) != 0 {
+		t.Errorf("ids = %v err = %v", got, err)
+	}
+}
+
+func TestHTTPArcaneDeletesAnAgentEntryByID(t *testing.T) {
+	var gotKey, gotMethod, gotPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotKey, gotMethod, gotPath = r.Header.Get("X-Api-Key"), r.Method, r.URL.Path
+		w.Write([]byte(`{"success":true}`))
+	}))
+	defer srv.Close()
+	if err := (httpArcane{baseURL: srv.URL}).DeleteAgent(context.Background(), "arc_key", "7"); err != nil {
+		t.Fatal(err)
+	}
+	if gotKey != "arc_key" || gotMethod != http.MethodDelete || gotPath != "/api/agents/7" {
+		t.Errorf("key=%q %s %s", gotKey, gotMethod, gotPath)
+	}
+}
+
+func TestHTTPArcaneFailsWithTheStatusWhenAnAgentEntryCannotBeDeleted(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "no such agent", http.StatusNotFound)
+	}))
+	defer srv.Close()
+	err := httpArcane{baseURL: srv.URL}.DeleteAgent(context.Background(), "arc_key", "7")
+	if err == nil || !strings.Contains(err.Error(), "404") {
+		t.Errorf("err = %v", err)
 	}
 }
