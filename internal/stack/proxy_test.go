@@ -144,6 +144,20 @@ func TestProxyDefinitionPublishesOnBothLoopbacksAndServesTheDashboard(t *testing
 	}
 }
 
+func TestProxyDefinitionMapsHostDockerInternalToTheHostGateway(t *testing.T) {
+	b, err := proxyDefinition(80)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f parsedFile
+	if err := json.Unmarshal(b, &f); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"host.docker.internal:host-gateway"}; !reflect.DeepEqual(f.Services["traefik"].ExtraHosts, want) {
+		t.Errorf("extra_hosts = %v, want %v", f.Services["traefik"].ExtraHosts, want)
+	}
+}
+
 // proxyRunner answers `docker ps` with ps and `docker inspect` of the proxy
 // with networks, recording every call.
 func proxyRunner(calls *[][]string, ps, networks string) runner {

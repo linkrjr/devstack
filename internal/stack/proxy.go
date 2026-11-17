@@ -63,6 +63,7 @@ func proxyDefinition(port int) ([]byte, error) {
 		Command       []string          `json:"command"`
 		Ports         []string          `json:"ports"`
 		Volumes       []string          `json:"volumes"`
+		ExtraHosts    []string          `json:"extra_hosts"`
 		Labels        map[string]string `json:"labels"`
 	}
 	f := struct {
@@ -81,6 +82,8 @@ func proxyDefinition(port int) ([]byte, error) {
 		},
 		Ports:   []string{fmt.Sprintf("127.0.0.1:%d:80", port), fmt.Sprintf("[::1]:%d:80", port)},
 		Volumes: []string{dockerSocket + ":" + dockerSocket + ":ro"},
+		// The Arcane route sends traffic to the Mac's loopback through this name.
+		ExtraHosts: []string{"host.docker.internal:host-gateway"},
 		Labels: map[string]string{
 			proxyPortLabel:     strconv.Itoa(port),
 			"devstack.service": "proxy",
