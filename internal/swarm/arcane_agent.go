@@ -108,12 +108,11 @@ func (h httpArcane) ConnectedAgents(ctx context.Context, apiKey string) (map[str
 	if err := json.Unmarshal(data, &reply); err != nil {
 		return nil, fmt.Errorf("cannot read the Arcane agent list: %w", err)
 	}
-	// An agent enrolled again leaves its old entry behind under the same name,
-	// so a name counts as connected when any entry with it is.
 	agents := map[string]bool{}
 	for _, a := range reply.Data {
-		// A node whose VM was recreated leaves its old agent listed, down, under
-		// the same name as the new one.
+		// A node whose VM was recreated, or whose agent was enrolled again,
+		// leaves its old agent listed, down, under the same name as the new one,
+		// so a name counts as connected when any entry with it is.
 		agents[a.Name] = agents[a.Name] || (a.Connected != nil && *a.Connected)
 	}
 	return agents, nil

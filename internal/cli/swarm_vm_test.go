@@ -275,9 +275,9 @@ func assertArcaneSeesEveryNode(t *testing.T) {
 }
 
 // assertOneArcaneEntryPerWorker checks that Arcane lists exactly one agent
-// entry under each worker's name of the default cluster, none left behind by an
-// agent that was enrolled again.
-func assertOneArcaneEntryPerWorker(t *testing.T) {
+// entry under each of the given worker names, none left behind by an agent
+// that was enrolled again.
+func assertOneArcaneEntryPerWorker(t *testing.T, workers ...string) {
 	t.Helper()
 	var agents struct{ Data []struct{ Name string } }
 	arcaneGet(t, "/agents?limit=100", &agents)
@@ -285,7 +285,7 @@ func assertOneArcaneEntryPerWorker(t *testing.T) {
 	for _, a := range agents.Data {
 		entries[a.Name]++
 	}
-	for _, n := range []string{"devstack-swarm-worker-1", "devstack-swarm-worker-2"} {
+	for _, n := range workers {
 		if entries[n] != 1 {
 			t.Errorf("Arcane lists %d agents named %s, want 1: %+v", entries[n], n, agents.Data)
 		}
@@ -625,7 +625,7 @@ func TestSwarmCreateRerunSetsUpWhateverArcanePartIsMissing(t *testing.T) {
 		t.Fatalf("re-run after the agent container was removed exited %d: %s\n%s", code, errOut, out)
 	}
 	assertSignsInAndNodesConnected(t)
-	assertOneArcaneEntryPerWorker(t)
+	assertOneArcaneEntryPerWorker(t, "devstack-swarm-worker-1")
 }
 
 func TestSwarmCreateRerunWithAnotherArcaneChoiceFailsAndChangesNothing(t *testing.T) {

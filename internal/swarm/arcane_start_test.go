@@ -53,7 +53,7 @@ func TestStartWaitsUntilArcaneAnswers(t *testing.T) {
 	if _, err := startWith(c, 2*time.Second); err != nil {
 		t.Fatal(err)
 	}
-	// Three while waiting, one more from the status start ends with.
+	// Three while waiting, then one for the status at the end.
 	if probes != 4 {
 		t.Errorf("probes = %d", probes)
 	}
@@ -94,7 +94,7 @@ func TestStartWaitsUntilEveryAgentShowsConnected(t *testing.T) {
 	if _, err := startWith(c, 2*time.Second); err != nil {
 		t.Fatal(err)
 	}
-	// Three while waiting, one more from the status start ends with.
+	// Three while waiting, then one for the status at the end.
 	if api.listCalls != 4 {
 		t.Errorf("list calls = %d", api.listCalls)
 	}
@@ -121,30 +121,18 @@ func TestStartLeavesTheVMsRunningWhenArcaneIsNotUp(t *testing.T) {
 	}
 }
 
-// stuckArcane reports the agents of stuck nodes as not connected until a new
-// enrollment token has been asked for them.
-type stuckArcane struct {
-	*fakeArcane
-	stuck map[string]bool
-}
-
-func (s *stuckArcane) ConnectedAgents(ctx context.Context, apiKey string) (map[string]bool, error) {
-	s.listCalls++
-	connected := map[string]bool{w1: true, w2: true}
-	for node := range s.stuck {
-		connected[node] = false
-		for _, asked := range s.tokenFor {
-			if asked == node {
-				connected[node] = true
-			}
-		}
-	}
-	return connected, nil
+// stuckAgents seeds a running agent container on both workers and keeps the
+// agents of the stuck nodes down until a new enrollment token is asked for them.
+func stuckAgents(f *fakeArcane, stuck map[string]bool) *fakeArcane {
+	f.lima.setContainer(w1, arcaneAgentName, "running")
+	f.lima.setContainer(w2, arcaneAgentName, "running")
+	f.stuck = stuck
+	return f
 }
 
 func TestStartEnrollsAgainAnAgentThatDoesNotReconnect(t *testing.T) {
 	lima, c := stoppedArcaneCluster(t, nil)
-	api := &stuckArcane{fakeArcane: &fakeArcane{lima: lima}, stuck: map[string]bool{w2: true}}
+	api := stuckAgents(&fakeArcane{lima: lima}, map[string]bool{w2: true})
 	c.Arcane = api
 	if _, err := startWith(c, time.Second); err != nil {
 		t.Fatal(err)
@@ -159,7 +147,7 @@ func TestStartEnrollsAgainAnAgentThatDoesNotReconnect(t *testing.T) {
 
 func TestStartBindsTheSwarmNodesAgainAfterEnrollingAnAgentAgain(t *testing.T) {
 	lima, c := stoppedArcaneCluster(t, nil)
-	api := &stuckArcane{fakeArcane: &fakeArcane{lima: lima}, stuck: map[string]bool{w1: true}}
+	api := stuckAgents(&fakeArcane{lima: lima}, map[string]bool{w1: true})
 	c.Arcane = api
 	if _, err := startWith(c, time.Second); err != nil {
 		t.Fatal(err)
@@ -296,7 +284,7 @@ func TestStartEnrollsAgainOnlyTheAgentArcaneDoesNotListAtAll(t *testing.T) {
 
 func TestStartDeletesTheStaleAgentEntriesOfTheStuckNodeBeforeRemovingItsAgentContainer(t *testing.T) {
 	lima, c := stoppedArcaneCluster(t, nil)
-	api := &stuckArcane{fakeArcane: &fakeArcane{lima: lima, entries: map[string][]string{w1: {"6"}, w2: {"7", "9"}}}, stuck: map[string]bool{w2: true}}
+	api := stuckAgents(&fakeArcane{lima: lima, entries: map[string][]string{w1: {"6"}, w2: {"7", "9"}}}, map[string]bool{w2: true})
 	c.Arcane = api
 	if _, err := startWith(c, 100*time.Millisecond); err != nil {
 		t.Fatal(err)
@@ -312,7 +300,7 @@ func TestStartDeletesTheStaleAgentEntriesOfTheStuckNodeBeforeRemovingItsAgentCon
 
 func TestStartRemovesNothingWhenAStaleAgentEntryCannotBeDeleted(t *testing.T) {
 	lima, c := stoppedArcaneCluster(t, nil)
-	api := &stuckArcane{fakeArcane: &fakeArcane{lima: lima, entries: map[string][]string{w2: {"7"}}, deleteErr: errors.New("Arcane answered 500")}, stuck: map[string]bool{w2: true}}
+	api := stuckAgents(&fakeArcane{lima: lima, entries: map[string][]string{w2: {"7"}}, deleteErr: errors.New("Arcane answered 500")}, map[string]bool{w2: true})
 	c.Arcane = api
 	_, err := startWith(c, 100*time.Millisecond)
 	for _, want := range []string{w2, "delete the old Arcane agent entry", "Arcane answered 500", statusAdvice} {
@@ -327,7 +315,7 @@ func TestStartRemovesNothingWhenAStaleAgentEntryCannotBeDeleted(t *testing.T) {
 
 func TestStartKeepsTheAgentWhenTheEnrollmentTokenCannotBeCreated(t *testing.T) {
 	lima, c := stoppedArcaneCluster(t, nil)
-	c.Arcane = &stuckArcane{fakeArcane: &fakeArcane{lima: lima, tokenErr: errors.New("Arcane answered 500")}, stuck: map[string]bool{w2: true}}
+	c.Arcane = stuckAgents(&fakeArcane{lima: lima, tokenErr: errors.New("Arcane answered 500")}, map[string]bool{w2: true})
 	_, err := startWith(c, 100*time.Millisecond)
 	if err == nil || !strings.Contains(err.Error(), w2) {
 		t.Fatalf("err = %v", err)
@@ -339,7 +327,7 @@ func TestStartKeepsTheAgentWhenTheEnrollmentTokenCannotBeCreated(t *testing.T) {
 
 func TestStartKeepsTheAgentWhenTheNewImageCannotBePulled(t *testing.T) {
 	lima, c := stoppedArcaneCluster(t, nil)
-	c.Arcane = &stuckArcane{fakeArcane: &fakeArcane{lima: lima}, stuck: map[string]bool{w2: true}}
+	c.Arcane = stuckAgents(&fakeArcane{lima: lima}, map[string]bool{w2: true})
 	lima.failOn = "shell " + w2 + " sudo docker pull"
 	_, err := startWith(c, 100*time.Millisecond)
 	if err == nil || !strings.Contains(err.Error(), w2) {
@@ -356,22 +344,22 @@ func TestStartSuggestsStatusNotCreateWhenEveryStepAfterArcaneAnswersFails(t *tes
 		want    string
 	}{
 		"the enrollment token": {func(l *simLima, c *Cluster) {
-			c.Arcane = &stuckArcane{fakeArcane: &fakeArcane{lima: l, tokenErr: errors.New("Arcane answered 500")}, stuck: map[string]bool{w2: true}}
+			c.Arcane = stuckAgents(&fakeArcane{lima: l, tokenErr: errors.New("Arcane answered 500")}, map[string]bool{w2: true})
 		}, "enrollment token"},
 		"the image pull": {func(l *simLima, c *Cluster) {
-			c.Arcane = &stuckArcane{fakeArcane: &fakeArcane{lima: l}, stuck: map[string]bool{w2: true}}
+			c.Arcane = stuckAgents(&fakeArcane{lima: l}, map[string]bool{w2: true})
 			l.failOn = "shell " + w2 + " sudo docker pull"
 		}, "pull"},
 		"the agent removal": {func(l *simLima, c *Cluster) {
-			c.Arcane = &stuckArcane{fakeArcane: &fakeArcane{lima: l}, stuck: map[string]bool{w2: true}}
+			c.Arcane = stuckAgents(&fakeArcane{lima: l}, map[string]bool{w2: true})
 			l.failOn = "shell " + w2 + " sudo docker rm"
 		}, "remove"},
 		"the agent start": {func(l *simLima, c *Cluster) {
-			c.Arcane = &stuckArcane{fakeArcane: &fakeArcane{lima: l}, stuck: map[string]bool{w2: true}}
+			c.Arcane = stuckAgents(&fakeArcane{lima: l}, map[string]bool{w2: true})
 			l.failOn = "shell " + w2 + " sudo docker run"
 		}, "start the Arcane agent"},
 		"the node binding": {func(l *simLima, c *Cluster) {
-			c.Arcane = &stuckArcane{fakeArcane: &fakeArcane{lima: l, reconcileErr: errors.New("Arcane answered 500")}, stuck: map[string]bool{w2: true}}
+			c.Arcane = stuckAgents(&fakeArcane{lima: l, reconcileErr: errors.New("Arcane answered 500")}, map[string]bool{w2: true})
 		}, "bind"},
 		"the saved login": {func(l *simLima, c *Cluster) {
 			if err := os.Remove(c.ArcanePath); err != nil {
@@ -405,11 +393,11 @@ func TestStartStartsAnExitedAgentInsteadOfEnrollingItAgain(t *testing.T) {
 func TestStartEnrollsAgainAnAgentStillDownAfterItWasStarted(t *testing.T) {
 	lima, c := stoppedArcaneCluster(t, nil)
 	c.Lima = agentStates(c.Lima, map[string]string{w1: "running", w2: "exited"})
-	c.Arcane = &stuckArcane{fakeArcane: &fakeArcane{lima: lima}, stuck: map[string]bool{w2: true}}
+	c.Arcane = stuckAgents(&fakeArcane{lima: lima}, map[string]bool{w2: true})
 	if _, err := startWith(c, time.Second); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(c.Arcane.(*stuckArcane).tokenFor, ","); got != w2 || !lima.called("shell "+w2+" sudo docker start "+arcaneAgentName) {
+	if got := strings.Join(c.Arcane.(*fakeArcane).tokenFor, ","); got != w2 || !lima.called("shell "+w2+" sudo docker start "+arcaneAgentName) {
 		t.Errorf("tokens for %q, calls = %v", got, lima.calls)
 	}
 }
@@ -417,7 +405,7 @@ func TestStartEnrollsAgainAnAgentStillDownAfterItWasStarted(t *testing.T) {
 func TestStartGivesEveryAgentTheSameGraceBeforeEnrollingAnyAgain(t *testing.T) {
 	lima, c := stoppedArcaneCluster(t, nil)
 	c.Lima = agentStates(c.Lima, map[string]string{w1: "restarting", w2: "paused"})
-	api := &stuckArcane{fakeArcane: &fakeArcane{lima: lima}, stuck: map[string]bool{w1: true, w2: true}}
+	api := stuckAgents(&fakeArcane{lima: lima}, map[string]bool{w1: true, w2: true})
 	c.Arcane = api
 	if _, err := startWith(c, time.Second); err != nil {
 		t.Fatal(err)
