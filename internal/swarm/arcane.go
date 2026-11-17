@@ -240,3 +240,93 @@ func (c *Cluster) printArcane(w io.Writer) error {
 	fmt.Fprintf(w, "\nArcane: %s\n  username: %s\n  password: %s\n", ArcaneDirectURL, login.Username, login.Password)
 	return nil
 }
+
+// containerState is the state docker reports for the container name on node
+// ("running", "exited", ...), empty when there is none.
+func (c *Cluster) containerState(ctx context.Context, node, name string) (string, error) {
+	out, err := c.Lima(ctx, "shell", node, "sudo", "docker", "ps", "-a", "--filter", "name=^"+name+"$", "--format", "{{.State}}")
+	return strings.TrimSpace(out), err
+}
+
+// wipeContainer removes the container name on node and the volume holding its
+// data, so the next one starts with nothing left of an old registration.
+func (c *Cluster) wipeContainer(ctx context.Context, node, name, volume string) error {
+	if _, err := c.Lima(ctx, "shell", node, "sudo", "docker", "rm", "-f", name); err != nil {
+		return err
+	}
+	_, err := c.Lima(ctx, "shell", node, "sudo", "docker", "volume", "rm", "-f", volume)
+	return err
+}
+
+// repairArcane sets up whatever Arcane is missing on an existing cluster, the
+// manager container and then every agent, and waits until they answer and are
+// connected. A manager started from scratch gets the saved login, and every
+// agent then enrols again with it.
+func (c *Cluster) repairArcane(ctx context.Context, shape Shape, timeout time.Duration, w io.Writer) error {
+	first := nodeName(roleManager, 1)
+	login, saved, err := c.loadArcane()
+	if err != nil {
+		return err
+	}
+	state, err := c.containerState(ctx, first, arcaneName)
+	if err != nil {
+		return arcaneError(first, "look for the Arcane container", err)
+	}
+	if !saved {
+		// The data on the volume is unreadable without the lost encryption key.
+		if login, err = newArcaneLogin(); err != nil {
+			return err
+		}
+		if err := c.saveArcane(login); err != nil {
+			return err
+		}
+		if err := c.wipeContainer(ctx, first, arcaneName, arcaneDataVol); err != nil {
+			return arcaneError(first, "remove the old Arcane data", err)
+		}
+		state = ""
+	}
+	fresh := state == ""
+	switch {
+	case fresh:
+		err = c.startArcane(ctx, login, timeout, w)
+	case state != "running":
+		if _, err = c.Lima(ctx, "shell", first, "sudo", "docker", "start", arcaneName); err != nil {
+			err = arcaneError(first, "start the Arcane container", err)
+		} else if err = c.waitArcane(ctx, timeout); err != nil {
+			err = arcaneError(first, "wait for Arcane to answer", err)
+		}
+	default:
+		if err = c.waitArcane(ctx, timeout); err != nil {
+			err = arcaneError(first, "wait for Arcane to answer", err)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	return c.setUpAgents(ctx, login, shape, timeout, func(node, managerURL string) error {
+		return c.repairAgent(ctx, login, node, managerURL, fresh, w)
+	})
+}
+
+// repairAgent enrols the agent on node again when it is missing, or when the
+// manager started from scratch and no longer knows it, and starts one that
+// stopped.
+func (c *Cluster) repairAgent(ctx context.Context, login ArcaneLogin, node, managerURL string, managerFresh bool, w io.Writer) error {
+	state, err := c.containerState(ctx, node, arcaneAgentName)
+	if err != nil {
+		return arcaneError(node, "look for the Arcane agent", err)
+	}
+	switch {
+	case managerFresh || state == "":
+		if err := c.wipeContainer(ctx, node, arcaneAgentName, arcaneAgentDataVol); err != nil {
+			return arcaneError(node, "remove the old Arcane agent", err)
+		}
+		return c.enrollAgent(ctx, login, node, managerURL, w)
+	case state != "running":
+		if _, err := c.Lima(ctx, "shell", node, "sudo", "docker", "start", arcaneAgentName); err != nil {
+			return arcaneError(node, "start the Arcane agent", err)
+		}
+		fmt.Fprintf(w, "started the Arcane agent on %s\n", node)
+	}
+	return nil
+}

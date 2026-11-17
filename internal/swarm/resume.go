@@ -42,6 +42,9 @@ func (c *Cluster) resume(ctx context.Context, o Options, vms []VM, w io.Writer) 
 	if len(stopped) > 0 {
 		return fmt.Errorf("stopped nodes: %s: run `devstack swarm start` first", strings.Join(stopped, ", "))
 	}
+	if err := c.checkArcaneChoice(o); err != nil {
+		return err
+	}
 	// Swarm keeps listing the node of a VM deleted by hand as Ready for a few
 	// seconds, so a missing VM is never healthy whatever `node ls` says.
 	pending, err := c.notReady(ctx)
@@ -50,13 +53,52 @@ func (c *Cluster) resume(ctx context.Context, o Options, vms []VM, w io.Writer) 
 	}
 	if len(byName) == len(nodes) && len(pending) == 0 {
 		fmt.Fprintln(w, "the swarm cluster already exists and is healthy")
-		return c.Status(ctx, w)
+		return c.finishRerun(ctx, o, shape, w)
 	}
-	return c.repair(ctx, o, nodes, vms, w)
+	return c.repair(ctx, o, shape, nodes, vms, w)
+}
+
+func arcaneChoice(on bool) string {
+	if on {
+		return "with Arcane"
+	}
+	return "without Arcane (--no-arcane)"
+}
+
+// checkArcaneChoice refuses a re-run that asks for another Arcane choice than
+// the cluster was built with, which no repair can change.
+func (c *Cluster) checkArcaneChoice(o Options) error {
+	r, _, err := c.loadRecord()
+	if err != nil {
+		return err
+	}
+	if r.Arcane == !o.NoArcane {
+		return nil
+	}
+	return fmt.Errorf("a swarm cluster %s already exists, not %s: run `devstack swarm delete` to build a new one",
+		arcaneChoice(r.Arcane), arcaneChoice(!o.NoArcane))
+}
+
+// finishRerun repairs Arcane on a cluster whose nodes are all healthy, adds
+// the proxy route if it is missing, and shows the status.
+func (c *Cluster) finishRerun(ctx context.Context, o Options, shape Shape, w io.Writer) error {
+	if !o.NoArcane {
+		if err := c.repairArcane(ctx, shape, o.Timeout, w); err != nil {
+			return err
+		}
+		c.ensureRoute(ctx, w)
+	}
+	if err := c.Status(ctx, w); err != nil {
+		return err
+	}
+	if !o.NoArcane {
+		return c.printArcane(w)
+	}
+	return nil
 }
 
 // repair brings a half-built cluster to completion.
-func (c *Cluster) repair(ctx context.Context, o Options, nodes []node, vms []VM, w io.Writer) error {
+func (c *Cluster) repair(ctx context.Context, o Options, shape Shape, nodes []node, vms []VM, w io.Writer) error {
 	byName := map[string]VM{}
 	for _, v := range vms {
 		byName[v.Name] = v
@@ -137,7 +179,7 @@ func (c *Cluster) repair(ctx context.Context, o Options, nodes []node, vms []VM,
 	if err := c.WaitReady(ctx, o.Timeout); err != nil {
 		return err
 	}
-	return c.Status(ctx, w)
+	return c.finishRerun(ctx, o, shape, w)
 }
 
 // forget removes the stale entry a deleted or broken node left in the swarm, so

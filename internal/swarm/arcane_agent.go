@@ -104,7 +104,9 @@ func (h httpArcane) ConnectedAgents(ctx context.Context, apiKey string) (map[str
 	}
 	agents := map[string]bool{}
 	for _, a := range reply.Data {
-		agents[a.Name] = a.Connected != nil && *a.Connected
+		// A node whose VM was recreated leaves its old agent listed, down, under
+		// the same name as the new one.
+		agents[a.Name] = agents[a.Name] || (a.Connected != nil && *a.Connected)
 	}
 	return agents, nil
 }
@@ -134,9 +136,17 @@ func (h httpArcane) ReconcileNodes(ctx context.Context, apiKey string) ([]Unboun
 	return unbound, nil
 }
 
-// enrollAgents enrols an agent on every node but the first manager, waits until
-// all of them show connected, then binds them to their Swarm nodes.
+// enrollAgents enrols an agent on every node but the first manager.
 func (c *Cluster) enrollAgents(ctx context.Context, login ArcaneLogin, shape Shape, timeout time.Duration, w io.Writer) error {
+	return c.setUpAgents(ctx, login, shape, timeout, func(node, managerURL string) error {
+		return c.enrollAgent(ctx, login, node, managerURL, w)
+	})
+}
+
+// setUpAgents runs setUp on every node but the first manager, waits until all
+// their agents show connected, then binds them to their Swarm nodes. setUp is
+// given the node and the URL its agent reaches the manager at.
+func (c *Cluster) setUpAgents(ctx context.Context, login ArcaneLogin, shape Shape, timeout time.Duration, setUp func(node, managerURL string) error) error {
 	first := nodeName(roleManager, 1)
 	addr, err := c.address(ctx, first)
 	if err != nil {
@@ -147,7 +157,7 @@ func (c *Cluster) enrollAgents(ctx context.Context, login ArcaneLogin, shape Sha
 		if n.name == first {
 			continue
 		}
-		if err := c.enrollAgent(ctx, login, n.name, "http://"+addr+":"+arcanePort, w); err != nil {
+		if err := setUp(n.name, "http://"+addr+":"+arcanePort); err != nil {
 			return err
 		}
 		agents = append(agents, n.name)

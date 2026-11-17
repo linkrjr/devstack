@@ -77,13 +77,12 @@ func (f *fakeArcane) ConnectedAgents(_ context.Context, apiKey string) (map[stri
 	return connected, nil
 }
 
-// agentNodes lists the nodes on which a docker run started the Arcane agent.
+// agentNodes lists the nodes on which an Arcane agent container is running.
 func (s *simLima) agentNodes() map[string]bool {
 	nodes := map[string]bool{}
-	for _, c := range s.calls {
-		f := strings.Fields(c)
-		if len(f) > 4 && f[0] == "shell" && strings.Join(f[2:5], " ") == "sudo docker run" && strings.Contains(c, "getarcaneapp/agent:latest") {
-			nodes[f[1]] = true
+	for n, containers := range s.containers {
+		if containers[arcaneAgentName] == "running" {
+			nodes[n] = true
 		}
 	}
 	return nodes
