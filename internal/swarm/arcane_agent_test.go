@@ -20,13 +20,15 @@ const (
 // fakeArcane stands in for the Arcane API. An agent connects as soon as its
 // container has been started on the simulated node, unless it is held back.
 type fakeArcane struct {
-	lima      *simLima
-	tokenFor  []string        // node names a token was asked for
-	apiKeys   []string        // API keys the calls were made with
-	hold      map[string]bool // nodes whose agent never connects
-	tokenErr  error
-	listCalls int
-	connectAt int // the list call from which agents show connected; 0 = at once
+	lima         *simLima
+	tokenFor     []string        // node names a token was asked for
+	listsAtToken []int           // list calls made so far each time a token was asked for
+	apiKeys      []string        // API keys the calls were made with
+	hold         map[string]bool // nodes whose agent never connects
+	stuck        map[string]bool // nodes whose agent stays listed, not connected, until a new token is asked for the node
+	tokenErr     error
+	listCalls    int
+	connectAt    int // the list call from which agents show connected; 0 = at once
 
 	reconciled       int // how many times the nodes were bound to their agents
 	listsAtReconcile int // list calls made before the first reconcile
@@ -34,7 +36,27 @@ type fakeArcane struct {
 	unbound          []UnboundNode // what the reconcile calls up to unboundFor report as unbound
 	unboundFor       int
 	listErr          error // what every agent list call fails with
+	listErrFrom      int   // the list call from which listErr applies; 0 = every call
 	listed           map[string]bool
+
+	entries   map[string][]string // IDs of the agent entries Arcane lists under each node name
+	deleted   []string            // IDs of the agent entries deleted
+	idsErr    error               // what looking up an agent's entries fails with
+	deleteErr error               // what deleting an agent entry fails with
+}
+
+func (f *fakeArcane) AgentIDs(_ context.Context, _, name string) ([]string, error) {
+	f.lima.calls = append(f.lima.calls, "arcane list "+name)
+	return f.entries[name], f.idsErr
+}
+
+func (f *fakeArcane) DeleteAgent(_ context.Context, _, id string) error {
+	f.lima.calls = append(f.lima.calls, "arcane delete "+id)
+	if f.deleteErr != nil {
+		return f.deleteErr
+	}
+	f.deleted = append(f.deleted, id)
+	return nil
 }
 
 func (f *fakeArcane) ReconcileNodes(_ context.Context, apiKey string) ([]UnboundNode, error) {
@@ -51,6 +73,8 @@ func (f *fakeArcane) ReconcileNodes(_ context.Context, apiKey string) ([]Unbound
 
 func (f *fakeArcane) EnrollmentToken(_ context.Context, apiKey, node string) (string, error) {
 	f.tokenFor = append(f.tokenFor, node)
+	f.listsAtToken = append(f.listsAtToken, f.listCalls)
+	delete(f.stuck, node)
 	f.apiKeys = append(f.apiKeys, apiKey)
 	if f.tokenErr != nil {
 		return "", f.tokenErr
@@ -61,7 +85,7 @@ func (f *fakeArcane) EnrollmentToken(_ context.Context, apiKey, node string) (st
 func (f *fakeArcane) ConnectedAgents(_ context.Context, apiKey string) (map[string]bool, error) {
 	f.listCalls++
 	f.apiKeys = append(f.apiKeys, apiKey)
-	if f.listErr != nil {
+	if f.listErr != nil && f.listCalls >= f.listErrFrom {
 		return nil, f.listErr
 	}
 	if f.listed != nil {
@@ -72,18 +96,17 @@ func (f *fakeArcane) ConnectedAgents(_ context.Context, apiKey string) (map[stri
 		return connected, nil
 	}
 	for node := range f.lima.agentNodes() {
-		connected[node] = !f.hold[node]
+		connected[node] = !f.hold[node] && !f.stuck[node]
 	}
 	return connected, nil
 }
 
-// agentNodes lists the nodes on which a docker run started the Arcane agent.
+// agentNodes lists the nodes on which an Arcane agent container is running.
 func (s *simLima) agentNodes() map[string]bool {
 	nodes := map[string]bool{}
-	for _, c := range s.calls {
-		f := strings.Fields(c)
-		if len(f) > 4 && f[0] == "shell" && strings.Join(f[2:5], " ") == "sudo docker run" && strings.Contains(c, "getarcaneapp/agent:latest") {
-			nodes[f[1]] = true
+	for n, containers := range s.containers {
+		if containers[arcaneAgentName] == "running" {
+			nodes[n] = true
 		}
 	}
 	return nodes
@@ -96,6 +119,19 @@ func (s *simLima) runOn(node, image string) string {
 		}
 	}
 	return ""
+}
+
+func TestWaitAgentsReportsAnAgentNotConnectedWhenOnlyTheLastPollsFail(t *testing.T) {
+	lima := newSim()
+	c := createCluster(t, lima, &fake{})
+	lima.setContainer(worker1, arcaneAgentName, "running")
+	api := c.Arcane.(*fakeArcane)
+	api.stuck = map[string]bool{worker1: true}
+	api.listErr, api.listErrFrom = errors.New("timeout"), 3
+	err := c.waitAgents(context.Background(), ArcaneLogin{}, []string{worker1}, 30*time.Millisecond)
+	if !errors.Is(err, errAgentNotConnected) {
+		t.Errorf("err = %v", err)
+	}
 }
 
 func TestCreateAsksArcaneForOneEnrollmentTokenPerOtherNodeUsingTheSavedAPIKey(t *testing.T) {
@@ -517,5 +553,59 @@ func TestHTTPArcaneBindsTheSwarmNodesToTheirAgentsWithAnEmptyBody(t *testing.T) 
 	}
 	if gotKey != "arc_key" || gotMethod != http.MethodPost || gotPath != "/api/agents/0/swarm/nodes/agents/reconcile" || gotBody != "{}" {
 		t.Errorf("key=%q %s %s body=%q", gotKey, gotMethod, gotPath, gotBody)
+	}
+}
+
+func TestHTTPArcaneListsTheIDsOfTheAgentEntriesNamedAfterANode(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/agents" || r.URL.Query().Get("limit") != "100" || r.Header.Get("X-Api-Key") != "arc_key" {
+			t.Errorf("request = %s key %q", r.URL, r.Header.Get("X-Api-Key"))
+		}
+		w.Write([]byte(`{"data":[{"id":"0","name":"Local Docker"},{"id":"7","name":"` + worker1 + `"},{"id":"8","name":"` + worker2 + `"},{"id":"9","name":"` + worker1 + `"}],"success":true}`))
+	}))
+	defer srv.Close()
+	got, err := httpArcane{baseURL: srv.URL}.AgentIDs(context.Background(), "arc_key", worker1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(got, ",") != "7,9" {
+		t.Errorf("ids = %v", got)
+	}
+}
+
+func TestHTTPArcaneNeverListsTheLocalEnvironmentAsAnAgentEntry(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"data":[{"id":"0","name":"` + worker1 + `"}],"success":true}`))
+	}))
+	defer srv.Close()
+	got, err := httpArcane{baseURL: srv.URL}.AgentIDs(context.Background(), "arc_key", worker1)
+	if err != nil || len(got) != 0 {
+		t.Errorf("ids = %v err = %v", got, err)
+	}
+}
+
+func TestHTTPArcaneDeletesAnAgentEntryByID(t *testing.T) {
+	var gotKey, gotMethod, gotPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotKey, gotMethod, gotPath = r.Header.Get("X-Api-Key"), r.Method, r.URL.Path
+		w.Write([]byte(`{"success":true}`))
+	}))
+	defer srv.Close()
+	if err := (httpArcane{baseURL: srv.URL}).DeleteAgent(context.Background(), "arc_key", "7"); err != nil {
+		t.Fatal(err)
+	}
+	if gotKey != "arc_key" || gotMethod != http.MethodDelete || gotPath != "/api/agents/7" {
+		t.Errorf("key=%q %s %s", gotKey, gotMethod, gotPath)
+	}
+}
+
+func TestHTTPArcaneFailsWithTheStatusWhenAnAgentEntryCannotBeDeleted(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "no such agent", http.StatusNotFound)
+	}))
+	defer srv.Close()
+	err := httpArcane{baseURL: srv.URL}.DeleteAgent(context.Background(), "arc_key", "7")
+	if err == nil || !strings.Contains(err.Error(), "404") {
+		t.Errorf("err = %v", err)
 	}
 }

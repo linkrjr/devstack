@@ -32,6 +32,11 @@ type simLima struct {
 	failDem   bool              // `node demote` fails
 	stdins    map[string]string // call -> what was piped to its stdin
 	swarmIDs  map[string]string // node name -> Swarm node ID, as `node ls` shows them
+	// containers is the state ("running", "exited") of each container a docker
+	// run started, by node and then container name.
+	containers map[string]map[string]string
+	// volumes holds the data volumes a docker run created, by node.
+	volumes map[string]map[string]bool
 }
 
 func newSim(existing ...string) *simLima {
@@ -119,6 +124,27 @@ func (s *simLima) run(_ context.Context, args ...string) (string, error) {
 				fmt.Fprintf(&b, "%s Ready\n", n)
 			}
 			return b.String(), nil
+		case strings.Contains(rest, "docker ps -a --filter name=^"):
+			name := strings.TrimSuffix(strings.TrimPrefix(rest[strings.Index(rest, "name=^"):], "name=^"), "$ --format {{.State}}")
+			return s.containers[shellNode(args)][name], nil
+		case strings.Contains(rest, "docker volume ls -q --filter name=^"):
+			name := strings.TrimSuffix(strings.TrimPrefix(rest[strings.Index(rest, "name=^"):], "name=^"), "$")
+			if s.volumes[shellNode(args)][name] {
+				return name + "\n", nil
+			}
+		case strings.HasPrefix(rest, "sudo docker volume rm -f "):
+			delete(s.volumes[shellNode(args)], strings.TrimPrefix(rest, "sudo docker volume rm -f "))
+		case strings.Contains(rest, "sudo docker run"):
+			s.setContainer(shellNode(args), rest[strings.Index(rest, "--name ")+len("--name "):], "running")
+			for _, vol := range []string{arcaneDataVol, arcaneAgentDataVol} {
+				if strings.Contains(rest, " "+vol+":") {
+					s.setVolume(shellNode(args), vol)
+				}
+			}
+		case strings.HasPrefix(rest, "sudo docker start "):
+			s.setContainer(shellNode(args), strings.TrimPrefix(rest, "sudo docker start "), "running")
+		case strings.HasPrefix(rest, "sudo docker rm -f "):
+			delete(s.containers[shellNode(args)], strings.TrimPrefix(rest, "sudo docker rm -f "))
 		case strings.Contains(rest, "node demote"):
 			if s.failDem {
 				return "", errors.New("exit status 1: demote refused")
@@ -137,9 +163,36 @@ func (s *simLima) run(_ context.Context, args ...string) (string, error) {
 	return "", nil
 }
 
+func shellNode(args []string) string { return args[1] }
+
+// setContainer records the state of a container; name may be followed by more
+// docker run arguments.
+func (s *simLima) setContainer(node, name, state string) {
+	name = strings.Fields(name)[0]
+	if s.containers == nil {
+		s.containers = map[string]map[string]string{}
+	}
+	if s.containers[node] == nil {
+		s.containers[node] = map[string]string{}
+	}
+	s.containers[node][name] = state
+}
+
+func (s *simLima) setVolume(node, name string) {
+	if s.volumes == nil {
+		s.volumes = map[string]map[string]bool{}
+	}
+	if s.volumes[node] == nil {
+		s.volumes[node] = map[string]bool{}
+	}
+	s.volumes[node][name] = true
+}
+
 // deleteVM removes a VM by hand: its node entry stays behind as Down.
 func (s *simLima) deleteVM(name string) {
 	delete(s.vms, name)
+	delete(s.containers, name)
+	delete(s.volumes, name)
 	for i, n := range s.order {
 		if n == name {
 			s.order = append(s.order[:i], s.order[i+1:]...)
@@ -525,7 +578,7 @@ func TestTemplateDisablesIPv6SoPublishedPortsReachLimaOverIPv4(t *testing.T) {
 
 func TestCreateWithOtherCountsThanTheExistingClusterFailsNamingBothAndSuggestsDelete(t *testing.T) {
 	lima, c := healthyCluster(t, 1, 2)
-	o := defaults()
+	o := noArcane()
 	o.Managers, o.Workers = 3, 0
 	err := c.Create(context.Background(), o, &strings.Builder{})
 	if err == nil {
@@ -544,7 +597,7 @@ func TestCreateWithOtherCountsThanTheExistingClusterFailsNamingBothAndSuggestsDe
 func TestCreateWithDifferentCountsFailsBeforeReportingStoppedNodes(t *testing.T) {
 	lima, c := healthyCluster(t, 1, 2)
 	lima.vms["devstack-swarm-worker-1"] = "Stopped"
-	o := defaults()
+	o := noArcane()
 	o.Workers = 1
 	err := c.Create(context.Background(), o, &strings.Builder{})
 	if err == nil || !strings.Contains(err.Error(), "devstack swarm delete") {
@@ -556,7 +609,7 @@ func TestCreateWithAStoppedNodeFailsNamingItAndSuggestsStart(t *testing.T) {
 	lima, c := healthyCluster(t, 1, 2)
 	lima.vms["devstack-swarm-worker-1"] = "Stopped"
 	lima.vms["devstack-swarm-worker-2"] = "Stopped"
-	err := c.Create(context.Background(), defaults(), &strings.Builder{})
+	err := c.Create(context.Background(), noArcane(), &strings.Builder{})
 	if err == nil {
 		t.Fatal("no error")
 	}
@@ -575,7 +628,7 @@ func TestCreateWithAStoppedNodeFailsNamingItAndSuggestsStart(t *testing.T) {
 
 func TestCreateOnAHealthyClusterChangesNothingAndPrintsTheStatus(t *testing.T) {
 	lima, c := healthyCluster(t, 1, 2)
-	o := defaults()
+	o := noArcane()
 	o.CPUs, o.Memory = 4, "8GiB" // size flags are ignored for existing VMs
 	var out strings.Builder
 	if err := c.Create(context.Background(), o, &out); err != nil {
@@ -592,7 +645,7 @@ func TestCreateOnAHealthyClusterChangesNothingAndPrintsTheStatus(t *testing.T) {
 func TestCreateWithAMissingWorkerCreatesOnlyThatVMAndJoinsItAsAWorker(t *testing.T) {
 	lima, c := healthyCluster(t, 1, 2)
 	lima.deleteVM("devstack-swarm-worker-2")
-	if err := c.Create(context.Background(), defaults(), &strings.Builder{}); err != nil {
+	if err := c.Create(context.Background(), noArcane(), &strings.Builder{}); err != nil {
 		t.Fatal(err)
 	}
 	creates := 0
@@ -615,7 +668,7 @@ func TestCreateWithAMissingWorkerCreatesOnlyThatVMAndJoinsItAsAWorker(t *testing
 func TestCreateRemovesTheStaleDownEntryOfARecreatedNode(t *testing.T) {
 	lima, c := healthyCluster(t, 1, 2)
 	lima.deleteVM("devstack-swarm-worker-2")
-	if err := c.Create(context.Background(), defaults(), &strings.Builder{}); err != nil {
+	if err := c.Create(context.Background(), noArcane(), &strings.Builder{}); err != nil {
 		t.Fatal(err)
 	}
 	if !lima.called("shell devstack-swarm-manager-1 sudo docker node rm --force devstack-swarm-worker-2") {
@@ -644,7 +697,7 @@ func TestCreateRejoinsAMissingFirstManagerThroughASurvivingManagerAsAManager(t *
 }
 
 func defaults3() Options {
-	o := defaults()
+	o := noArcane()
 	o.Managers, o.Workers = 3, 0
 	return o
 }
@@ -665,7 +718,7 @@ func TestCreateRepointsTheContextWhenTheFirstManagerIsRecreated(t *testing.T) {
 func TestCreateFailsSuggestingDeleteWhenNoManagerSurvives(t *testing.T) {
 	lima, c := healthyCluster(t, 1, 2)
 	lima.deleteVM("devstack-swarm-manager-1")
-	err := c.Create(context.Background(), defaults(), &strings.Builder{})
+	err := c.Create(context.Background(), noArcane(), &strings.Builder{})
 	if err == nil || !strings.Contains(err.Error(), "devstack swarm delete") {
 		t.Errorf("err = %v", err)
 	}
@@ -677,7 +730,7 @@ func TestCreateFailsSuggestingDeleteWhenNoManagerSurvives(t *testing.T) {
 func TestCreateJoinsARunningVMThatIsNotInTheSwarmWithoutCreatingIt(t *testing.T) {
 	lima, c := healthyCluster(t, 1, 2)
 	lima.joined["devstack-swarm-worker-2"] = false
-	if err := c.Create(context.Background(), defaults(), &strings.Builder{}); err != nil {
+	if err := c.Create(context.Background(), noArcane(), &strings.Builder{}); err != nil {
 		t.Fatal(err)
 	}
 	if lima.called("create") {
@@ -693,7 +746,7 @@ func TestCreateInitialisesTheSwarmWhenAnEarlierCreateFailedBeforeInit(t *testing
 	for n := range lima.joined {
 		lima.joined[n] = false
 	}
-	if err := c.Create(context.Background(), defaults(), &strings.Builder{}); err != nil {
+	if err := c.Create(context.Background(), noArcane(), &strings.Builder{}); err != nil {
 		t.Fatal(err)
 	}
 	if !lima.called("shell devstack-swarm-manager-1 sudo docker swarm init") || !lima.joined["devstack-swarm-worker-1"] || !lima.joined["devstack-swarm-worker-2"] {
@@ -705,7 +758,7 @@ func TestCreateFinishingAHalfBuiltClusterFailsNamingNodesNotReadyWithinTheTimeou
 	lima, c := healthyCluster(t, 1, 2)
 	lima.deleteVM("devstack-swarm-worker-2")
 	lima.notReady["devstack-swarm-worker-2"] = true
-	o := defaults()
+	o := noArcane()
 	o.Timeout = 20 * time.Millisecond
 	err := c.Create(context.Background(), o, &strings.Builder{})
 	if err == nil || !strings.Contains(err.Error(), "devstack-swarm-worker-2") || !strings.Contains(err.Error(), "devstack swarm status") {
@@ -719,7 +772,7 @@ func TestCreateRecreatesAVMDeletedByHandWhoseNodeIsStillListedReady(t *testing.T
 	delete(lima.stale, "devstack-swarm-worker-2")
 	lima.ghost["devstack-swarm-worker-2"] = true
 	var out strings.Builder
-	if err := c.Create(context.Background(), defaults(), &out); err != nil {
+	if err := c.Create(context.Background(), noArcane(), &out); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(out.String(), "healthy") || !lima.called("create --name=devstack-swarm-worker-2") {
@@ -734,7 +787,7 @@ func TestCreateRejoinsAnExistingVMWhoseNodeEntryIsDown(t *testing.T) {
 	lima, c := healthyCluster(t, 1, 2)
 	lima.joined["devstack-swarm-worker-2"] = false
 	lima.stale["devstack-swarm-worker-2"] = true
-	if err := c.Create(context.Background(), defaults(), &strings.Builder{}); err != nil {
+	if err := c.Create(context.Background(), noArcane(), &strings.Builder{}); err != nil {
 		t.Fatal(err)
 	}
 	if lima.called("create") {
@@ -766,7 +819,7 @@ func TestCreateFailsNamingTheNodeWhenItsStaleEntryCannotBeRemoved(t *testing.T) 
 	lima, c := healthyCluster(t, 1, 2)
 	lima.deleteVM("devstack-swarm-worker-2")
 	lima.failRm = "devstack-swarm-worker-2"
-	err := c.Create(context.Background(), defaults(), &strings.Builder{})
+	err := c.Create(context.Background(), noArcane(), &strings.Builder{})
 	if err == nil || !strings.Contains(err.Error(), "devstack-swarm-worker-2") {
 		t.Errorf("err = %v", err)
 	}
