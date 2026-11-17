@@ -304,24 +304,38 @@ func (c *Cluster) repairArcane(ctx context.Context, shape Shape, timeout time.Du
 		return err
 	}
 	return c.setUpAgents(ctx, login, shape, timeout, func(node, managerURL string) error {
-		return c.repairAgent(ctx, login, node, managerURL, fresh, w)
+		return c.repairAgent(ctx, login, node, managerURL, fresh, timeout, w)
 	})
 }
 
-// repairAgent enrols the agent on node again when it is missing, or when the
-// manager started from scratch and no longer knows it, and starts one that
-// stopped.
-func (c *Cluster) repairAgent(ctx context.Context, login ArcaneLogin, node, managerURL string, managerFresh bool, w io.Writer) error {
+// enrollAgentAgain removes the agent container on node and its data, then
+// enrols a new one.
+func (c *Cluster) enrollAgentAgain(ctx context.Context, login ArcaneLogin, node, managerURL string, w io.Writer) error {
+	if err := c.wipeContainer(ctx, node, arcaneAgentName, arcaneAgentDataVol); err != nil {
+		return arcaneError(node, "remove the old Arcane agent", err)
+	}
+	return c.enrollAgent(ctx, login, node, managerURL, w)
+}
+
+// repairAgent enrols the agent on node again when it is missing, when the
+// manager started from scratch and no longer knows it, or when it is running
+// but never connects, and starts one that stopped.
+func (c *Cluster) repairAgent(ctx context.Context, login ArcaneLogin, node, managerURL string, managerFresh bool, timeout time.Duration, w io.Writer) error {
 	state, err := c.containerState(ctx, node, arcaneAgentName)
 	if err != nil {
 		return arcaneError(node, "look for the Arcane agent", err)
 	}
 	switch {
 	case managerFresh || state == "":
-		if err := c.wipeContainer(ctx, node, arcaneAgentName, arcaneAgentDataVol); err != nil {
-			return arcaneError(node, "remove the old Arcane agent", err)
+		return c.enrollAgentAgain(ctx, login, node, managerURL, w)
+	case state == "running":
+		// One that never connects was enrolled with a token Arcane no longer
+		// honours: enrol it again rather than wait on it for good.
+		if err := c.waitAgents(ctx, login, []string{node}, timeout); errors.Is(err, errAgentNotConnected) {
+			return c.enrollAgentAgain(ctx, login, node, managerURL, w)
+		} else if err != nil {
+			return err
 		}
-		return c.enrollAgent(ctx, login, node, managerURL, w)
 	case state != "running":
 		if _, err := c.Lima(ctx, "shell", node, "sudo", "docker", "start", arcaneAgentName); err != nil {
 			return arcaneError(node, "start the Arcane agent", err)

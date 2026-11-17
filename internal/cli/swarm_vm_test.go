@@ -502,3 +502,84 @@ func TestSwarmCreateServesArcaneOnTheProxyAndDeleteRemovesTheRoute(t *testing.T)
 		t.Errorf("proxy present = %v, was %v before", proxyAfter, proxyBefore)
 	}
 }
+
+func TestSwarmCreateRerunSetsUpWhateverArcanePartIsMissing(t *testing.T) {
+	local := freshSwarm(t)
+	global, err := config.LoadGlobal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"swarm", "create", "--managers", "1", "--workers", "1"}
+	if code, _, errOut := run(args...); code != 0 {
+		t.Fatalf("create exited %d: %s", code, errOut)
+	}
+	_, password := arcaneLogin(t)
+
+	// A worker VM, the Arcane container on the manager and the proxy route are all gone.
+	sh(t, "limactl", "delete", "--force", "devstack-swarm-worker-1")
+	sh(t, "limactl", "shell", "devstack-swarm-manager-1", "sudo", "docker", "rm", "-f", "arcane")
+	sh(t, "docker", "--context", local, "rm", "-f", "devstack-arcane-route")
+
+	// AC10 and AC11: the re-run brings every part back with the same password,
+	// and the agents connect and are bound to their Swarm nodes.
+	code, out, errOut := run(args...)
+	if code != 0 {
+		t.Fatalf("re-run exited %d: %s\n%s", code, errOut, out)
+	}
+	if got := sh(t, "limactl", "shell", "devstack-swarm-manager-1", "sudo", "docker", "ps", "--filter", "name=^arcane$", "--format", "{{.Names}}"); got != "arcane" {
+		t.Errorf("Arcane container on the manager = %q", got)
+	}
+	if got := sh(t, "limactl", "shell", "devstack-swarm-worker-1", "sudo", "docker", "ps", "--filter", "name=^arcane-agent$", "--format", "{{.Names}}"); got != "arcane-agent" {
+		t.Errorf("agent container on the recreated worker = %q", got)
+	}
+	if len(localContainers(t, local, "name=^devstack-arcane-route$")) == 0 {
+		t.Error("the proxy route was not added again")
+	}
+	if _, again := arcaneLogin(t); again != password {
+		t.Error("the saved password changed")
+	}
+	login, _ := json.Marshal(map[string]string{"username": "arcane", "password": password})
+	if status, reply := viaProxy(t, http.MethodPost, stack.ArcaneProxyURL(global.Proxy.Port)+"/api/auth/login", string(login)); status != 200 {
+		t.Errorf("login with the saved password %d: %s", status, reply)
+	}
+	var nodes struct {
+		Data []struct {
+			Hostname string
+			Agent    struct{ State string }
+		}
+	}
+	arcaneGet(t, "/agents/0/swarm/nodes", &nodes)
+	if len(nodes.Data) != 2 {
+		t.Fatalf("swarm nodes = %+v", nodes.Data)
+	}
+	for _, n := range nodes.Data {
+		if n.Agent.State != "connected" {
+			t.Errorf("node %s agent state = %q", n.Hostname, n.Agent.State)
+		}
+	}
+}
+
+func TestSwarmCreateRerunWithAnotherArcaneChoiceFailsAndChangesNothing(t *testing.T) {
+	freshSwarm(t)
+	if code, _, errOut := run("swarm", "create", "--managers", "1", "--workers", "0"); code != 0 {
+		t.Fatalf("create exited %d: %s", code, errOut)
+	}
+	before := sh(t, "limactl", "list", "--format", "{{.Name}} {{.Status}}")
+
+	// AC12: --no-arcane on a cluster built with Arcane exits 1 and names both choices.
+	code, _, errOut := run("swarm", "create", "--managers", "1", "--workers", "0", "--no-arcane")
+	if code != 1 {
+		t.Errorf("exit %d: %s", code, errOut)
+	}
+	for _, want := range []string{"with Arcane", "--no-arcane", "devstack swarm delete"} {
+		if !strings.Contains(errOut, want) {
+			t.Errorf("stderr lacks %q: %s", want, errOut)
+		}
+	}
+	if after := sh(t, "limactl", "list", "--format", "{{.Name}} {{.Status}}"); after != before {
+		t.Errorf("VMs changed:\n%s\n->\n%s", before, after)
+	}
+	if got := sh(t, "limactl", "shell", "devstack-swarm-manager-1", "sudo", "docker", "ps", "--filter", "name=^arcane$", "--format", "{{.Names}}"); got != "arcane" {
+		t.Errorf("Arcane container after the refused re-run = %q", got)
+	}
+}

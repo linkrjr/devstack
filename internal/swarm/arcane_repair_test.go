@@ -262,6 +262,35 @@ func TestCreateRerunStartsAStoppedAgentContainerWithoutEnrollingItAgain(t *testi
 	}
 }
 
+func TestCreateRerunEnrollsARunningAgentAgainWhenItStaysListedWithoutConnecting(t *testing.T) {
+	lima, c := finishedArcaneCluster(t)
+	api := c.Arcane.(*fakeArcane)
+	api.stuck = map[string]bool{worker2: true}
+	o := defaults()
+	o.Timeout = 30 * time.Millisecond
+	if err := c.Create(context.Background(), o, &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(api.tokenFor, ","); got != worker2 {
+		t.Errorf("tokens for %q", got)
+	}
+	rm, vol := lima.index("shell "+worker2+" sudo docker rm -f "+arcaneAgentName), lima.index("shell "+worker2+" sudo docker volume rm -f "+arcaneAgentDataVol)
+	run := lima.index("shell " + worker2 + " sudo docker run")
+	if rm < 0 || vol < rm || run < vol {
+		t.Errorf("rm=%d volume=%d run=%d calls=%v", rm, vol, run, lima.calls)
+	}
+}
+
+func TestCreateRerunDoesNotEnrollARunningAgentAgainWhileItIsConnected(t *testing.T) {
+	lima, c := finishedArcaneCluster(t)
+	if _, err := rerun(c); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Arcane.(*fakeArcane).tokenFor) != 0 || lima.called("shell "+worker1+" sudo docker rm") {
+		t.Errorf("tokens = %v calls = %v", c.Arcane.(*fakeArcane).tokenFor, lima.calls)
+	}
+}
+
 func TestCreateRerunStartsAStoppedManagerContainerWithoutStartingANewOne(t *testing.T) {
 	lima, c := finishedArcaneCluster(t)
 	lima.containers[manager1][arcaneName] = "exited"

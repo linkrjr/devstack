@@ -24,6 +24,7 @@ type fakeArcane struct {
 	tokenFor  []string        // node names a token was asked for
 	apiKeys   []string        // API keys the calls were made with
 	hold      map[string]bool // nodes whose agent never connects
+	stuck     map[string]bool // nodes whose agent stays listed, not connected, until a new token is asked for the node
 	tokenErr  error
 	listCalls int
 	connectAt int // the list call from which agents show connected; 0 = at once
@@ -51,6 +52,7 @@ func (f *fakeArcane) ReconcileNodes(_ context.Context, apiKey string) ([]Unbound
 
 func (f *fakeArcane) EnrollmentToken(_ context.Context, apiKey, node string) (string, error) {
 	f.tokenFor = append(f.tokenFor, node)
+	delete(f.stuck, node)
 	f.apiKeys = append(f.apiKeys, apiKey)
 	if f.tokenErr != nil {
 		return "", f.tokenErr
@@ -72,7 +74,7 @@ func (f *fakeArcane) ConnectedAgents(_ context.Context, apiKey string) (map[stri
 		return connected, nil
 	}
 	for node := range f.lima.agentNodes() {
-		connected[node] = !f.hold[node]
+		connected[node] = !f.hold[node] && !f.stuck[node]
 	}
 	return connected, nil
 }

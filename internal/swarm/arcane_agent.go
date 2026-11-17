@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -260,6 +261,10 @@ func (c *Cluster) enrollAgent(ctx context.Context, login ArcaneLogin, node, mana
 	return nil
 }
 
+// errAgentNotConnected is what waitAgents ends with when Arcane answered but
+// an agent never showed connected, as opposed to Arcane not answering.
+var errAgentNotConnected = errors.New("not connected")
+
 // waitAgents polls Arcane until every node's agent is connected, or fails
 // after timeout naming the nodes whose agent is not.
 func (c *Cluster) waitAgents(ctx context.Context, login ArcaneLogin, nodes []string, timeout time.Duration) error {
@@ -270,12 +275,14 @@ func (c *Cluster) waitAgents(ctx context.Context, login ArcaneLogin, nodes []str
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
 	pending := nodes
-	var seen string // what the last answer showed about the pending agents
+	var seen string   // what the last answer showed about the pending agents
+	answered := false // whether the last list call got an answer
 	for {
 		connected, err := c.Arcane.ConnectedAgents(ctx, login.APIKey)
 		if err != nil {
-			seen = "last: " + err.Error()
+			seen, answered = "last: "+err.Error(), false
 		} else {
+			answered = true
 			pending, seen = nil, ""
 			for _, n := range nodes {
 				if connected[n] {
@@ -297,7 +304,11 @@ func (c *Cluster) waitAgents(ctx context.Context, login ArcaneLogin, nodes []str
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-deadline.C:
-			return arcaneError(strings.Join(pending, ", "), "connect the agent to Arcane", fmt.Errorf("not connected after %s (%s)", timeout, seen))
+			var cause error = errors.New("not connected")
+			if answered {
+				cause = errAgentNotConnected
+			}
+			return arcaneError(strings.Join(pending, ", "), "connect the agent to Arcane", fmt.Errorf("%w after %s (%s)", cause, timeout, seen))
 		case <-time.After(every):
 		}
 	}
