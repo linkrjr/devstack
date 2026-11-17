@@ -53,8 +53,20 @@ func TestStartWaitsUntilArcaneAnswers(t *testing.T) {
 	if _, err := startWith(c, 2*time.Second); err != nil {
 		t.Fatal(err)
 	}
-	if probes != 3 {
+	// Three while waiting, one more from the status start ends with.
+	if probes != 4 {
 		t.Errorf("probes = %d", probes)
+	}
+}
+
+func TestStartPrintsThePasswordExactlyOnce(t *testing.T) {
+	_, c := stoppedArcaneCluster(t, nil)
+	out, err := startWith(c, 2*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(out, savedLogin(t, c).Password); n != 1 {
+		t.Errorf("password printed %d times:\n%s", n, out)
 	}
 }
 
@@ -82,7 +94,8 @@ func TestStartWaitsUntilEveryAgentShowsConnected(t *testing.T) {
 	if _, err := startWith(c, 2*time.Second); err != nil {
 		t.Fatal(err)
 	}
-	if api.listCalls != 3 {
+	// Three while waiting, one more from the status start ends with.
+	if api.listCalls != 4 {
 		t.Errorf("list calls = %d", api.listCalls)
 	}
 }
