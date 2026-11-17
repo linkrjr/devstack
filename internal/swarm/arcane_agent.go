@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -29,6 +30,11 @@ type ArcaneAPI interface {
 	// ConnectedAgents maps each agent's name (the hostname of its node) to
 	// whether it is connected.
 	ConnectedAgents(ctx context.Context, apiKey string) (map[string]bool, error)
+	// AgentIDs returns the IDs of the agent entries named name, the ones left
+	// behind by an agent that was enrolled before.
+	AgentIDs(ctx context.Context, apiKey, name string) ([]string, error)
+	// DeleteAgent deletes the agent entry id.
+	DeleteAgent(ctx context.Context, apiKey, id string) error
 	// ReconcileNodes binds each connected agent to its Swarm node, which Arcane
 	// otherwise leaves for a click in its Swarm view, and returns the Swarm nodes
 	// still without a connected agent.
@@ -104,9 +110,37 @@ func (h httpArcane) ConnectedAgents(ctx context.Context, apiKey string) (map[str
 	}
 	agents := map[string]bool{}
 	for _, a := range reply.Data {
-		agents[a.Name] = a.Connected != nil && *a.Connected
+		// A node whose VM was recreated leaves its old agent listed, down, under
+		// the same name as the new one.
+		agents[a.Name] = agents[a.Name] || (a.Connected != nil && *a.Connected)
 	}
 	return agents, nil
+}
+
+func (h httpArcane) AgentIDs(ctx context.Context, apiKey, name string) ([]string, error) {
+	data, err := h.do(ctx, http.MethodGet, "/agents?limit=100", apiKey, nil)
+	if err != nil {
+		return nil, err
+	}
+	var reply struct {
+		Data []struct{ ID, Name string }
+	}
+	if err := json.Unmarshal(data, &reply); err != nil {
+		return nil, fmt.Errorf("cannot read the Arcane agent list: %w", err)
+	}
+	var ids []string
+	for _, a := range reply.Data {
+		// Entry 0 is the manager's own Docker, never an agent.
+		if a.Name == name && a.ID != "0" {
+			ids = append(ids, a.ID)
+		}
+	}
+	return ids, nil
+}
+
+func (h httpArcane) DeleteAgent(ctx context.Context, apiKey, id string) error {
+	_, err := h.do(ctx, http.MethodDelete, "/agents/"+id, apiKey, nil)
+	return err
 }
 
 func (h httpArcane) ReconcileNodes(ctx context.Context, apiKey string) ([]UnboundNode, error) {
@@ -134,9 +168,17 @@ func (h httpArcane) ReconcileNodes(ctx context.Context, apiKey string) ([]Unboun
 	return unbound, nil
 }
 
-// enrollAgents enrols an agent on every node but the first manager, waits until
-// all of them show connected, then binds them to their Swarm nodes.
+// enrollAgents enrols an agent on every node but the first manager.
 func (c *Cluster) enrollAgents(ctx context.Context, login ArcaneLogin, shape Shape, timeout time.Duration, w io.Writer) error {
+	return c.setUpAgents(ctx, login, shape, timeout, func(node, managerURL string) error {
+		return c.enrollAgent(ctx, login, node, managerURL, w)
+	})
+}
+
+// setUpAgents runs setUp on every node but the first manager, waits until all
+// their agents show connected, then binds them to their Swarm nodes. setUp is
+// given the node and the URL its agent reaches the manager at.
+func (c *Cluster) setUpAgents(ctx context.Context, login ArcaneLogin, shape Shape, timeout time.Duration, setUp func(node, managerURL string) error) error {
 	first := nodeName(roleManager, 1)
 	addr, err := c.address(ctx, first)
 	if err != nil {
@@ -147,7 +189,7 @@ func (c *Cluster) enrollAgents(ctx context.Context, login ArcaneLogin, shape Sha
 		if n.name == first {
 			continue
 		}
-		if err := c.enrollAgent(ctx, login, n.name, "http://"+addr+":"+arcanePort, w); err != nil {
+		if err := setUp(n.name, "http://"+addr+":"+arcanePort); err != nil {
 			return err
 		}
 		agents = append(agents, n.name)
@@ -250,6 +292,10 @@ func (c *Cluster) enrollAgent(ctx context.Context, login ArcaneLogin, node, mana
 	return nil
 }
 
+// errAgentNotConnected is what waitAgents ends with when Arcane answered but
+// an agent never showed connected, as opposed to Arcane not answering.
+var errAgentNotConnected = errors.New("not connected")
+
 // waitAgents polls Arcane until every node's agent is connected, or fails
 // after timeout naming the nodes whose agent is not.
 func (c *Cluster) waitAgents(ctx context.Context, login ArcaneLogin, nodes []string, timeout time.Duration) error {
@@ -260,12 +306,14 @@ func (c *Cluster) waitAgents(ctx context.Context, login ArcaneLogin, nodes []str
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
 	pending := nodes
-	var seen string // what the last answer showed about the pending agents
+	var seen string   // what the last answer showed about the pending agents
+	answered := false // whether any list call got an answer
 	for {
 		connected, err := c.Arcane.ConnectedAgents(ctx, login.APIKey)
 		if err != nil {
 			seen = "last: " + err.Error()
 		} else {
+			answered = true
 			pending, seen = nil, ""
 			for _, n := range nodes {
 				if connected[n] {
@@ -287,7 +335,11 @@ func (c *Cluster) waitAgents(ctx context.Context, login ArcaneLogin, nodes []str
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-deadline.C:
-			return arcaneError(strings.Join(pending, ", "), "connect the agent to Arcane", fmt.Errorf("not connected after %s (%s)", timeout, seen))
+			var cause error = errors.New("not connected")
+			if answered {
+				cause = errAgentNotConnected
+			}
+			return arcaneError(strings.Join(pending, ", "), "connect the agent to Arcane", fmt.Errorf("%w after %s (%s)", cause, timeout, seen))
 		case <-time.After(every):
 		}
 	}

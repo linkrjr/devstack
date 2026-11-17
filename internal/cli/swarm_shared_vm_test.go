@@ -37,7 +37,9 @@ func TestSwarmShared(t *testing.T) {
 		{"EnrollsAnAgentOnEveryOtherNode", testSwarmCreateEnrollsAnAgentOnEveryOtherNodeAndArcaneListsEveryNodeAndItsContainers},
 		{"StartsArcaneAndTheSavedLoginSignsIn", testSwarmCreateStartsArcaneOnTheFirstManagerAndTheSavedLoginSignsIn},
 		{"ServesArcaneOnTheProxyAndDownLeavesTheRoute", testSwarmCreateServesArcaneOnTheProxyAndDownLeavesTheRoute},
+		{"RerunWithAnotherArcaneChoiceFailsAndChangesNothing", testSwarmCreateRerunWithAnotherArcaneChoiceFailsAndChangesNothing},
 		{"RerunIsANoOpThenRestoresADeletedWorker", testSwarmCreateRerunIsANoOpThenRestoresADeletedWorker},
+		{"RerunSetsUpWhateverArcanePartIsMissing", testSwarmCreateRerunSetsUpWhateverArcanePartIsMissing},
 		{"StopThenStartKeepsTheClusterAndItsServices", testSwarmStopThenStartKeepsTheClusterAndItsServices},
 		{"DeleteRemovesTheRouteAndTheSavedLogin", testSwarmDeleteRemovesTheRouteAndTheSavedArcaneLogin},
 	} {
@@ -424,5 +426,116 @@ func testSwarmDeleteRemovesTheRouteAndTheSavedArcaneLogin(t *testing.T) {
 	home, _ := os.UserHomeDir()
 	if _, err := os.Stat(filepath.Join(home, ".config", "devstack", "arcane.json")); !os.IsNotExist(err) {
 		t.Errorf("saved login: %v", err)
+	}
+}
+
+func testSwarmCreateRerunSetsUpWhateverArcanePartIsMissing(t *testing.T) {
+	local := sharedSwarm(t).local
+	global, err := config.LoadGlobal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"swarm", "create"}
+	_, password := arcaneLogin(t)
+	proxyURL := stack.ArcaneProxyURL(global.Proxy.Port)
+	assertSignsInAndNodesConnected := func(t *testing.T) {
+		t.Helper()
+		if _, again := arcaneLogin(t); again != password {
+			t.Error("the saved password changed")
+		}
+		login, _ := json.Marshal(map[string]string{"username": "arcane", "password": password})
+		if status, reply := viaProxy(t, http.MethodPost, proxyURL+"/api/auth/login", string(login)); status != 200 {
+			t.Errorf("login with the saved password %d: %s", status, reply)
+		}
+		var nodes struct {
+			Data []struct {
+				Hostname string
+				Agent    struct{ State string }
+			}
+		}
+		arcaneGet(t, "/agents/0/swarm/nodes", &nodes)
+		if len(nodes.Data) != 3 {
+			t.Fatalf("swarm nodes = %+v", nodes.Data)
+		}
+		for _, n := range nodes.Data {
+			if n.Agent.State != "connected" {
+				t.Errorf("node %s agent state = %q", n.Hostname, n.Agent.State)
+			}
+		}
+	}
+
+	// AC10: a worker VM, the Arcane container on the manager and the proxy
+	// route are all gone. The re-run brings every part back with the same
+	// password, and the agents connect and are bound to their Swarm nodes.
+	sh(t, "limactl", "delete", "--force", "devstack-swarm-worker-1")
+	sh(t, "limactl", "shell", "devstack-swarm-manager-1", "sudo", "docker", "rm", "-f", "arcane")
+	sh(t, "docker", "--context", local, "rm", "-f", "devstack-arcane-route")
+	code, out, errOut := run(args...)
+	if code != 0 {
+		t.Fatalf("re-run exited %d: %s\n%s", code, errOut, out)
+	}
+	if got := sh(t, "limactl", "shell", "devstack-swarm-manager-1", "sudo", "docker", "ps", "--filter", "name=^arcane$", "--format", "{{.Names}}"); got != "arcane" {
+		t.Errorf("Arcane container on the manager = %q", got)
+	}
+	if got := sh(t, "limactl", "shell", "devstack-swarm-worker-1", "sudo", "docker", "ps", "--filter", "name=^arcane-agent$", "--format", "{{.Names}}"); got != "arcane-agent" {
+		t.Errorf("agent container on the recreated worker = %q", got)
+	}
+	if len(localContainers(t, local, "name=^devstack-arcane-route$")) == 0 {
+		t.Error("the proxy route was not added again")
+	}
+	assertSignsInAndNodesConnected(t)
+
+	// AC11: the manager's Arcane container and its data volume are gone, so the
+	// new manager has an empty database. The re-run starts it with the same
+	// saved password and every agent enrols again.
+	sh(t, "limactl", "shell", "devstack-swarm-manager-1", "sudo", "docker", "rm", "-f", "arcane")
+	sh(t, "limactl", "shell", "devstack-swarm-manager-1", "sudo", "docker", "volume", "rm", "arcane-data")
+	code, out, errOut = run(args...)
+	if code != 0 {
+		t.Fatalf("re-run on an empty Arcane database exited %d: %s\n%s", code, errOut, out)
+	}
+	assertSignsInAndNodesConnected(t)
+
+	// Only the agent container on a worker is gone, so Arcane still lists its
+	// old agent. The re-run deletes that entry before enrolling the new agent,
+	// else the Swarm node stays bound to the old, offline entry.
+	sh(t, "limactl", "shell", "devstack-swarm-worker-1", "sudo", "docker", "rm", "-f", "arcane-agent")
+	code, out, errOut = run(args...)
+	if code != 0 {
+		t.Fatalf("re-run after the agent container was removed exited %d: %s\n%s", code, errOut, out)
+	}
+	assertSignsInAndNodesConnected(t)
+	var agents struct{ Data []struct{ Name string } }
+	arcaneGet(t, "/agents?limit=100", &agents)
+	entries := 0
+	for _, a := range agents.Data {
+		if a.Name == "devstack-swarm-worker-1" {
+			entries++
+		}
+	}
+	if entries != 1 {
+		t.Errorf("Arcane lists %d agents named devstack-swarm-worker-1, want 1: %+v", entries, agents.Data)
+	}
+}
+
+func testSwarmCreateRerunWithAnotherArcaneChoiceFailsAndChangesNothing(t *testing.T) {
+	sharedSwarm(t)
+	before := sh(t, "limactl", "list", "--format", "{{.Name}} {{.Status}}")
+
+	// AC12: --no-arcane on a cluster built with Arcane exits 1 and names both choices.
+	code, _, errOut := run("swarm", "create", "--no-arcane")
+	if code != 1 {
+		t.Errorf("exit %d: %s", code, errOut)
+	}
+	for _, want := range []string{"with Arcane", "--no-arcane", "devstack swarm delete"} {
+		if !strings.Contains(errOut, want) {
+			t.Errorf("stderr lacks %q: %s", want, errOut)
+		}
+	}
+	if after := sh(t, "limactl", "list", "--format", "{{.Name}} {{.Status}}"); after != before {
+		t.Errorf("VMs changed:\n%s\n->\n%s", before, after)
+	}
+	if got := sh(t, "limactl", "shell", "devstack-swarm-manager-1", "sudo", "docker", "ps", "--filter", "name=^arcane$", "--format", "{{.Names}}"); got != "arcane" {
+		t.Errorf("Arcane container after the refused re-run = %q", got)
 	}
 }
