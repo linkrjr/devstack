@@ -184,14 +184,42 @@ func (c *Cluster) bindNodes(ctx context.Context, login ArcaneLogin, first string
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-deadline.C:
+			names := c.swarmNodeNames(ctx, first)
 			var left []string
 			for _, n := range unbound {
-				left = append(left, fmt.Sprintf("Swarm node %s is %s", n.ID, n.State))
+				left = append(left, fmt.Sprintf("%s is %s", names.of(n.ID), n.State))
 			}
-			return arcaneError(first, "bind the agents to their Swarm nodes", fmt.Errorf("after %s: %s", timeout, strings.Join(left, ", ")))
+			return arcaneError(names.of(unbound[0].ID), "bind the agents to their Swarm nodes", fmt.Errorf("after %s: %s", timeout, strings.Join(left, ", ")))
 		case <-time.After(every):
 		}
 	}
+}
+
+// swarmNames maps Swarm node IDs to the hostname of their VM.
+type swarmNames map[string]string
+
+// of returns the VM name of the Swarm node id, or the ID when it is unknown.
+func (n swarmNames) of(id string) string {
+	if name := n[id]; name != "" {
+		return name
+	}
+	return id
+}
+
+// swarmNodeNames reads the Swarm node IDs and hostnames from manager. When it
+// cannot, the map is empty and errors fall back to the raw IDs.
+func (c *Cluster) swarmNodeNames(ctx context.Context, manager string) swarmNames {
+	names := swarmNames{}
+	out, err := c.Lima(ctx, "shell", manager, "sudo", "docker", "node", "ls", "--format", "{{.ID}} {{.Hostname}}")
+	if err != nil {
+		return names
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if f := strings.Fields(line); len(f) == 2 {
+			names[f[0]] = f[1]
+		}
+	}
+	return names
 }
 
 // enrollAgent starts the Arcane agent on node, enrolled with the manager at

@@ -346,10 +346,29 @@ func TestCreateFailsNamingTheUnboundNodeAndItsStateWhenArcaneLeavesASwarmNodeWit
 	o := defaults()
 	o.Timeout = 30 * time.Millisecond
 	err := c.Create(context.Background(), o, &strings.Builder{})
-	for _, want := range []string{manager1, "bind", "swarmnode42", "ambiguous", "devstack swarm create"} {
+	for _, want := range []string{"bind", "swarmnode42", "ambiguous", "devstack swarm create"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("err %v lacks %q", err, want)
 		}
+	}
+}
+
+func TestCreateNamesTheVMOfTheUnboundSwarmNodeWhenItsIDResolves(t *testing.T) {
+	lima := newSim()
+	lima.swarmIDs = map[string]string{manager1: "swarmnode41", worker1: "swarmnode42"}
+	c := createCluster(t, lima, &fake{})
+	api := c.Arcane.(*fakeArcane)
+	api.unbound, api.unboundFor = []UnboundNode{{ID: "swarmnode42", State: "none"}}, 1000
+	o := defaults()
+	o.Timeout = 30 * time.Millisecond
+	err := c.Create(context.Background(), o, &strings.Builder{})
+	for _, want := range []string{"cannot set up Arcane on " + worker1, "bind", worker1 + " is none"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("err %v lacks %q", err, want)
+		}
+	}
+	if err != nil && strings.Contains(err.Error(), "swarmnode42") {
+		t.Errorf("err %v shows the raw Swarm ID", err)
 	}
 }
 

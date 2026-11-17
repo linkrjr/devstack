@@ -31,6 +31,7 @@ type simLima struct {
 	failRm    string            // node whose `node rm` fails
 	failDem   bool              // `node demote` fails
 	stdins    map[string]string // call -> what was piped to its stdin
+	swarmIDs  map[string]string // node name -> Swarm node ID, as `node ls` shows them
 }
 
 func newSim(existing ...string) *simLima {
@@ -93,6 +94,12 @@ func (s *simLima) run(_ context.Context, args ...string) (string, error) {
 			return "WRKTOKEN\n", nil
 		case strings.Contains(rest, "swarm join"):
 			s.joined[name] = true
+		case strings.Contains(rest, "node ls --format {{.ID}} {{.Hostname}}"):
+			var b strings.Builder
+			for n, id := range s.swarmIDs {
+				fmt.Fprintf(&b, "%s %s\n", id, n)
+			}
+			return b.String(), nil
 		case strings.Contains(rest, "node ls"):
 			s.lsCalls++
 			var b strings.Builder
