@@ -484,6 +484,27 @@ func TestHTTPArcaneListsAgentsByNameWithTheirConnectedFlag(t *testing.T) {
 	}
 }
 
+func TestHTTPArcaneCountsAnAgentConnectedWhenAnyEntryWithItsNameIsConnected(t *testing.T) {
+	for name, body := range map[string]string{
+		"stale entry first": `[{"name":"` + worker1 + `","connected":false},{"name":"` + worker1 + `","connected":true}]`,
+		"stale entry last":  `[{"name":"` + worker1 + `","connected":true},{"name":"` + worker1 + `","connected":null}]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Write([]byte(`{"data":` + body + `,"success":true}`))
+			}))
+			defer srv.Close()
+			got, err := httpArcane{baseURL: srv.URL}.ConnectedAgents(context.Background(), "arc_key")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !got[worker1] {
+				t.Errorf("got = %v", got)
+			}
+		})
+	}
+}
+
 func TestHTTPArcaneReportsTheSwarmNodesTheReconcileLeftWithoutAConnectedAgent(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"data":{"results":[` +
