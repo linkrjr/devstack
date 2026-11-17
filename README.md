@@ -7,6 +7,7 @@
 - macOS
 - Go 1.26.3 or newer (see `go.mod`), to install
 - A Docker-compatible runtime: Docker Desktop, OrbStack or Colima
+- For `devstack swarm` only: Lima 1.0 or newer (`brew install lima`)
 - Docker Compose v2.21 or newer. Older versions fail in unclear ways, and devstack does not check the version. With Colima, install it with `brew install docker-compose`.
 
 ## Install
@@ -35,6 +36,7 @@ Run `devstack` from the project folder. Commands act only on that folder's stack
 | `devstack ollama ls` | Lists the models in the project's Ollama as a NAME / SIZE / MODIFIED table, or prints `no models`. |
 | `devstack ollama pull <model>...` | Downloads models into the project's Ollama. See [Ollama models](#ollama-models). |
 | `devstack project compose` | Prints a Compose file with one `app` service that joins the stack's network and reaches the running services. See below. |
+| `devstack swarm create\|start\|stop\|status\|delete` | Runs a local Docker Swarm in Lima VMs. Works from any folder. See [Docker Swarm on Lima](#docker-swarm-on-lima). |
 
 Every error exits with status 1 and a `devstack:` message.
 
@@ -249,6 +251,75 @@ services:
 - `up` then pulls the missing `models` into the host Ollama through its HTTP API, with the same `ready`, `pulling` and `pulled` lines and failure rules as in a container. Models stay in the host Ollama after a failure.
 - `up` and `status` print the API URL for the host (`http://localhost:<port>`), the URL for containers (`http://host.docker.internal:<port>`) and the model list. `status` shows `ollama (running, host)` when the host answers and `ollama (unreachable, host)` when it does not. `env` prints `OLLAMA_HOST=http://localhost:<port>`.
 
+## Docker Swarm on Lima
+
+`devstack swarm` runs one standalone Docker Swarm on your Mac, made of Lima VMs. It is separate from the project stacks: it is not tied to a folder, so every `swarm` command works from any folder, and it needs no running local Docker daemon (only the `docker` CLI). Only one cluster can exist per machine.
+
+Requirements: `limactl` (Lima 1.0 or newer) on the PATH. Install it with `brew install lima`, or update it with `brew upgrade lima`. Every `swarm` command checks this first and fails with that hint otherwise.
+
+| Command | What it does |
+|---|---|
+| `devstack swarm create [flags]` | Creates the VMs, forms the Swarm and adds the docker context. Waits until every node is `Ready`, then prints the status. |
+| `devstack swarm start [--timeout 10m]` | Starts the stopped VMs, managers first, and waits until every node is `Ready`. |
+| `devstack swarm stop` | Stops the VMs, workers first and managers last. The VMs, the Swarm state and the docker context are kept. |
+| `devstack swarm status` | Prints one row per expected node, then `context: devstack-swarm`. |
+| `devstack swarm delete` | Deletes every `devstack-swarm-*` VM, the recorded node counts and the docker context, without asking. |
+
+`create` flags:
+
+| Flag | Default | Allowed |
+|---|---|---|
+| `--managers` | 1 | 1, 3 or 5 |
+| `--workers` | 2 | 0 to 5 |
+| `--cpus` | 2 | 1 or more, per VM |
+| `--memory` | `2GiB` | 1GiB or more, per VM |
+| `--disk` | `20GiB` | 10GiB or more, per VM |
+| `--timeout` | `10m` | Go duration; how long to wait for every node to be `Ready` |
+
+Sizes are `<number>` followed by `MiB`, `GiB`, `MB` or `GB`, such as `1024MiB` or `4GiB`. A flag outside its limits fails with a `devstack:` message naming the flag and its allowed values, before any VM is created.
+
+```sh
+devstack swarm create                            # 1 manager + 2 workers
+devstack swarm create --managers 3 --workers 0   # 3 managers
+devstack swarm status
+docker --context devstack-swarm node ls
+docker --context devstack-swarm service create --publish 8080:80 --replicas 3 nginx
+curl http://127.0.0.1:8080
+devstack swarm stop
+devstack swarm start
+devstack swarm delete
+```
+
+### Nodes and VMs
+
+- VMs are named `devstack-swarm-manager-<n>` and `devstack-swarm-worker-<n>`, numbered from 1, and the hostname matches. Each runs Ubuntu 24.04 (vz) on the Lima `user-v2` network, with rootful Docker Engine 27.5.1 installed on every node. No sudo is needed on the Mac.
+- `status` columns are NAME, ROLE, VM (`running`, `stopped` or `missing`), SWARM (`ready`, `down` or `not joined`), CPUS and MEMORY. With no cluster it prints `no swarm cluster`.
+- The node counts chosen at `create` are saved in `~/.config/devstack/swarm.json`, so `status`, `start` and `create` know which nodes should exist even if a VM was deleted by hand. `delete` removes the file.
+
+### Docker context
+
+`create` adds a docker context named `devstack-swarm` that points at the Docker socket of `devstack-swarm-manager-1`. It never makes it the current context. Use it per command with `docker --context devstack-swarm ...`, or switch with `docker context use devstack-swarm`. `delete` removes it, and first switches to `default` if it was current.
+
+### Reaching services
+
+Only `devstack-swarm-manager-1` forwards ports to `127.0.0.1` on the Mac, and the Swarm routing mesh sends the traffic to a node running the task. So a published port such as `--publish 8080:80` answers on `http://127.0.0.1:8080` whichever node runs the replicas. Devstack does not check whether the host port is already in use. IPv6 is disabled inside the VMs so that this forwarding reaches the routing mesh.
+
+### Running `create` again
+
+- Healthy cluster: creates nothing, prints the status and exits 0.
+- `--managers` or `--workers` different from the existing cluster: fails naming the existing and requested counts, and suggests `devstack swarm delete`. No VM changes.
+- Any node VM stopped: fails naming the stopped nodes and suggests `devstack swarm start`. No VM changes.
+- A node VM missing (deleted by hand, or an earlier `create` failed partway): creates only the missing VMs and joins them with their original role. `--cpus`, `--memory` and `--disk` apply to these new VMs only; existing VMs keep their size.
+- If no manager of the Swarm survives, it fails and suggests `devstack swarm delete`, then `devstack swarm create`.
+
+### Other behavior
+
+- `start` with no cluster fails and suggests `devstack swarm create`. With some VMs missing, it starts the existing ones, then fails naming the missing nodes and suggests `devstack swarm create`.
+- `stop`, `status` and `delete` with no cluster print `no swarm cluster` and exit 0. `stop` on an already-stopped cluster exits 0.
+- If nodes are not all `Ready` within `--timeout` (`create` and `start`), the command fails naming the nodes that are not ready and suggests `devstack swarm status`. The VMs are left as they are.
+- Errors from `limactl` or `docker` include the node name and the tool's last message.
+- Deploying devstack catalog services to the Swarm, proxy routing for Swarm services, resizing VMs and more than one cluster are not supported.
+
 ## Data and isolation
 
 - Each project's stack is named after its folder, with a short hash of the full path, so two folders with the same name get separate stacks.
@@ -272,3 +343,9 @@ go test -tags integration ./internal/stack ./internal/cli
 ```
 
 The integration tests need a running Docker and a free port 80 (or the proxy already on it). They pull every catalog image and start each service, so they are slow.
+
+```sh
+go test -tags swarm -timeout 40m ./internal/cli
+```
+
+The swarm tests boot real Lima VMs and are slow. They need `limactl` and `docker` on the PATH and fail if a `devstack-swarm` VM already exists. They delete the VMs, the `devstack-swarm` context and the recorded node counts when they end. `-tags integration` does not run them.
