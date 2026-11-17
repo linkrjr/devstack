@@ -110,8 +110,9 @@ func (h httpArcane) ConnectedAgents(ctx context.Context, apiKey string) (map[str
 	}
 	agents := map[string]bool{}
 	for _, a := range reply.Data {
-		// A node whose VM was recreated leaves its old agent listed, down, under
-		// the same name as the new one.
+		// A node whose VM was recreated, or whose agent was enrolled again,
+		// leaves its old agent listed, down, under the same name as the new one,
+		// so a name counts as connected when any entry with it is.
 		agents[a.Name] = agents[a.Name] || (a.Connected != nil && *a.Connected)
 	}
 	return agents, nil
@@ -267,19 +268,35 @@ func (c *Cluster) swarmNodeNames(ctx context.Context, manager string) swarmNames
 // enrollAgent starts the Arcane agent on node, enrolled with the manager at
 // managerURL through a new single-use enrollment token.
 func (c *Cluster) enrollAgent(ctx context.Context, login ArcaneLogin, node, managerURL string, w io.Writer) error {
+	token, err := c.prepareAgent(ctx, login, node, w)
+	if err != nil {
+		return err
+	}
+	return c.runAgent(ctx, node, managerURL, token, w)
+}
+
+// prepareAgent gets what an agent on node needs before it can start, a new
+// single-use enrollment token and the image, and returns the token.
+func (c *Cluster) prepareAgent(ctx context.Context, login ArcaneLogin, node string, w io.Writer) (string, error) {
 	token, err := c.Arcane.EnrollmentToken(ctx, login.APIKey, node)
 	if err != nil {
-		return arcaneError(node, "create an enrollment token", err)
+		return "", arcaneError(node, "create an enrollment token", err)
 	}
 	fmt.Fprintf(w, "pulling %s on %s\n", arcaneAgentImage, node)
 	if _, err := c.Lima(ctx, "shell", node, "sudo", "docker", "pull", arcaneAgentImage); err != nil {
-		return arcaneError(node, "pull the Arcane agent image", err)
+		return "", arcaneError(node, "pull the Arcane agent image", err)
 	}
+	return token, nil
+}
+
+// runAgent starts the Arcane agent on node, enrolled with the manager at
+// managerURL through token.
+func (c *Cluster) runAgent(ctx context.Context, node, managerURL, token string, w io.Writer) error {
 	// As for the manager, the token goes to docker as an env file on stdin.
 	env := strings.NewReader("ARCANE_AGENT=true\n" +
 		"ARCANE_MANAGER_API_URL=" + managerURL + "\n" +
 		"ARCANE_AGENT_TOKEN=" + token + "\n")
-	_, err = c.LimaStdin(ctx, env, "shell", node, "sudo", "docker", "run", "-d",
+	_, err := c.LimaStdin(ctx, env, "shell", node, "sudo", "docker", "run", "-d",
 		"--name", arcaneAgentName, "--restart", "unless-stopped",
 		"-v", "/var/run/docker.sock:/var/run/docker.sock",
 		"-v", arcaneAgentDataVol+":/app/data",

@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -90,8 +91,9 @@ func arcaneLogin(t *testing.T) (user, password string) {
 	return l.Username, l.Password
 }
 
-// arcaneGet calls Arcane's API on the direct URL with the saved static API key.
-func arcaneGet(t *testing.T, path string, into any) {
+// arcaneCall calls Arcane's API on the direct URL with the saved static API
+// key, sending body as JSON when it isn't nil, and decodes the reply into into.
+func arcaneCall(t *testing.T, method, path string, body, into any) {
 	t.Helper()
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -107,19 +109,100 @@ func arcaneGet(t *testing.T, path string, into any) {
 	if err := json.Unmarshal(data, &l); err != nil {
 		t.Fatal(err)
 	}
-	req, _ := http.NewRequest(http.MethodGet, "http://127.0.0.1:3552/api"+path, nil)
+	var in io.Reader
+	if body != nil {
+		payload, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in = bytes.NewReader(payload)
+	}
+	req, _ := http.NewRequest(method, "http://127.0.0.1:3552/api"+path, in)
 	req.Header.Set("X-Api-Key", l.APIKey)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != 200 {
-		t.Fatalf("GET %s: %d %s", path, resp.StatusCode, body)
+	reply, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 400 {
+		t.Fatalf("%s %s: %d %s", method, path, resp.StatusCode, reply)
 	}
-	if err := json.Unmarshal(body, into); err != nil {
-		t.Fatalf("GET %s: %v\n%s", path, err, body)
+	if err := json.Unmarshal(reply, into); err != nil {
+		t.Fatalf("%s %s: %v\n%s", method, path, err, reply)
+	}
+}
+
+func arcaneGet(t *testing.T, path string, into any) {
+	t.Helper()
+	arcaneCall(t, http.MethodGet, path, nil, into)
+}
+
+// assertArcaneSeesEveryNode checks that every worker's agent shows connected
+// and that Arcane's Swarm view lists the three nodes of the default cluster,
+// each bound to a connected agent whose containers can be listed.
+func assertArcaneSeesEveryNode(t *testing.T) {
+	t.Helper()
+	var agents struct {
+		Data []struct {
+			Name      string
+			Connected *bool
+		}
+	}
+	arcaneGet(t, "/agents?limit=100", &agents)
+	connected := map[string]bool{}
+	for _, a := range agents.Data {
+		connected[a.Name] = connected[a.Name] || a.Connected != nil && *a.Connected
+	}
+	for _, n := range []string{"devstack-swarm-worker-1", "devstack-swarm-worker-2"} {
+		if !connected[n] {
+			t.Errorf("agent %s not connected: %v", n, connected)
+		}
+	}
+	var nodes struct {
+		Data []struct {
+			Hostname string
+			Agent    struct {
+				State         string
+				EnvironmentID string `json:"environmentId"`
+			}
+		}
+	}
+	arcaneGet(t, "/agents/0/swarm/nodes", &nodes)
+	if len(nodes.Data) != 3 {
+		t.Fatalf("swarm nodes = %+v", nodes.Data)
+	}
+	for _, n := range nodes.Data {
+		if n.Agent.State != "connected" || n.Agent.EnvironmentID == "" {
+			t.Errorf("node %s: agent %+v", n.Hostname, n.Agent)
+			continue
+		}
+		var containers struct{ Data []struct{ Names []string } }
+		arcaneGet(t, "/agents/"+n.Agent.EnvironmentID+"/containers", &containers)
+		if len(containers.Data) == 0 {
+			t.Errorf("node %s lists no containers", n.Hostname)
+		}
+	}
+}
+
+// assertOneArcaneEntryPerWorker checks that Arcane lists exactly one agent
+// entry under each of the given worker names, none left behind by an agent
+// that was enrolled again.
+func assertOneArcaneEntryPerWorker(t *testing.T, workers ...string) {
+	t.Helper()
+	var agents struct{ Data []struct{ Name string } }
+	arcaneGet(t, "/agents?limit=100", &agents)
+	entries := map[string]int{}
+	for _, a := range agents.Data {
+		entries[a.Name]++
+	}
+	for _, n := range workers {
+		if entries[n] != 1 {
+			t.Errorf("Arcane lists %d agents named %s, want 1: %+v", entries[n], n, agents.Data)
+		}
 	}
 }
 

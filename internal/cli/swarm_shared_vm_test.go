@@ -42,6 +42,7 @@ func TestSwarmShared(t *testing.T) {
 		{"RerunIsANoOpThenRestoresADeletedWorker", testSwarmCreateRerunIsANoOpThenRestoresADeletedWorker},
 		{"RerunSetsUpWhateverArcanePartIsMissing", testSwarmCreateRerunSetsUpWhateverArcanePartIsMissing},
 		{"StopThenStartKeepsTheClusterAndItsServices", testSwarmStopThenStartKeepsTheClusterAndItsServices},
+		{"StopThenStartBringsArcaneAndEveryAgentBackWithItsData", testSwarmStopThenStartBringsArcaneAndEveryAgentBackWithItsData},
 		{"DeleteRemovesTheRouteAndTheSavedLogin", testSwarmDeleteRemovesTheRouteAndTheSavedArcaneLogin},
 	} {
 		t.Run(c.name, c.test)
@@ -201,7 +202,7 @@ func testSwarmCreateDefaultBuildsAWorkingThreeNodeCluster(t *testing.T) {
 func testSwarmCreateEnrollsAnAgentOnEveryOtherNodeAndArcaneListsEveryNodeAndItsContainers(t *testing.T) {
 	sharedSwarm(t)
 
-	// AC2: an agent container on the workers, none on the manager, and each shows connected.
+	// AC2: an agent container on the workers and none on the manager.
 	for _, n := range []string{"devstack-swarm-worker-1", "devstack-swarm-worker-2"} {
 		if name := sh(t, "limactl", "shell", n, "sudo", "docker", "ps", "--filter", "name=arcane-agent", "--format", "{{.Names}}"); name != "arcane-agent" {
 			t.Errorf("%s container = %q", n, name)
@@ -210,48 +211,9 @@ func testSwarmCreateEnrollsAnAgentOnEveryOtherNodeAndArcaneListsEveryNodeAndItsC
 	if name := sh(t, "limactl", "shell", "devstack-swarm-manager-1", "sudo", "docker", "ps", "--filter", "name=arcane-agent", "--format", "{{.Names}}"); name != "" {
 		t.Errorf("agent on the manager: %q", name)
 	}
-	var agents struct {
-		Data []struct {
-			Name      string
-			Connected *bool
-		}
-	}
-	arcaneGet(t, "/agents?limit=100", &agents)
-	connected := map[string]bool{}
-	for _, a := range agents.Data {
-		connected[a.Name] = a.Connected != nil && *a.Connected
-	}
-	for _, n := range []string{"devstack-swarm-worker-1", "devstack-swarm-worker-2"} {
-		if !connected[n] {
-			t.Errorf("agent %s not connected: %v", n, connected)
-		}
-	}
 
-	// AC3: the Swarm view lists every node, and each node's containers can be listed.
-	var nodes struct {
-		Data []struct {
-			Hostname string
-			Agent    struct {
-				State         string
-				EnvironmentID string `json:"environmentId"`
-			}
-		}
-	}
-	arcaneGet(t, "/agents/0/swarm/nodes", &nodes)
-	if len(nodes.Data) != 3 {
-		t.Fatalf("swarm nodes = %+v", nodes.Data)
-	}
-	for _, n := range nodes.Data {
-		if n.Agent.State != "connected" || n.Agent.EnvironmentID == "" {
-			t.Errorf("node %s: agent %+v", n.Hostname, n.Agent)
-			continue
-		}
-		var containers struct{ Data []struct{ Names []string } }
-		arcaneGet(t, "/agents/"+n.Agent.EnvironmentID+"/containers", &containers)
-		if len(containers.Data) == 0 {
-			t.Errorf("node %s lists no containers", n.Hostname)
-		}
-	}
+	// AC2, AC3: every agent shows connected, and the Swarm view lists every node and its containers.
+	assertArcaneSeesEveryNode(t)
 }
 
 func testSwarmCreateStartsArcaneOnTheFirstManagerAndTheSavedLoginSignsIn(t *testing.T) {
@@ -403,6 +365,57 @@ func testSwarmStopThenStartKeepsTheClusterAndItsServices(t *testing.T) {
 	}
 }
 
+func testSwarmStopThenStartBringsArcaneAndEveryAgentBackWithItsData(t *testing.T) {
+	sharedSwarm(t)
+	global, err := config.LoadGlobal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, password := arcaneLogin(t)
+
+	// Something stored in Arcane before the stop: an enrollment token.
+	var token struct{ Data struct{ ID string } }
+	arcaneCall(t, http.MethodPost, "/enrollment-tokens", map[string]any{"name": "survives-restart", "maxUses": 1}, &token)
+	if token.Data.ID == "" {
+		t.Fatal("Arcane returned no enrollment token ID")
+	}
+
+	if code, _, errOut := run("swarm", "stop"); code != 0 {
+		t.Fatalf("stop exited %d: %s", code, errOut)
+	}
+	for _, st := range vmStatuses(t) {
+		if st != "Stopped" {
+			t.Fatalf("statuses = %v", vmStatuses(t))
+		}
+	}
+
+	// AC14: start returns once Arcane answers and every agent is connected.
+	code, out, errOut := run("swarm", "start")
+	t.Log(out)
+	if code != 0 {
+		t.Fatalf("start exited %d: %s", code, errOut)
+	}
+	assertArcaneSeesEveryNode(t)
+	assertOneArcaneEntryPerWorker(t, "devstack-swarm-worker-1", "devstack-swarm-worker-2")
+
+	// AC7: the route works again, and the saved login still signs in.
+	arcaneURL := stack.ArcaneProxyURL(global.Proxy.Port)
+	if status, _ := viaProxy(t, http.MethodGet, arcaneURL+"/", ""); status != 200 {
+		t.Errorf("sign-in page: %d", status)
+	}
+	login, _ := json.Marshal(map[string]string{"username": user, "password": password})
+	if status, reply := viaProxy(t, http.MethodPost, arcaneURL+"/api/auth/login", string(login)); status != 200 {
+		t.Errorf("login %d: %s", status, reply)
+	}
+
+	// AC14: Arcane's data survived the stop and start.
+	var stored struct{ Data struct{ Token string } }
+	arcaneGet(t, "/enrollment-tokens/"+token.Data.ID+"/token", &stored)
+	if stored.Data.Token == "" {
+		t.Error("the enrollment token created before the stop is gone")
+	}
+}
+
 func testSwarmDeleteRemovesTheRouteAndTheSavedArcaneLogin(t *testing.T) {
 	s := sharedSwarm(t)
 	local := s.local
@@ -506,17 +519,7 @@ func testSwarmCreateRerunSetsUpWhateverArcanePartIsMissing(t *testing.T) {
 		t.Fatalf("re-run after the agent container was removed exited %d: %s\n%s", code, errOut, out)
 	}
 	assertSignsInAndNodesConnected(t)
-	var agents struct{ Data []struct{ Name string } }
-	arcaneGet(t, "/agents?limit=100", &agents)
-	entries := 0
-	for _, a := range agents.Data {
-		if a.Name == "devstack-swarm-worker-1" {
-			entries++
-		}
-	}
-	if entries != 1 {
-		t.Errorf("Arcane lists %d agents named devstack-swarm-worker-1, want 1: %+v", entries, agents.Data)
-	}
+	assertOneArcaneEntryPerWorker(t, "devstack-swarm-worker-1", "devstack-swarm-worker-2")
 }
 
 func testSwarmCreateRerunWithAnotherArcaneChoiceFailsAndChangesNothing(t *testing.T) {
