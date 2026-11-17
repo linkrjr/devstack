@@ -647,7 +647,7 @@ func TestCreateRerunFailsNamingTheNodeBeforeRemovingAnythingWhenTheAgentEntriesC
 			t.Errorf("err %v lacks %q", err, want)
 		}
 	}
-	if len(api.deleted) != 0 || len(api.tokenFor) != 0 || lima.called("shell "+worker1+" sudo docker run") {
+	if len(api.deleted) != 0 || len(api.tokenFor) != 0 || lima.called("shell "+worker1+" sudo docker rm") || lima.called("shell "+worker1+" sudo docker volume rm") || lima.called("shell "+worker1+" sudo docker run") {
 		t.Errorf("deleted = %v tokens = %v calls = %v", api.deleted, api.tokenFor, lima.calls)
 	}
 }
