@@ -514,14 +514,39 @@ func TestSwarmCreateRerunSetsUpWhateverArcanePartIsMissing(t *testing.T) {
 		t.Fatalf("create exited %d: %s", code, errOut)
 	}
 	_, password := arcaneLogin(t)
+	proxyURL := stack.ArcaneProxyURL(global.Proxy.Port)
+	assertSignsInAndNodesConnected := func(t *testing.T) {
+		t.Helper()
+		if _, again := arcaneLogin(t); again != password {
+			t.Error("the saved password changed")
+		}
+		login, _ := json.Marshal(map[string]string{"username": "arcane", "password": password})
+		if status, reply := viaProxy(t, http.MethodPost, proxyURL+"/api/auth/login", string(login)); status != 200 {
+			t.Errorf("login with the saved password %d: %s", status, reply)
+		}
+		var nodes struct {
+			Data []struct {
+				Hostname string
+				Agent    struct{ State string }
+			}
+		}
+		arcaneGet(t, "/agents/0/swarm/nodes", &nodes)
+		if len(nodes.Data) != 2 {
+			t.Fatalf("swarm nodes = %+v", nodes.Data)
+		}
+		for _, n := range nodes.Data {
+			if n.Agent.State != "connected" {
+				t.Errorf("node %s agent state = %q", n.Hostname, n.Agent.State)
+			}
+		}
+	}
 
-	// A worker VM, the Arcane container on the manager and the proxy route are all gone.
+	// AC10: a worker VM, the Arcane container on the manager and the proxy
+	// route are all gone. The re-run brings every part back with the same
+	// password, and the agents connect and are bound to their Swarm nodes.
 	sh(t, "limactl", "delete", "--force", "devstack-swarm-worker-1")
 	sh(t, "limactl", "shell", "devstack-swarm-manager-1", "sudo", "docker", "rm", "-f", "arcane")
 	sh(t, "docker", "--context", local, "rm", "-f", "devstack-arcane-route")
-
-	// AC10 and AC11: the re-run brings every part back with the same password,
-	// and the agents connect and are bound to their Swarm nodes.
 	code, out, errOut := run(args...)
 	if code != 0 {
 		t.Fatalf("re-run exited %d: %s\n%s", code, errOut, out)
@@ -535,28 +560,18 @@ func TestSwarmCreateRerunSetsUpWhateverArcanePartIsMissing(t *testing.T) {
 	if len(localContainers(t, local, "name=^devstack-arcane-route$")) == 0 {
 		t.Error("the proxy route was not added again")
 	}
-	if _, again := arcaneLogin(t); again != password {
-		t.Error("the saved password changed")
+	assertSignsInAndNodesConnected(t)
+
+	// AC11: the manager's Arcane container and its data volume are gone, so the
+	// new manager has an empty database. The re-run starts it with the same
+	// saved password and every agent enrols again.
+	sh(t, "limactl", "shell", "devstack-swarm-manager-1", "sudo", "docker", "rm", "-f", "arcane")
+	sh(t, "limactl", "shell", "devstack-swarm-manager-1", "sudo", "docker", "volume", "rm", "arcane-data")
+	code, out, errOut = run(args...)
+	if code != 0 {
+		t.Fatalf("re-run on an empty Arcane database exited %d: %s\n%s", code, errOut, out)
 	}
-	login, _ := json.Marshal(map[string]string{"username": "arcane", "password": password})
-	if status, reply := viaProxy(t, http.MethodPost, stack.ArcaneProxyURL(global.Proxy.Port)+"/api/auth/login", string(login)); status != 200 {
-		t.Errorf("login with the saved password %d: %s", status, reply)
-	}
-	var nodes struct {
-		Data []struct {
-			Hostname string
-			Agent    struct{ State string }
-		}
-	}
-	arcaneGet(t, "/agents/0/swarm/nodes", &nodes)
-	if len(nodes.Data) != 2 {
-		t.Fatalf("swarm nodes = %+v", nodes.Data)
-	}
-	for _, n := range nodes.Data {
-		if n.Agent.State != "connected" {
-			t.Errorf("node %s agent state = %q", n.Hostname, n.Agent.State)
-		}
-	}
+	assertSignsInAndNodesConnected(t)
 }
 
 func TestSwarmCreateRerunWithAnotherArcaneChoiceFailsAndChangesNothing(t *testing.T) {

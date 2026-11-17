@@ -287,7 +287,7 @@ func (c *Cluster) repairArcane(ctx context.Context, shape Shape, timeout time.Du
 		// and devstack never wipes it: only a manager that never ran Arcane can
 		// take a new login.
 		if state != "" || hadData {
-			return arcaneError(first, "read the Arcane login", fmt.Errorf("%s is missing but Arcane's data is still on %s: run `devstack swarm delete` to start over", c.ArcanePath, first))
+			return fmt.Errorf("cannot set up Arcane on %s: %s is missing but Arcane's data is still on it: run `devstack swarm delete` to start over", first, c.ArcanePath)
 		}
 		if login, err = newArcaneLogin(); err != nil {
 			return err

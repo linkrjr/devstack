@@ -499,6 +499,9 @@ func TestCreateRerunFailsNamingTheLoginFileAndChangesNothingWhenTheSavedLoginIsG
 			t.Errorf("err %v lacks %q", err, want)
 		}
 	}
+	if err != nil && strings.Contains(err.Error(), "devstack swarm create") {
+		t.Errorf("err %v sends the user back to a create that cannot finish", err)
+	}
 	if _, statErr := os.Stat(c.ArcanePath); statErr == nil {
 		t.Error("a new login was saved")
 	}
