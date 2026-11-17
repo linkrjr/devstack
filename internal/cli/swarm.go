@@ -34,6 +34,7 @@ func realSwarm() (swarmCluster, error) {
 		return nil, err
 	}
 	c.AddRoute, c.RemoveRoute, c.HasRoute = stack.AddArcaneRoute, stack.RemoveArcaneRoute, stack.ArcaneRouteExists
+	c.ProxyURL = stack.ConfiguredArcaneProxyURL
 	return c, nil
 }
 

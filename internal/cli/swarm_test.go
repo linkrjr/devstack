@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/linkrjr/infrastructure/internal/config"
 	"github.com/linkrjr/infrastructure/internal/stack"
 	"github.com/linkrjr/infrastructure/internal/swarm"
 )
@@ -190,5 +193,26 @@ func TestDefaultSwarmClusterRoutesArcaneThroughTheDevstackProxy(t *testing.T) {
 	c, ok := cluster.(*swarm.Cluster)
 	if !ok || c.AddRoute == nil || c.RemoveRoute == nil || c.HasRoute == nil {
 		t.Errorf("cluster = %#v, want the proxy route wired", cluster)
+	}
+}
+
+func TestDefaultSwarmClusterPrintsTheProxyURLOnTheConfiguredPort(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("proxy:\n  port: 8080\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old := config.GlobalPath
+	config.GlobalPath = func() (string, error) { return path, nil }
+	t.Cleanup(func() { config.GlobalPath = old })
+	cluster, err := newSwarm()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := cluster.(*swarm.Cluster)
+	if c.ProxyURL == nil {
+		t.Fatal("ProxyURL is not wired")
+	}
+	if url, err := c.ProxyURL(); err != nil || url != "http://arcane.swarm.localhost:8080" {
+		t.Errorf("url = %q err = %v", url, err)
 	}
 }

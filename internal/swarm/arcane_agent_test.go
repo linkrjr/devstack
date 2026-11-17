@@ -241,8 +241,8 @@ func TestCreateWaitsUntilEveryAgentShowsConnected(t *testing.T) {
 	if _, err := createWithArcane(t, c); err != nil {
 		t.Fatal(err)
 	}
-	if api.listCalls != 3 {
-		t.Errorf("list calls = %d", api.listCalls)
+	if api.listsAtReconcile != 3 {
+		t.Errorf("list calls before binding = %d", api.listsAtReconcile)
 	}
 }
 

@@ -93,13 +93,7 @@ func (c *Cluster) finishRerun(ctx context.Context, o Options, shape Shape, w io.
 		}
 		c.ensureRoute(ctx, w)
 	}
-	if err := c.Status(ctx, w); err != nil {
-		return err
-	}
-	if !o.NoArcane {
-		return c.printArcane(w)
-	}
-	return nil
+	return c.Status(ctx, w)
 }
 
 // repair brings a half-built cluster to completion.
