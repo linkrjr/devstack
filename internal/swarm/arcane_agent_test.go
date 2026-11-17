@@ -20,14 +20,15 @@ const (
 // fakeArcane stands in for the Arcane API. An agent connects as soon as its
 // container has been started on the simulated node, unless it is held back.
 type fakeArcane struct {
-	lima      *simLima
-	tokenFor  []string        // node names a token was asked for
-	apiKeys   []string        // API keys the calls were made with
-	hold      map[string]bool // nodes whose agent never connects
-	stuck     map[string]bool // nodes whose agent stays listed, not connected, until a new token is asked for the node
-	tokenErr  error
-	listCalls int
-	connectAt int // the list call from which agents show connected; 0 = at once
+	lima         *simLima
+	tokenFor     []string        // node names a token was asked for
+	listsAtToken []int           // list calls made so far each time a token was asked for
+	apiKeys      []string        // API keys the calls were made with
+	hold         map[string]bool // nodes whose agent never connects
+	stuck        map[string]bool // nodes whose agent stays listed, not connected, until a new token is asked for the node
+	tokenErr     error
+	listCalls    int
+	connectAt    int // the list call from which agents show connected; 0 = at once
 
 	reconciled       int // how many times the nodes were bound to their agents
 	listsAtReconcile int // list calls made before the first reconcile
@@ -52,6 +53,7 @@ func (f *fakeArcane) ReconcileNodes(_ context.Context, apiKey string) ([]Unbound
 
 func (f *fakeArcane) EnrollmentToken(_ context.Context, apiKey, node string) (string, error) {
 	f.tokenFor = append(f.tokenFor, node)
+	f.listsAtToken = append(f.listsAtToken, f.listCalls)
 	delete(f.stuck, node)
 	f.apiKeys = append(f.apiKeys, apiKey)
 	if f.tokenErr != nil {

@@ -35,6 +35,8 @@ type simLima struct {
 	// containers is the state ("running", "exited") of each container a docker
 	// run started, by node and then container name.
 	containers map[string]map[string]string
+	// volumes holds the data volumes a docker run created, by node.
+	volumes map[string]map[string]bool
 }
 
 func newSim(existing ...string) *simLima {
@@ -125,8 +127,20 @@ func (s *simLima) run(_ context.Context, args ...string) (string, error) {
 		case strings.Contains(rest, "docker ps -a --filter name=^"):
 			name := strings.TrimSuffix(strings.TrimPrefix(rest[strings.Index(rest, "name=^"):], "name=^"), "$ --format {{.State}}")
 			return s.containers[shellNode(args)][name], nil
+		case strings.Contains(rest, "docker volume ls -q --filter name=^"):
+			name := strings.TrimSuffix(strings.TrimPrefix(rest[strings.Index(rest, "name=^"):], "name=^"), "$")
+			if s.volumes[shellNode(args)][name] {
+				return name + "\n", nil
+			}
+		case strings.HasPrefix(rest, "sudo docker volume rm -f "):
+			delete(s.volumes[shellNode(args)], strings.TrimPrefix(rest, "sudo docker volume rm -f "))
 		case strings.Contains(rest, "sudo docker run"):
 			s.setContainer(shellNode(args), rest[strings.Index(rest, "--name ")+len("--name "):], "running")
+			for _, vol := range []string{arcaneDataVol, arcaneAgentDataVol} {
+				if strings.Contains(rest, " "+vol+":") {
+					s.setVolume(shellNode(args), vol)
+				}
+			}
 		case strings.HasPrefix(rest, "sudo docker start "):
 			s.setContainer(shellNode(args), strings.TrimPrefix(rest, "sudo docker start "), "running")
 		case strings.HasPrefix(rest, "sudo docker rm -f "):
@@ -164,10 +178,21 @@ func (s *simLima) setContainer(node, name, state string) {
 	s.containers[node][name] = state
 }
 
+func (s *simLima) setVolume(node, name string) {
+	if s.volumes == nil {
+		s.volumes = map[string]map[string]bool{}
+	}
+	if s.volumes[node] == nil {
+		s.volumes[node] = map[string]bool{}
+	}
+	s.volumes[node][name] = true
+}
+
 // deleteVM removes a VM by hand: its node entry stays behind as Down.
 func (s *simLima) deleteVM(name string) {
 	delete(s.vms, name)
 	delete(s.containers, name)
+	delete(s.volumes, name)
 	for i, n := range s.order {
 		if n == name {
 			s.order = append(s.order[:i], s.order[i+1:]...)
