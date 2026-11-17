@@ -180,7 +180,7 @@ func (c *Cluster) Create(ctx context.Context, o Options, w io.Writer) error {
 		return err
 	}
 	if !o.NoArcane {
-		if err := c.setupArcane(ctx, o.Timeout, w); err != nil {
+		if err := c.setupArcane(ctx, Shape{o.Managers, o.Workers}, o.Timeout, w); err != nil {
 			return err
 		}
 	}

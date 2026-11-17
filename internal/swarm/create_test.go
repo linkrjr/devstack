@@ -194,7 +194,7 @@ func createCluster(t *testing.T, lima *simLima, docker *fake) *Cluster {
 	t.Helper()
 	dir := t.TempDir()
 	return &Cluster{Lima: lima.run, LimaStdin: lima.runStdin, Docker: docker.run, ShapePath: filepath.Join(dir, "swarm.json"), ArcanePath: filepath.Join(dir, "arcane.json"),
-		Probe: func(context.Context, string) error { return nil }, PollEvery: time.Millisecond}
+		Probe: func(context.Context, string) error { return nil }, Arcane: &fakeArcane{lima: lima}, PollEvery: time.Millisecond}
 }
 
 func defaults() Options {
