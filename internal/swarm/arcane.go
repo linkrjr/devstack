@@ -161,8 +161,9 @@ func arcaneError(node, step string, err error) error {
 	return fmt.Errorf("cannot set up Arcane on %s, failed to %s: %w; the swarm nodes are ready: run `devstack swarm create` to finish", node, step, err)
 }
 
-// setupArcane saves a new login, then starts Arcane with it.
-func (c *Cluster) setupArcane(ctx context.Context, timeout time.Duration, w io.Writer) error {
+// setupArcane saves a new login, then starts Arcane with it and enrols an
+// agent on every other node.
+func (c *Cluster) setupArcane(ctx context.Context, shape Shape, timeout time.Duration, w io.Writer) error {
 	login, err := newArcaneLogin()
 	if err != nil {
 		return err
@@ -170,7 +171,10 @@ func (c *Cluster) setupArcane(ctx context.Context, timeout time.Duration, w io.W
 	if err := c.saveArcane(login); err != nil {
 		return err
 	}
-	return c.startArcane(ctx, login, timeout, w)
+	if err := c.startArcane(ctx, login, timeout, w); err != nil {
+		return err
+	}
+	return c.enrollAgents(ctx, login, shape, timeout, w)
 }
 
 // startArcane starts the Arcane manager container on the first manager with

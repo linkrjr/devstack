@@ -31,6 +31,7 @@ type simLima struct {
 	failRm    string            // node whose `node rm` fails
 	failDem   bool              // `node demote` fails
 	stdins    map[string]string // call -> what was piped to its stdin
+	swarmIDs  map[string]string // node name -> Swarm node ID, as `node ls` shows them
 }
 
 func newSim(existing ...string) *simLima {
@@ -93,6 +94,12 @@ func (s *simLima) run(_ context.Context, args ...string) (string, error) {
 			return "WRKTOKEN\n", nil
 		case strings.Contains(rest, "swarm join"):
 			s.joined[name] = true
+		case strings.Contains(rest, "node ls --format {{.ID}} {{.Hostname}}"):
+			var b strings.Builder
+			for n, id := range s.swarmIDs {
+				fmt.Fprintf(&b, "%s %s\n", id, n)
+			}
+			return b.String(), nil
 		case strings.Contains(rest, "node ls"):
 			s.lsCalls++
 			var b strings.Builder
@@ -194,7 +201,7 @@ func createCluster(t *testing.T, lima *simLima, docker *fake) *Cluster {
 	t.Helper()
 	dir := t.TempDir()
 	return &Cluster{Lima: lima.run, LimaStdin: lima.runStdin, Docker: docker.run, ShapePath: filepath.Join(dir, "swarm.json"), ArcanePath: filepath.Join(dir, "arcane.json"),
-		Probe: func(context.Context, string) error { return nil }, PollEvery: time.Millisecond}
+		Probe: func(context.Context, string) error { return nil }, Arcane: &fakeArcane{lima: lima}, PollEvery: time.Millisecond}
 }
 
 func defaults() Options {

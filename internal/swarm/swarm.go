@@ -65,6 +65,8 @@ type Cluster struct {
 	ArcanePath string
 	// Probe checks that Arcane answers on the Mac; New sets an HTTP GET.
 	Probe Prober
+	// Arcane calls the Arcane manager's API; New sets an HTTP client.
+	Arcane ArcaneAPI
 	// AddRoute serves the Mac's port, where Arcane answers, on the devstack
 	// proxy and returns the URL; RemoveRoute takes it off; HasRoute reports a
 	// route left on the proxy, so a delete can clear one an earlier delete
@@ -90,6 +92,7 @@ func New() (*Cluster, error) {
 		ShapePath:  filepath.Join(home, ".config", "devstack", "swarm.json"),
 		ArcanePath: filepath.Join(home, ".config", "devstack", "arcane.json"),
 		Probe:      httpProbe,
+		Arcane:     httpArcane{baseURL: ArcaneDirectURL},
 	}, nil
 }
 

@@ -177,6 +177,100 @@ func arcaneLogin(t *testing.T) (user, password string) {
 	return l.Username, l.Password
 }
 
+// arcaneGet calls Arcane's API on the direct URL with the saved static API key.
+func arcaneGet(t *testing.T, path string, into any) {
+	t.Helper()
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(home, ".config", "devstack", "arcane.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var l struct {
+		APIKey string `json:"apiKey"`
+	}
+	if err := json.Unmarshal(data, &l); err != nil {
+		t.Fatal(err)
+	}
+	req, _ := http.NewRequest(http.MethodGet, "http://127.0.0.1:3552/api"+path, nil)
+	req.Header.Set("X-Api-Key", l.APIKey)
+	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != 200 {
+		t.Fatalf("GET %s: %d %s", path, resp.StatusCode, body)
+	}
+	if err := json.Unmarshal(body, into); err != nil {
+		t.Fatalf("GET %s: %v\n%s", path, err, body)
+	}
+}
+
+func TestSwarmCreateEnrollsAnAgentOnEveryOtherNodeAndArcaneListsEveryNodeAndItsContainers(t *testing.T) {
+	freshSwarm(t)
+	code, out, errOut := run("swarm", "create")
+	t.Log(out)
+	if code != 0 {
+		t.Fatalf("create exited %d: %s", code, errOut)
+	}
+
+	// AC2: an agent container on the workers, none on the manager, and each shows connected.
+	for _, n := range []string{"devstack-swarm-worker-1", "devstack-swarm-worker-2"} {
+		if name := sh(t, "limactl", "shell", n, "sudo", "docker", "ps", "--filter", "name=arcane-agent", "--format", "{{.Names}}"); name != "arcane-agent" {
+			t.Errorf("%s container = %q", n, name)
+		}
+	}
+	if name := sh(t, "limactl", "shell", "devstack-swarm-manager-1", "sudo", "docker", "ps", "--filter", "name=arcane-agent", "--format", "{{.Names}}"); name != "" {
+		t.Errorf("agent on the manager: %q", name)
+	}
+	var agents struct {
+		Data []struct {
+			Name      string
+			Connected *bool
+		}
+	}
+	arcaneGet(t, "/agents?limit=100", &agents)
+	connected := map[string]bool{}
+	for _, a := range agents.Data {
+		connected[a.Name] = a.Connected != nil && *a.Connected
+	}
+	for _, n := range []string{"devstack-swarm-worker-1", "devstack-swarm-worker-2"} {
+		if !connected[n] {
+			t.Errorf("agent %s not connected: %v", n, connected)
+		}
+	}
+
+	// AC3: the Swarm view lists every node, and each node's containers can be listed.
+	var nodes struct {
+		Data []struct {
+			Hostname string
+			Agent    struct {
+				State         string
+				EnvironmentID string `json:"environmentId"`
+			}
+		}
+	}
+	arcaneGet(t, "/agents/0/swarm/nodes", &nodes)
+	if len(nodes.Data) != 3 {
+		t.Fatalf("swarm nodes = %+v", nodes.Data)
+	}
+	for _, n := range nodes.Data {
+		if n.Agent.State != "connected" || n.Agent.EnvironmentID == "" {
+			t.Errorf("node %s: agent %+v", n.Hostname, n.Agent)
+			continue
+		}
+		var containers struct{ Data []struct{ Names []string } }
+		arcaneGet(t, "/agents/"+n.Agent.EnvironmentID+"/containers", &containers)
+		if len(containers.Data) == 0 {
+			t.Errorf("node %s lists no containers", n.Hostname)
+		}
+	}
+}
+
 func TestSwarmCreateStartsArcaneOnTheFirstManagerAndTheSavedLoginSignsIn(t *testing.T) {
 	freshSwarm(t)
 	code, out, errOut := run("swarm", "create", "--managers", "1", "--workers", "0")
