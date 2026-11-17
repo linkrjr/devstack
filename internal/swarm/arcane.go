@@ -230,13 +230,3 @@ func (c *Cluster) waitArcane(ctx context.Context, timeout time.Duration) error {
 		}
 	}
 }
-
-// printArcane tells the user where Arcane is and how to sign in.
-func (c *Cluster) printArcane(w io.Writer) error {
-	login, ok, err := c.loadArcane()
-	if err != nil || !ok {
-		return err
-	}
-	fmt.Fprintf(w, "\nArcane: %s\n  username: %s\n  password: %s\n", ArcaneDirectURL, login.Username, login.Password)
-	return nil
-}
