@@ -47,9 +47,12 @@ func (c *Cluster) Start(ctx context.Context, timeout time.Duration, w io.Writer)
 	if err := c.WaitReady(ctx, timeout); err != nil {
 		return err
 	}
-	if r, ok, err := c.loadRecord(); err != nil {
+	r, found, err := c.loadRecord()
+	if err != nil {
 		return err
-	} else if ok && r.Arcane {
+	}
+	// Without a record the saved login is the only sign of Arcane.
+	if r.Arcane || !found && c.hadArcane(r) {
 		// The route doesn't depend on Arcane being up, so it goes first.
 		c.ensureRoute(ctx, w)
 		if err := c.awaitArcane(ctx, shape, timeout, w); err != nil {

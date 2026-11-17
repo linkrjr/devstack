@@ -9,6 +9,11 @@ import (
 	"time"
 )
 
+const (
+	statusAdvice = "devstack swarm status"
+	createAdvice = "devstack swarm create"
+)
+
 // stoppedArcaneCluster is a stopped three node cluster built with Arcane, with
 // its login saved and every agent connected.
 func stoppedArcaneCluster(t *testing.T, route *fakeRoute) (*simLima, *Cluster) {
@@ -219,5 +224,239 @@ func TestStartFailsNamingTheLoginFileWhenAnArcaneClusterHasNoSavedLogin(t *testi
 	_, err := startWith(c, time.Second)
 	if err == nil || !strings.Contains(err.Error(), c.ArcanePath) {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// notListedArcane lists no agent on the nodes in missing, whatever happens.
+type notListedArcane struct {
+	*fakeArcane
+	missing map[string]bool
+}
+
+func (n *notListedArcane) ConnectedAgents(context.Context, string) (map[string]bool, error) {
+	n.listCalls++
+	agents := map[string]bool{w1: true, w2: true}
+	for node := range n.missing {
+		delete(agents, node)
+	}
+	return agents, nil
+}
+
+// agentStates answers the docker ps that looks for the agent container on a
+// node with the state given for it; other calls go to next.
+func agentStates(next func(context.Context, ...string) (string, error), states map[string]string) func(context.Context, ...string) (string, error) {
+	return func(ctx context.Context, args ...string) (string, error) {
+		if len(args) > 4 && args[0] == "shell" && args[2] == "sudo" && args[3] == "docker" && args[4] == "ps" {
+			return states[args[1]], nil
+		}
+		return next(ctx, args...)
+	}
+}
+
+func TestStartLeavesEveryAgentAloneWhenArcaneCannotListThem(t *testing.T) {
+	lima, c := stoppedArcaneCluster(t, nil)
+	api := c.Arcane.(*fakeArcane)
+	api.listed = nil
+	api.listErr = errors.New("Arcane answered 401 Unauthorized")
+	_, err := startWith(c, 60*time.Millisecond)
+	if err == nil || !strings.Contains(err.Error(), "401 Unauthorized") {
+		t.Fatalf("err = %v", err)
+	}
+	if len(api.tokenFor) != 0 || lima.called("shell "+w1+" sudo docker rm") || lima.called("shell "+w2+" sudo docker rm") || lima.called("shell "+w2+" sudo docker volume rm") {
+		t.Errorf("tokens=%v calls=%v", api.tokenFor, lima.calls)
+	}
+}
+
+func TestStartEnrollsAgainOnlyTheAgentArcaneDoesNotListAtAll(t *testing.T) {
+	lima, c := stoppedArcaneCluster(t, nil)
+	api := &notListedArcane{fakeArcane: &fakeArcane{lima: lima}, missing: map[string]bool{w2: true}}
+	c.Arcane = api
+	_, _ = startWith(c, 100*time.Millisecond)
+	if got := strings.Join(api.tokenFor, ","); got != w2 {
+		t.Errorf("tokens for %q", got)
+	}
+	if lima.called("shell " + w1 + " sudo docker rm") {
+		t.Errorf("calls = %v", lima.calls)
+	}
+}
+
+func TestStartKeepsTheAgentWhenTheEnrollmentTokenCannotBeCreated(t *testing.T) {
+	lima, c := stoppedArcaneCluster(t, nil)
+	c.Arcane = &stuckArcane{fakeArcane: &fakeArcane{lima: lima, tokenErr: errors.New("Arcane answered 500")}, stuck: map[string]bool{w2: true}}
+	_, err := startWith(c, 100*time.Millisecond)
+	if err == nil || !strings.Contains(err.Error(), w2) {
+		t.Fatalf("err = %v", err)
+	}
+	if lima.called("shell "+w2+" sudo docker rm") || lima.called("shell "+w2+" sudo docker volume rm") {
+		t.Errorf("calls = %v", lima.calls)
+	}
+}
+
+func TestStartKeepsTheAgentWhenTheNewImageCannotBePulled(t *testing.T) {
+	lima, c := stoppedArcaneCluster(t, nil)
+	c.Arcane = &stuckArcane{fakeArcane: &fakeArcane{lima: lima}, stuck: map[string]bool{w2: true}}
+	lima.failOn = "shell " + w2 + " sudo docker pull"
+	_, err := startWith(c, 100*time.Millisecond)
+	if err == nil || !strings.Contains(err.Error(), w2) {
+		t.Fatalf("err = %v", err)
+	}
+	if lima.called("shell "+w2+" sudo docker rm") || lima.called("shell "+w2+" sudo docker volume rm") {
+		t.Errorf("calls = %v", lima.calls)
+	}
+}
+
+func TestStartSuggestsStatusNotCreateWhenEveryStepAfterArcaneAnswersFails(t *testing.T) {
+	for name, tc := range map[string]struct {
+		prepare func(*simLima, *Cluster)
+		want    string
+	}{
+		"the enrollment token": {func(l *simLima, c *Cluster) {
+			c.Arcane = &stuckArcane{fakeArcane: &fakeArcane{lima: l, tokenErr: errors.New("Arcane answered 500")}, stuck: map[string]bool{w2: true}}
+		}, "enrollment token"},
+		"the image pull": {func(l *simLima, c *Cluster) {
+			c.Arcane = &stuckArcane{fakeArcane: &fakeArcane{lima: l}, stuck: map[string]bool{w2: true}}
+			l.failOn = "shell " + w2 + " sudo docker pull"
+		}, "pull"},
+		"the agent removal": {func(l *simLima, c *Cluster) {
+			c.Arcane = &stuckArcane{fakeArcane: &fakeArcane{lima: l}, stuck: map[string]bool{w2: true}}
+			l.failOn = "shell " + w2 + " sudo docker rm"
+		}, "remove"},
+		"the agent start": {func(l *simLima, c *Cluster) {
+			c.Arcane = &stuckArcane{fakeArcane: &fakeArcane{lima: l}, stuck: map[string]bool{w2: true}}
+			l.failOn = "shell " + w2 + " sudo docker run"
+		}, "start the Arcane agent"},
+		"the node binding": {func(l *simLima, c *Cluster) {
+			c.Arcane = &stuckArcane{fakeArcane: &fakeArcane{lima: l, reconcileErr: errors.New("Arcane answered 500")}, stuck: map[string]bool{w2: true}}
+		}, "bind"},
+		"the saved login": {func(l *simLima, c *Cluster) {
+			if err := os.Remove(c.ArcanePath); err != nil {
+				t.Fatal(err)
+			}
+		}, "saved login"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			lima, c := stoppedArcaneCluster(t, nil)
+			tc.prepare(lima, c)
+			_, err := startWith(c, 200*time.Millisecond)
+			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), statusAdvice) || strings.Contains(err.Error(), createAdvice) {
+				t.Errorf("err = %v", err)
+			}
+		})
+	}
+}
+
+func TestStartStartsAnExitedAgentInsteadOfEnrollingItAgain(t *testing.T) {
+	lima, c := stoppedArcaneCluster(t, nil)
+	c.Lima = agentStates(c.Lima, map[string]string{w1: "running", w2: "exited"})
+	if _, err := startWith(c, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	api := c.Arcane.(*fakeArcane)
+	if !lima.called("shell "+w2+" sudo docker start "+arcaneAgentName) || len(api.tokenFor) != 0 || lima.called("shell "+w1+" sudo docker start") {
+		t.Errorf("tokens=%v calls=%v", api.tokenFor, lima.calls)
+	}
+}
+
+func TestStartEnrollsAgainAnAgentStillDownAfterItWasStarted(t *testing.T) {
+	lima, c := stoppedArcaneCluster(t, nil)
+	c.Lima = agentStates(c.Lima, map[string]string{w1: "running", w2: "exited"})
+	c.Arcane = &stuckArcane{fakeArcane: &fakeArcane{lima: lima}, stuck: map[string]bool{w2: true}}
+	if _, err := startWith(c, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(c.Arcane.(*stuckArcane).tokenFor, ","); got != w2 || !lima.called("shell "+w2+" sudo docker start "+arcaneAgentName) {
+		t.Errorf("tokens for %q, calls = %v", got, lima.calls)
+	}
+}
+
+func TestStartGivesEveryAgentTheSameGraceBeforeEnrollingAnyAgain(t *testing.T) {
+	lima, c := stoppedArcaneCluster(t, nil)
+	c.Lima = agentStates(c.Lima, map[string]string{w1: "restarting", w2: "paused"})
+	api := &stuckArcane{fakeArcane: &fakeArcane{lima: lima}, stuck: map[string]bool{w1: true, w2: true}}
+	c.Arcane = api
+	if _, err := startWith(c, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if lima.called("shell "+w1+" sudo docker start") || lima.called("shell "+w2+" sudo docker start") || len(api.tokenFor) != 2 {
+		t.Errorf("tokens=%v calls=%v", api.tokenFor, lima.calls)
+	}
+}
+
+// delayedArcane shows a stuck agent as connected only once delay has passed
+// since its enrollment token was asked for.
+type delayedArcane struct {
+	*fakeArcane
+	delay time.Duration
+	asked time.Time
+}
+
+func (d *delayedArcane) EnrollmentToken(ctx context.Context, apiKey, node string) (string, error) {
+	d.asked = time.Now()
+	return d.fakeArcane.EnrollmentToken(ctx, apiKey, node)
+}
+
+func (d *delayedArcane) ConnectedAgents(context.Context, string) (map[string]bool, error) {
+	back := !d.asked.IsZero() && time.Since(d.asked) >= d.delay
+	return map[string]bool{w1: true, w2: back}, nil
+}
+
+func TestStartEndsWithinTheTimeEvenWhenTheNodesStayUnboundAfterAnAgentIsEnrolledAgain(t *testing.T) {
+	lima, c := stoppedArcaneCluster(t, nil)
+	c.Arcane = &delayedArcane{fakeArcane: &fakeArcane{lima: lima, unbound: []UnboundNode{{ID: "n1", State: "pending"}}, unboundFor: 1 << 30}, delay: 200 * time.Millisecond}
+	const timeout = time.Second
+	began := time.Now()
+	_, err := startWith(c, timeout)
+	if err == nil || !strings.Contains(err.Error(), statusAdvice) {
+		t.Fatalf("err = %v", err)
+	}
+	if took := time.Since(began); took > timeout+100*time.Millisecond {
+		t.Errorf("start took %s, more than the %s timeout", took, timeout)
+	}
+}
+
+func TestStartAddsTheRouteOnTheRecordedLocalContextWhileTheSwarmContextIsCurrent(t *testing.T) {
+	route := &fakeRoute{}
+	_, c := stoppedArcaneCluster(t, route)
+	c.Docker = (&fake{out: map[string]string{"context show": ContextName + "\n"}}).run
+	if err := c.recordCluster(record{Shape: Shape{1, 2}, Arcane: true, LocalContext: "orbstack"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := startWith(c, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if route.added != 1 || route.addedOn != "orbstack" {
+		t.Errorf("added = %d on %q", route.added, route.addedOn)
+	}
+}
+
+func TestStartTreatsASavedLoginAsProofOfArcaneWhenTheRecordIsMissing(t *testing.T) {
+	route := &fakeRoute{}
+	_, c := stoppedArcaneCluster(t, route)
+	if err := os.Remove(c.ShapePath); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := startWith(c, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if api := c.Arcane.(*fakeArcane); route.added != 1 || api.listCalls == 0 {
+		t.Errorf("added = %d list calls = %d", route.added, api.listCalls)
+	}
+}
+
+func TestStartTouchesNoArcaneWhenTheRecordAndTheSavedLoginAreBothMissing(t *testing.T) {
+	route := &fakeRoute{}
+	_, c := stoppedArcaneCluster(t, route)
+	if err := os.Remove(c.ShapePath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(c.ArcanePath); err != nil {
+		t.Fatal(err)
+	}
+	c.Probe = func(context.Context, string) error { return errors.New("must not be probed") }
+	if _, err := startWith(c, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if route.added != 0 {
+		t.Errorf("added = %d", route.added)
 	}
 }

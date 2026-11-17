@@ -156,9 +156,12 @@ func (c *Cluster) loadArcane() (ArcaneLogin, bool, error) {
 	return l, true, nil
 }
 
+// finishAdvice is how create says to finish an Arcane setup that failed.
+const finishAdvice = "; the swarm nodes are ready: run `devstack swarm create` to finish"
+
 // arcaneError names the node and the step that failed and says how to finish.
 func arcaneError(node, step string, err error) error {
-	return fmt.Errorf("cannot set up Arcane on %s, failed to %s: %w; the swarm nodes are ready: run `devstack swarm create` to finish", node, step, err)
+	return fmt.Errorf("cannot set up Arcane on %s, failed to %s: %w%s", node, step, err, finishAdvice)
 }
 
 // setupArcane saves a new login, then starts Arcane with it and enrols an
