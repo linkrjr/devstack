@@ -3,9 +3,7 @@
 package cli
 
 import (
-	"bytes"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -15,9 +13,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/linkrjr/infrastructure/internal/config"
-	"github.com/linkrjr/infrastructure/internal/stack"
 )
 
 // Run with: go test -tags swarm -timeout 40m ./internal/cli
@@ -128,43 +123,6 @@ func arcaneGet(t *testing.T, path string, into any) {
 	}
 }
 
-func TestSwarmCreateStartsArcaneOnTheFirstManagerAndTheSavedLoginSignsIn(t *testing.T) {
-	freshSwarm(t)
-	code, out, errOut := run("swarm", "create", "--managers", "1", "--workers", "0")
-	if code != 0 {
-		t.Fatalf("create exited %d: %s", code, errOut)
-	}
-	user, password := arcaneLogin(t)
-	if user != "arcane" || !strings.Contains(out, password) || !strings.Contains(out, "http://127.0.0.1:3552") {
-		t.Errorf("user=%q, output lacks the URL or password:\n%s", user, out)
-	}
-
-	// AC1: the sign-in page is served and the saved login signs in without a password change.
-	resp, err := http.Get("http://127.0.0.1:3552/")
-	if err != nil || resp.StatusCode != 200 {
-		t.Fatalf("sign-in page: %v %v", resp, err)
-	}
-	resp.Body.Close()
-	body, _ := json.Marshal(map[string]string{"username": user, "password": password})
-	resp, err = http.Post("http://127.0.0.1:3552/api/auth/login", "application/json", bytes.NewReader(body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	reply, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != 200 || !strings.Contains(string(reply), `"requiresPasswordChange":false`) {
-		t.Errorf("login %d: %s", resp.StatusCode, reply)
-	}
-
-	// AC2: a plain container, not a Swarm service.
-	if svc := sh(t, "docker", "--context", "devstack-swarm", "service", "ls", "--quiet"); svc != "" {
-		t.Errorf("services: %s", svc)
-	}
-	if name := sh(t, "limactl", "shell", "devstack-swarm-manager-1", "sudo", "docker", "ps", "--filter", "name=arcane", "--format", "{{.Names}}"); name != "arcane" {
-		t.Errorf("container = %q", name)
-	}
-}
-
 func TestSwarmCreateWithNoArcaneLeavesNoArcaneBehind(t *testing.T) {
 	freshSwarm(t)
 	if code, _, errOut := run("swarm", "create", "--managers", "1", "--workers", "0", "--no-arcane"); code != 0 {
@@ -181,20 +139,6 @@ func TestSwarmCreateWithNoArcaneLeavesNoArcaneBehind(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(home, ".config", "devstack", "arcane.json")); !os.IsNotExist(err) {
 			t.Errorf("saved login: %v", err)
 		}
-	}
-}
-
-func TestSwarmDeleteRemovesTheSavedArcaneLogin(t *testing.T) {
-	freshSwarm(t)
-	if code, _, errOut := run("swarm", "create", "--managers", "1", "--workers", "0"); code != 0 {
-		t.Fatalf("create exited %d: %s", code, errOut)
-	}
-	if code, _, errOut := run("swarm", "delete"); code != 0 {
-		t.Fatalf("delete exited %d: %s", code, errOut)
-	}
-	home, _ := os.UserHomeDir()
-	if _, err := os.Stat(filepath.Join(home, ".config", "devstack", "arcane.json")); !os.IsNotExist(err) {
-		t.Errorf("saved login: %v", err)
 	}
 }
 
@@ -261,69 +205,4 @@ func viaProxy(t *testing.T, method, rawURL, body string) (int, string) {
 	defer resp.Body.Close()
 	data, _ := io.ReadAll(resp.Body)
 	return resp.StatusCode, string(data)
-}
-
-func TestSwarmCreateServesArcaneOnTheProxyAndDeleteRemovesTheRoute(t *testing.T) {
-	local := freshSwarm(t)
-	global, err := config.LoadGlobal()
-	if err != nil {
-		t.Fatal(err)
-	}
-	proxyBefore := len(localContainers(t, local, "name=^devstack-proxy$")) > 0
-	if code, _, errOut := run("swarm", "create", "--managers", "1", "--workers", "0"); code != 0 {
-		t.Fatalf("create exited %d: %s", code, errOut)
-	}
-	user, password := arcaneLogin(t)
-
-	// AC1: the proxy URL serves the sign-in page and the saved login signs in.
-	arcaneURL := stack.ArcaneProxyURL(global.Proxy.Port)
-	if status, _ := viaProxy(t, http.MethodGet, arcaneURL+"/", ""); status != 200 {
-		t.Errorf("sign-in page: %d", status)
-	}
-	login, _ := json.Marshal(map[string]string{"username": user, "password": password})
-	if status, reply := viaProxy(t, http.MethodPost, arcaneURL+"/api/auth/login", string(login)); status != 200 || !strings.Contains(reply, `"requiresPasswordChange":false`) {
-		t.Errorf("login %d: %s", status, reply)
-	}
-
-	// AC8: down in another project, a real Compose project with a container
-	// to remove, leaves the proxy and the route working.
-	t.Chdir(t.TempDir())
-	project := stack.ProjectName(".")
-	image := sh(t, "docker", "--context", local, "inspect", "--format", "{{.Config.Image}}", "devstack-arcane-route")
-	up := exec.Command("docker", "--context", local, "compose", "-p", project, "-f", "-", "up", "--detach")
-	up.Stdin = strings.NewReader(fmt.Sprintf(`{"services":{"probe":{"image":%q,"command":["sh","-c","exec tail -f /dev/null"]}}}`, image))
-	if out, err := up.CombinedOutput(); err != nil {
-		t.Fatalf("starting the probe project: %v\n%s", err, out)
-	}
-	t.Cleanup(func() { exec.Command("docker", "--context", local, "compose", "-p", project, "down").Run() })
-	projectFilter := "label=com.docker.compose.project=" + project
-	if len(localContainers(t, local, projectFilter)) == 0 {
-		t.Fatal("the probe project has no container")
-	}
-	if code, _, errOut := run("down"); code != 0 {
-		t.Fatalf("down exited %d: %s", code, errOut)
-	}
-	if left := localContainers(t, local, projectFilter); len(left) > 0 {
-		t.Fatalf("down left the project's container: %v", left)
-	}
-	if status, _ := viaProxy(t, http.MethodGet, arcaneURL+"/", ""); status != 200 {
-		t.Errorf("sign-in page after down: %d", status)
-	}
-
-	// AC9: delete removes the route, and the proxy if it wasn't there before,
-	// even while the swarm context is the current one, and puts the user's
-	// context back.
-	sh(t, "docker", "context", "use", "devstack-swarm")
-	if code, _, errOut := run("swarm", "delete"); code != 0 {
-		t.Fatalf("delete exited %d: %s", code, errOut)
-	}
-	if current := sh(t, "docker", "context", "show"); current != local {
-		t.Errorf("current context after delete = %q, want %q", current, local)
-	}
-	if left := localContainers(t, local, "name=^devstack-arcane-route$"); len(left) > 0 {
-		t.Errorf("route left behind: %v", left)
-	}
-	if proxyAfter := len(localContainers(t, local, "name=^devstack-proxy$")) > 0; proxyAfter != proxyBefore {
-		t.Errorf("proxy present = %v, was %v before", proxyAfter, proxyBefore)
-	}
 }

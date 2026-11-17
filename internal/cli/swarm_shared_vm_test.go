@@ -3,8 +3,11 @@
 package cli
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -14,21 +17,46 @@ import (
 	"testing"
 	"time"
 
+	"github.com/linkrjr/infrastructure/internal/config"
 	"github.com/linkrjr/infrastructure/internal/stack"
 )
 
-// The tests in this file run on one default cluster (1 manager, 2 workers, with
-// Arcane) that sharedSwarm builds on first use and deletes after the last test
-// of the package. Go runs this file's tests first, so the cluster is built once
-// unless a freshSwarm test deletes it in between. They only read the cluster or
-// leave it healthy.
+// TestSwarmShared runs the tests that fit one default cluster (1 manager, 2
+// workers, with Arcane) on a single cluster that sharedSwarm builds on first
+// use. The subtests run in this order: the ones that only read it first, then
+// the ones that break and repair it, and delete last, which consumes it. -run
+// of one subtest builds the cluster on demand; -shuffle does not reorder them.
+// Tests that need other create options keep freshSwarm.
+func TestSwarmShared(t *testing.T) {
+	t.Cleanup(dropSharedSwarm)
+	for _, c := range []struct {
+		name string
+		test func(*testing.T)
+	}{
+		{"DefaultBuildsAWorkingThreeNodeCluster", testSwarmCreateDefaultBuildsAWorkingThreeNodeCluster},
+		{"EnrollsAnAgentOnEveryOtherNode", testSwarmCreateEnrollsAnAgentOnEveryOtherNodeAndArcaneListsEveryNodeAndItsContainers},
+		{"StartsArcaneAndTheSavedLoginSignsIn", testSwarmCreateStartsArcaneOnTheFirstManagerAndTheSavedLoginSignsIn},
+		{"ServesArcaneOnTheProxyAndDownLeavesTheRoute", testSwarmCreateServesArcaneOnTheProxyAndDownLeavesTheRoute},
+		{"RerunIsANoOpThenRestoresADeletedWorker", testSwarmCreateRerunIsANoOpThenRestoresADeletedWorker},
+		{"StopThenStartKeepsTheClusterAndItsServices", testSwarmStopThenStartKeepsTheClusterAndItsServices},
+		{"DeleteRemovesTheRouteAndTheSavedLogin", testSwarmDeleteRemovesTheRouteAndTheSavedArcaneLogin},
+	} {
+		t.Run(c.name, c.test)
+	}
+}
+
+// swarmInfo is what the shared cluster's build leaves for the tests to check.
+type swarmInfo struct {
+	local       string // the user's docker context
+	createOut   string // what swarm create printed
+	proxyBefore bool   // the devstack proxy was running before the build
+}
 
 var shared struct {
 	sync.Mutex
-	original string // the user's docker context; set while the cluster exists
+	info  swarmInfo
+	built bool
 }
-
-func init() { afterAll = append(afterAll, dropSharedSwarm) }
 
 // requireNoSwarm fails when swarm VMs exist.
 func requireNoSwarm(t *testing.T) {
@@ -61,20 +89,23 @@ func deleteSwarm(original string) {
 }
 
 // sharedSwarm builds the shared default cluster when it doesn't exist and
-// fails when it exists but isn't healthy. It returns the user's docker context.
-func sharedSwarm(t *testing.T) string {
+// fails when it exists but isn't healthy.
+func sharedSwarm(t *testing.T) swarmInfo {
 	t.Helper()
 	shared.Lock()
 	defer shared.Unlock()
-	if shared.original == "" {
+	if !shared.built {
 		original := sh(t, "docker", "context", "show")
 		requireNoSwarm(t)
-		if code, out, errOut := run("swarm", "create"); code != 0 {
+		proxyBefore := len(localContainers(t, original, "name=^devstack-proxy$")) > 0
+		code, out, errOut := run("swarm", "create")
+		if code != 0 {
 			deleteSwarm(original)
 			t.Fatalf("create exited %d: %s %s", code, out, errOut)
 		}
-		shared.original = original
-		return original
+		shared.info = swarmInfo{local: original, createOut: out, proxyBefore: proxyBefore}
+		shared.built = true
+		return shared.info
 	}
 	rows := nodeLs(t)
 	ready := 0
@@ -86,21 +117,28 @@ func sharedSwarm(t *testing.T) string {
 	if len(rows) != 3 || ready != 3 {
 		t.Fatalf("the shared swarm cluster is unhealthy (an earlier test broke it): %v", rows)
 	}
-	return shared.original
+	return shared.info
+}
+
+// forgetSharedSwarm marks the shared cluster gone, after a test deleted it.
+func forgetSharedSwarm() {
+	shared.Lock()
+	defer shared.Unlock()
+	shared.built = false
 }
 
 // dropSharedSwarm deletes the shared cluster if there is one.
 func dropSharedSwarm() {
 	shared.Lock()
 	defer shared.Unlock()
-	if shared.original != "" {
-		deleteSwarm(shared.original)
-		shared.original = ""
+	if shared.built {
+		deleteSwarm(shared.info.local)
+		shared.built = false
 	}
 }
 
-func TestSwarmCreateDefaultBuildsAWorkingThreeNodeCluster(t *testing.T) {
-	local := sharedSwarm(t)
+func testSwarmCreateDefaultBuildsAWorkingThreeNodeCluster(t *testing.T) {
+	local := sharedSwarm(t).local
 
 	// AC1: three Ready nodes, one Leader.
 	rows := nodeLs(t)
@@ -157,7 +195,7 @@ func TestSwarmCreateDefaultBuildsAWorkingThreeNodeCluster(t *testing.T) {
 	fmt.Println("service nodes:", nodes)
 }
 
-func TestSwarmCreateEnrollsAnAgentOnEveryOtherNodeAndArcaneListsEveryNodeAndItsContainers(t *testing.T) {
+func testSwarmCreateEnrollsAnAgentOnEveryOtherNodeAndArcaneListsEveryNodeAndItsContainers(t *testing.T) {
 	sharedSwarm(t)
 
 	// AC2: an agent container on the workers, none on the manager, and each shows connected.
@@ -213,7 +251,85 @@ func TestSwarmCreateEnrollsAnAgentOnEveryOtherNodeAndArcaneListsEveryNodeAndItsC
 	}
 }
 
-func TestSwarmCreateRerunIsANoOpThenRestoresADeletedWorker(t *testing.T) {
+func testSwarmCreateStartsArcaneOnTheFirstManagerAndTheSavedLoginSignsIn(t *testing.T) {
+	out := sharedSwarm(t).createOut
+	user, password := arcaneLogin(t)
+	if user != "arcane" || !strings.Contains(out, password) || !strings.Contains(out, "http://127.0.0.1:3552") {
+		t.Errorf("user=%q, output lacks the URL or password:\n%s", user, out)
+	}
+
+	// AC1: the sign-in page is served and the saved login signs in without a password change.
+	resp, err := http.Get("http://127.0.0.1:3552/")
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("sign-in page: %v %v", resp, err)
+	}
+	resp.Body.Close()
+	body, _ := json.Marshal(map[string]string{"username": user, "password": password})
+	resp, err = http.Post("http://127.0.0.1:3552/api/auth/login", "application/json", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	reply, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != 200 || !strings.Contains(string(reply), `"requiresPasswordChange":false`) {
+		t.Errorf("login %d: %s", resp.StatusCode, reply)
+	}
+
+	// AC2: a plain container, not a Swarm service.
+	if svc := sh(t, "docker", "--context", "devstack-swarm", "service", "ls", "--quiet"); svc != "" {
+		t.Errorf("services: %s", svc)
+	}
+	if name := sh(t, "limactl", "shell", "devstack-swarm-manager-1", "sudo", "docker", "ps", "--filter", "name=arcane", "--format", "{{.Names}}"); name != "arcane" {
+		t.Errorf("container = %q", name)
+	}
+}
+
+func testSwarmCreateServesArcaneOnTheProxyAndDownLeavesTheRoute(t *testing.T) {
+	local := sharedSwarm(t).local
+	global, err := config.LoadGlobal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, password := arcaneLogin(t)
+
+	// AC1: the proxy URL serves the sign-in page and the saved login signs in.
+	arcaneURL := stack.ArcaneProxyURL(global.Proxy.Port)
+	if status, _ := viaProxy(t, http.MethodGet, arcaneURL+"/", ""); status != 200 {
+		t.Errorf("sign-in page: %d", status)
+	}
+	login, _ := json.Marshal(map[string]string{"username": user, "password": password})
+	if status, reply := viaProxy(t, http.MethodPost, arcaneURL+"/api/auth/login", string(login)); status != 200 || !strings.Contains(reply, `"requiresPasswordChange":false`) {
+		t.Errorf("login %d: %s", status, reply)
+	}
+
+	// AC8: down in another project, a real Compose project with a container
+	// to remove, leaves the proxy and the route working.
+	t.Chdir(t.TempDir())
+	project := stack.ProjectName(".")
+	image := sh(t, "docker", "--context", local, "inspect", "--format", "{{.Config.Image}}", "devstack-arcane-route")
+	up := exec.Command("docker", "--context", local, "compose", "-p", project, "-f", "-", "up", "--detach")
+	up.Stdin = strings.NewReader(fmt.Sprintf(`{"services":{"probe":{"image":%q,"command":["sh","-c","exec tail -f /dev/null"]}}}`, image))
+	if out, err := up.CombinedOutput(); err != nil {
+		t.Fatalf("starting the probe project: %v\n%s", err, out)
+	}
+	t.Cleanup(func() { exec.Command("docker", "--context", local, "compose", "-p", project, "down").Run() })
+	projectFilter := "label=com.docker.compose.project=" + project
+	if len(localContainers(t, local, projectFilter)) == 0 {
+		t.Fatal("the probe project has no container")
+	}
+	if code, _, errOut := run("down"); code != 0 {
+		t.Fatalf("down exited %d: %s", code, errOut)
+	}
+	if left := localContainers(t, local, projectFilter); len(left) > 0 {
+		t.Fatalf("down left the project's container: %v", left)
+	}
+	if status, _ := viaProxy(t, http.MethodGet, arcaneURL+"/", ""); status != 200 {
+		t.Errorf("sign-in page after down: %d", status)
+	}
+
+}
+
+func testSwarmCreateRerunIsANoOpThenRestoresADeletedWorker(t *testing.T) {
 	sharedSwarm(t)
 
 	// AC6: a second create on a healthy cluster changes nothing.
@@ -239,5 +355,74 @@ func TestSwarmCreateRerunIsANoOpThenRestoresADeletedWorker(t *testing.T) {
 		if !strings.Contains(r, " Ready") {
 			t.Errorf("not ready: %s", r)
 		}
+	}
+}
+
+func testSwarmStopThenStartKeepsTheClusterAndItsServices(t *testing.T) {
+	sharedSwarm(t)
+	d := func(args ...string) string {
+		return sh(t, "docker", append([]string{"--context", "devstack-swarm"}, args...)...)
+	}
+	t.Cleanup(func() { exec.Command("docker", "--context", "devstack-swarm", "service", "rm", "web").Run() })
+	d("service", "create", "--name", "web", "--replicas", "2", "nginx")
+
+	// AC10, AC11: stop stops every VM, and stopping again is fine.
+	for i := 0; i < 2; i++ {
+		if code, _, errOut := run("swarm", "stop"); code != 0 {
+			t.Fatalf("stop #%d exited %d: %s", i+1, code, errOut)
+		}
+	}
+	for _, st := range vmStatuses(t) {
+		if st != "Stopped" {
+			t.Fatalf("statuses = %v", vmStatuses(t))
+		}
+	}
+
+	// AC10, AC16: start brings every node back Ready.
+	code, out, errOut := run("swarm", "start")
+	t.Log(out)
+	if code != 0 {
+		t.Fatalf("start exited %d: %s", code, errOut)
+	}
+	for _, r := range nodeLs(t) {
+		if !strings.Contains(r, " Ready") {
+			t.Errorf("not ready: %s", r)
+		}
+	}
+	deadline := time.Now().Add(5 * time.Minute)
+	for {
+		if got := d("service", "ls", "--filter", "name=web", "--format", "{{.Replicas}}"); got == "2/2" {
+			break
+		} else if time.Now().After(deadline) {
+			t.Fatalf("replicas = %s", got)
+		}
+		time.Sleep(3 * time.Second)
+	}
+}
+
+func testSwarmDeleteRemovesTheRouteAndTheSavedArcaneLogin(t *testing.T) {
+	s := sharedSwarm(t)
+	local := s.local
+
+	// AC9: delete removes the route, and the proxy if it wasn't there before,
+	// even while the swarm context is the current one, and puts the user's
+	// context back.
+	sh(t, "docker", "context", "use", "devstack-swarm")
+	if code, _, errOut := run("swarm", "delete"); code != 0 {
+		t.Fatalf("delete exited %d: %s", code, errOut)
+	}
+	forgetSharedSwarm()
+	if current := sh(t, "docker", "context", "show"); current != local {
+		t.Errorf("current context after delete = %q, want %q", current, local)
+	}
+	if left := localContainers(t, local, "name=^devstack-arcane-route$"); len(left) > 0 {
+		t.Errorf("route left behind: %v", left)
+	}
+	if proxyAfter := len(localContainers(t, local, "name=^devstack-proxy$")) > 0; proxyAfter != s.proxyBefore {
+		t.Errorf("proxy present = %v, was %v before", proxyAfter, s.proxyBefore)
+	}
+	home, _ := os.UserHomeDir()
+	if _, err := os.Stat(filepath.Join(home, ".config", "devstack", "arcane.json")); !os.IsNotExist(err) {
+		t.Errorf("saved login: %v", err)
 	}
 }
