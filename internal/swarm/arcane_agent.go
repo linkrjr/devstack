@@ -104,7 +104,7 @@ func (h httpArcane) ConnectedAgents(ctx context.Context, apiKey string) (map[str
 	}
 	agents := map[string]bool{}
 	for _, a := range reply.Data {
-		agents[a.Name] = a.Connected != nil && *a.Connected
+		agents[a.Name] = agents[a.Name] || (a.Connected != nil && *a.Connected)
 	}
 	return agents, nil
 }

@@ -3,6 +3,8 @@ package swarm
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -12,6 +14,17 @@ var statusLogin = ArcaneLogin{Username: "arcane", Password: "Saved-Pass.1234", A
 // arcaneStatus runs Status on a cluster with Arcane whose agent list is listed
 // (a nil list makes the agent call fail) and whose manager answers when up.
 func arcaneStatus(t *testing.T, vms string, up bool, listed map[string]bool) (string, *fakeArcane) {
+	t.Helper()
+	c, api := arcaneCluster(t, vms, up, listed, record{Shape: Shape{1, 2}, Arcane: true})
+	if err := c.saveArcane(statusLogin); err != nil {
+		t.Fatal(err)
+	}
+	return statusOf(t, c), api
+}
+
+// arcaneCluster builds the cluster arcaneStatus reports on, recorded as rec and
+// with no saved login.
+func arcaneCluster(t *testing.T, vms string, up bool, listed map[string]bool, rec record) (*Cluster, *fakeArcane) {
 	t.Helper()
 	lima := &fake{out: map[string]string{
 		"list --json": vms,
@@ -31,17 +44,19 @@ func arcaneStatus(t *testing.T, vms string, up bool, listed map[string]bool) (st
 		return errors.New("connection refused")
 	}
 	c.ProxyURL = func() (string, error) { return "http://arcane.swarm.localhost:8080", nil }
-	if err := c.recordCluster(record{Shape: Shape{1, 2}, Arcane: true}); err != nil {
+	if err := c.recordCluster(rec); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.saveArcane(statusLogin); err != nil {
-		t.Fatal(err)
-	}
+	return c, api
+}
+
+func statusOf(t *testing.T, c *Cluster) string {
+	t.Helper()
 	var out strings.Builder
 	if err := c.Status(context.Background(), &out); err != nil {
 		t.Fatal(err)
 	}
-	return out.String(), api
+	return out.String()
 }
 
 // arcaneCell returns what the ARCANE column of node's row holds.
@@ -144,6 +159,90 @@ func TestStatusShowsAgentDownForExistingNodesWhenTheAgentListFails(t *testing.T)
 	out, _ := arcaneStatus(t, threeVMs("Running"), true, nil)
 	if got := arcaneCell(t, out, worker1); got != "agent down" {
 		t.Errorf("worker-1 = %q", got)
+	}
+}
+
+func TestStatusNotesThatTheAgentListIsUnavailableWhenItFails(t *testing.T) {
+	out, _ := arcaneStatus(t, threeVMs("Running"), true, nil)
+	if !strings.Contains(out, "Arcane agent list unavailable: no answer") {
+		t.Errorf("no note in:\n%s", out)
+	}
+}
+
+func TestStatusAddsNoNoteWhenTheAgentListIsRead(t *testing.T) {
+	out, _ := arcaneStatus(t, threeVMs("Running"), true, map[string]bool{worker1: true, worker2: true})
+	if strings.Contains(out, "unavailable") {
+		t.Errorf("unexpected note in:\n%s", out)
+	}
+}
+
+func TestStatusShowsAgentConnectedWhenAnyEntryOfTheNodeIsConnected(t *testing.T) {
+	for name, order := range map[string]string{
+		"live agent first":  `{"name":"` + worker1 + `","connected":true},{"name":"` + worker1 + `","connected":false}`,
+		"live agent second": `{"name":"` + worker1 + `","connected":false},{"name":"` + worker1 + `","connected":true}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Write([]byte(`{"data":[` + order + `],"success":true}`))
+			}))
+			defer srv.Close()
+			c, _ := arcaneCluster(t, threeVMs("Running"), true, nil, record{Shape: Shape{1, 2}, Arcane: true})
+			c.Arcane = httpArcane{baseURL: srv.URL}
+			if err := c.saveArcane(statusLogin); err != nil {
+				t.Fatal(err)
+			}
+			if got := arcaneCell(t, statusOf(t, c), worker1); got != "agent connected" {
+				t.Errorf("worker-1 = %q", got)
+			}
+		})
+	}
+}
+
+func TestStatusAsksNoAgentListOfAClusterWithoutAgentNodes(t *testing.T) {
+	c, api := arcaneCluster(t, vmJSON(manager1, "Running", 2, 2), true, map[string]bool{}, record{Shape: Shape{1, 0}, Arcane: true})
+	if err := c.saveArcane(statusLogin); err != nil {
+		t.Fatal(err)
+	}
+	statusOf(t, c)
+	if api.listCalls != 0 {
+		t.Errorf("list calls = %d", api.listCalls)
+	}
+}
+
+func TestStatusShowsNoArcaneLinesWhenTheRecordSaysNoArcaneButALoginIsLeftBehind(t *testing.T) {
+	c, _ := arcaneCluster(t, threeVMs("Running"), true, map[string]bool{}, record{Shape: Shape{1, 2}})
+	c.Probe = func(context.Context, string) error { t.Error("probed Arcane"); return nil }
+	if err := c.saveArcane(statusLogin); err != nil {
+		t.Fatal(err)
+	}
+	out := statusOf(t, c)
+	if strings.Contains(strings.ToLower(out), "arcane") || strings.Contains(out, statusLogin.Password) {
+		t.Errorf("output mentions Arcane:\n%s", out)
+	}
+}
+
+func TestStatusShowsTheArcaneColumnAndSaysTheLoginIsMissingWhenTheRecordSaysArcane(t *testing.T) {
+	c, _ := arcaneCluster(t, threeVMs("Running"), true, map[string]bool{}, record{Shape: Shape{1, 2}, Arcane: true})
+	out := statusOf(t, c)
+	if got := arcaneCell(t, out, manager1); got != "manager" {
+		t.Errorf("manager-1 = %q in:\n%s", got, out)
+	}
+	if !strings.Contains(out, "Arcane login file is missing: "+c.ArcanePath) {
+		t.Errorf("no missing-login note in:\n%s", out)
+	}
+}
+
+func TestStatusShowsTheArcaneLinesWhenNoRecordExistsButALoginIsSaved(t *testing.T) {
+	lima := &fake{out: map[string]string{"list --json": threeVMs("Running"), nodeLs: "devstack-swarm-manager-1 Ready\n"}}
+	c := newCluster(t, lima, &fake{})
+	c.ArcanePath = c.ShapePath + ".arcane"
+	c.Arcane = &fakeArcane{listed: map[string]bool{}}
+	c.Probe = func(context.Context, string) error { return nil }
+	if err := c.saveArcane(statusLogin); err != nil {
+		t.Fatal(err)
+	}
+	if out := statusOf(t, c); !strings.Contains(out, statusLogin.Password) {
+		t.Errorf("no Arcane lines in:\n%s", out)
 	}
 }
 

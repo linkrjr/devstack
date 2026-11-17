@@ -39,22 +39,32 @@ func (c *Cluster) swarmStates(ctx context.Context, vms []VM) (map[string]string,
 
 // arcaneView is what status knows about the cluster's Arcane.
 type arcaneView struct {
-	login  ArcaneLogin
-	up     bool            // the manager answers on the direct URL
-	agents map[string]bool // agent name to connected, nil when it could not be listed
+	login        ArcaneLogin
+	loginMissing bool            // the cluster has Arcane but its login file is gone
+	up           bool            // the manager answers on the direct URL
+	agents       map[string]bool // agent name to connected, nil when it could not be listed
+	listErr      error           // why the agents could not be listed, nil when they were not asked for
 }
 
-// arcaneView reads the saved login, asks the manager whether it answers and,
-// when it does, which agents are connected. It returns nil for a cluster
-// without Arcane, which has no saved login.
-func (c *Cluster) arcaneView(ctx context.Context) (*arcaneView, error) {
-	login, ok, err := c.loadArcane()
-	if err != nil || !ok {
+// arcaneView goes by the recorded choice (the saved login when nothing is
+// recorded), reads the saved login, asks the manager whether it answers and,
+// when it does and nodes has an agent, which agents are connected. It returns
+// nil for a cluster without Arcane.
+func (c *Cluster) arcaneView(ctx context.Context, nodes []node) (*arcaneView, error) {
+	rec, recorded, err := c.loadRecord()
+	if err != nil {
 		return nil, err
 	}
-	v := &arcaneView{login: login, up: c.Probe(ctx, ArcaneDirectURL) == nil}
-	if v.up {
-		v.agents, _ = c.Arcane.ConnectedAgents(ctx, login.APIKey)
+	login, saved, err := c.loadArcane()
+	if err != nil {
+		return nil, err
+	}
+	if recorded && !rec.Arcane || !recorded && !saved {
+		return nil, nil
+	}
+	v := &arcaneView{login: login, loginMissing: !saved, up: c.Probe(ctx, ArcaneDirectURL) == nil}
+	if v.up && saved && len(nodes) > 1 {
+		v.agents, v.listErr = c.Arcane.ConnectedAgents(ctx, login.APIKey)
 	}
 	return v, nil
 }
@@ -82,15 +92,24 @@ func (a *arcaneView) column(n node, vm VM, exists bool) string {
 	return "none"
 }
 
-// print writes the Arcane URLs and login.
-func (a *arcaneView) print(w io.Writer, proxyURL func() (string, error)) {
+// print writes the Arcane URLs and login, then a note for whatever status could
+// not read. path is where the login is saved.
+func (a *arcaneView) print(w io.Writer, proxyURL func() (string, error), path string) {
 	fmt.Fprintln(w, "\nArcane:")
 	if proxyURL != nil {
 		if url, err := proxyURL(); err == nil {
 			fmt.Fprintf(w, "  proxy URL:  %s\n", url)
 		}
 	}
-	fmt.Fprintf(w, "  direct URL: %s\n  username:   %s\n  password:   %s\n", ArcaneDirectURL, a.login.Username, a.login.Password)
+	fmt.Fprintf(w, "  direct URL: %s\n", ArcaneDirectURL)
+	if a.loginMissing {
+		fmt.Fprintf(w, "  Arcane login file is missing: %s\n", path)
+		return
+	}
+	fmt.Fprintf(w, "  username:   %s\n  password:   %s\n", a.login.Username, a.login.Password)
+	if a.listErr != nil {
+		fmt.Fprintf(w, "  Arcane agent list unavailable: %v\n", a.listErr)
+	}
 }
 
 // Status prints one row per expected node, then the docker context name and,
@@ -117,7 +136,7 @@ func (c *Cluster) Status(ctx context.Context, w io.Writer) error {
 	for _, v := range vms {
 		byName[v.Name] = v
 	}
-	arcane, err := c.arcaneView(ctx)
+	arcane, err := c.arcaneView(ctx, nodes)
 	if err != nil {
 		return err
 	}
@@ -157,7 +176,7 @@ func (c *Cluster) Status(ctx context.Context, w io.Writer) error {
 	}
 	fmt.Fprintf(w, "context: %s\n", ContextName)
 	if arcane != nil {
-		arcane.print(w, c.ProxyURL)
+		arcane.print(w, c.ProxyURL, c.ArcanePath)
 	}
 	return nil
 }

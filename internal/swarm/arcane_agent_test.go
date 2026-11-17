@@ -298,7 +298,7 @@ func TestCreateWithNoArcaneEnrollsNoAgent(t *testing.T) {
 	}
 }
 
-func TestCreateOfASingleManagerEnrollsNoAgentAndBindsNothing(t *testing.T) {
+func TestCreateOfASingleManagerEnrollsNoAgentAndCallsNoArcaneAPI(t *testing.T) {
 	c := createCluster(t, newSim(), &fake{})
 	api := c.Arcane.(*fakeArcane)
 	o := defaults()
@@ -306,8 +306,8 @@ func TestCreateOfASingleManagerEnrollsNoAgentAndBindsNothing(t *testing.T) {
 	if err := c.Create(context.Background(), o, &strings.Builder{}); err != nil {
 		t.Fatal(err)
 	}
-	if len(api.tokenFor) != 0 || api.reconciled != 0 {
-		t.Errorf("tokens=%v reconciled=%d", api.tokenFor, api.reconciled)
+	if len(api.tokenFor) != 0 || api.listCalls != 0 || api.reconciled != 0 {
+		t.Errorf("tokens=%v list=%d reconciled=%d", api.tokenFor, api.listCalls, api.reconciled)
 	}
 }
 
