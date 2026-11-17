@@ -156,9 +156,12 @@ func (c *Cluster) loadArcane() (ArcaneLogin, bool, error) {
 	return l, true, nil
 }
 
+// finishAdvice is how create says to finish an Arcane setup that failed.
+const finishAdvice = "; the swarm nodes are ready: run `devstack swarm create` to finish"
+
 // arcaneError names the node and the step that failed and says how to finish.
 func arcaneError(node, step string, err error) error {
-	return fmt.Errorf("cannot set up Arcane on %s, failed to %s: %w; the swarm nodes are ready: run `devstack swarm create` to finish", node, step, err)
+	return fmt.Errorf("cannot set up Arcane on %s, failed to %s: %w%s", node, step, err, finishAdvice)
 }
 
 // setupArcane saves a new login, then starts Arcane with it and enrols an
@@ -308,8 +311,9 @@ func (c *Cluster) repairArcane(ctx context.Context, shape Shape, timeout time.Du
 
 // enrollAgentAgain deletes the agent entries Arcane lists under node's name,
 // which would stay bound to the Swarm node as offline duplicates of the new
-// agent, removes the agent container on node and its data, then enrols a new
-// one. Nothing is removed unless the entries could be listed and deleted.
+// agent, gets a new enrollment token and the image, removes the agent container
+// on node and its data, then starts a new one. No container is removed unless
+// the entries could be listed and deleted and the token and image are ready.
 func (c *Cluster) enrollAgentAgain(ctx context.Context, login ArcaneLogin, node, managerURL string, w io.Writer) error {
 	ids, err := c.Arcane.AgentIDs(ctx, login.APIKey, node)
 	if err != nil {
@@ -320,10 +324,14 @@ func (c *Cluster) enrollAgentAgain(ctx context.Context, login ArcaneLogin, node,
 			return arcaneError(node, "delete the old Arcane agent entry", err)
 		}
 	}
+	token, err := c.prepareAgent(ctx, login, node, w)
+	if err != nil {
+		return err
+	}
 	if err := c.wipeContainer(ctx, node, arcaneAgentName, arcaneAgentDataVol); err != nil {
 		return arcaneError(node, "remove the old Arcane agent", err)
 	}
-	return c.enrollAgent(ctx, login, node, managerURL, w)
+	return c.runAgent(ctx, node, managerURL, token, w)
 }
 
 // repairAgents makes every agent connect: it enrols again the ones that are
