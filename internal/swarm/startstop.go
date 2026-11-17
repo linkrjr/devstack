@@ -10,7 +10,8 @@ import (
 )
 
 // Start boots the stopped node VMs, managers first, then waits until every
-// node is Ready. When VMs are missing it starts the ones that exist and then
+// node is Ready and, on a cluster with Arcane, until Arcane answers and every
+// agent is connected. When VMs are missing it starts the ones that exist and then
 // fails naming the missing ones.
 func (c *Cluster) Start(ctx context.Context, timeout time.Duration, w io.Writer) error {
 	vms, err := c.vms(ctx)
@@ -45,6 +46,15 @@ func (c *Cluster) Start(ctx context.Context, timeout time.Duration, w io.Writer)
 	}
 	if err := c.WaitReady(ctx, timeout); err != nil {
 		return err
+	}
+	if r, ok, err := c.loadRecord(); err != nil {
+		return err
+	} else if ok && r.Arcane {
+		// The route doesn't depend on Arcane being up, so it goes first.
+		c.ensureRoute(ctx, w)
+		if err := c.awaitArcane(ctx, shape, timeout, w); err != nil {
+			return err
+		}
 	}
 	return c.Status(ctx, w)
 }
