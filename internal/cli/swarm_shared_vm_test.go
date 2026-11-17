@@ -29,23 +29,31 @@ import (
 // Tests that need other create options keep freshSwarm.
 func TestSwarmShared(t *testing.T) {
 	t.Cleanup(dropSharedSwarm)
+	broke := ""
 	for _, c := range []struct {
-		name string
-		test func(*testing.T)
+		name   string
+		test   func(*testing.T)
+		breaks bool // a failure leaves the cluster broken
 	}{
-		{"DefaultBuildsAWorkingThreeNodeCluster", testSwarmCreateDefaultBuildsAWorkingThreeNodeCluster},
-		{"EnrollsAnAgentOnEveryOtherNode", testSwarmCreateEnrollsAnAgentOnEveryOtherNodeAndArcaneListsEveryNodeAndItsContainers},
-		{"StartsArcaneAndTheSavedLoginSignsIn", testSwarmCreateStartsArcaneOnTheFirstManagerAndTheSavedLoginSignsIn},
-		{"ServesArcaneOnTheProxyAndDownLeavesTheRoute", testSwarmCreateServesArcaneOnTheProxyAndDownLeavesTheRoute},
-		{"RerunWithOtherCountsFailsAndChangesNothing", testSwarmCreateRerunWithOtherCountsFailsAndChangesNothing},
-		{"RerunWithAnotherArcaneChoiceFailsAndChangesNothing", testSwarmCreateRerunWithAnotherArcaneChoiceFailsAndChangesNothing},
-		{"RerunIsANoOpThenRestoresADeletedWorker", testSwarmCreateRerunIsANoOpThenRestoresADeletedWorker},
-		{"RerunSetsUpWhateverArcanePartIsMissing", testSwarmCreateRerunSetsUpWhateverArcanePartIsMissing},
-		{"StopThenStartKeepsTheClusterAndItsServices", testSwarmStopThenStartKeepsTheClusterAndItsServices},
-		{"StopThenStartBringsArcaneAndEveryAgentBackWithItsData", testSwarmStopThenStartBringsArcaneAndEveryAgentBackWithItsData},
-		{"DeleteRemovesTheRouteAndTheSavedLogin", testSwarmDeleteRemovesTheRouteAndTheSavedArcaneLogin},
+		{"DefaultBuildsAWorkingThreeNodeCluster", testSwarmCreateDefaultBuildsAWorkingThreeNodeCluster, false},
+		{"EnrollsAnAgentOnEveryOtherNode", testSwarmCreateEnrollsAnAgentOnEveryOtherNodeAndArcaneListsEveryNodeAndItsContainers, false},
+		{"StartsArcaneAndTheSavedLoginSignsIn", testSwarmCreateStartsArcaneOnTheFirstManagerAndTheSavedLoginSignsIn, false},
+		{"ServesArcaneOnTheProxyAndDownLeavesTheRoute", testSwarmCreateServesArcaneOnTheProxyAndDownLeavesTheRoute, false},
+		{"RerunWithOtherCountsFailsAndChangesNothing", testSwarmCreateRerunWithOtherCountsFailsAndChangesNothing, false},
+		{"RerunWithAnotherArcaneChoiceFailsAndChangesNothing", testSwarmCreateRerunWithAnotherArcaneChoiceFailsAndChangesNothing, false},
+		{"RerunIsANoOpThenRestoresADeletedWorker", testSwarmCreateRerunIsANoOpThenRestoresADeletedWorker, true},
+		{"RerunSetsUpWhateverArcanePartIsMissing", testSwarmCreateRerunSetsUpWhateverArcanePartIsMissing, true},
+		{"StopThenStartKeepsTheClusterAndItsServices", testSwarmStopThenStartKeepsTheClusterAndItsServices, true},
+		{"StopThenStartBringsArcaneAndEveryAgentBackWithItsData", testSwarmStopThenStartBringsArcaneAndEveryAgentBackWithItsData, true},
+		{"DeleteRemovesTheRouteAndTheSavedLogin", testSwarmDeleteRemovesTheRouteAndTheSavedArcaneLogin, false},
 	} {
-		t.Run(c.name, c.test)
+		if broke != "" {
+			t.Run(c.name, func(t *testing.T) { t.Skipf("the shared cluster was left broken by %s", broke) })
+			continue
+		}
+		if !t.Run(c.name, c.test) && c.breaks {
+			broke = c.name
+		}
 	}
 }
 
@@ -58,8 +66,9 @@ type swarmInfo struct {
 
 var shared struct {
 	sync.Mutex
-	info  swarmInfo
-	built bool
+	info     swarmInfo
+	built    bool
+	buildErr string // why the build failed, so later tests don't build again
 }
 
 // requireNoSwarm fails when swarm VMs exist.
@@ -93,11 +102,15 @@ func deleteSwarm(original string) {
 }
 
 // sharedSwarm builds the shared default cluster when it doesn't exist and
-// fails when it exists but isn't healthy.
+// fails when it exists but isn't healthy. A build that failed is not retried:
+// later calls skip.
 func sharedSwarm(t *testing.T) swarmInfo {
 	t.Helper()
 	shared.Lock()
 	defer shared.Unlock()
+	if shared.buildErr != "" {
+		t.Skipf("the shared swarm cluster could not be built: %s", shared.buildErr)
+	}
 	if !shared.built {
 		original := sh(t, "docker", "context", "show")
 		requireNoSwarm(t)
@@ -105,33 +118,29 @@ func sharedSwarm(t *testing.T) swarmInfo {
 		code, out, errOut := run("swarm", "create")
 		if code != 0 {
 			deleteSwarm(original)
-			t.Fatalf("create exited %d: %s %s", code, out, errOut)
+			shared.buildErr = fmt.Sprintf("create exited %d: %s %s", code, out, errOut)
+			t.Fatal(shared.buildErr)
 		}
 		shared.info = swarmInfo{local: original, createOut: out, proxyBefore: proxyBefore}
 		shared.built = true
 		return shared.info
 	}
-	rows := nodeLs(t)
+	out, err := exec.Command("docker", "--context", "devstack-swarm", "node", "ls", "--format", "{{.Hostname}} {{.Status}} {{.ManagerStatus}}").CombinedOutput()
+	rows := strings.Split(strings.TrimSpace(string(out)), "\n")
 	ready := 0
 	for _, r := range rows {
 		if strings.Contains(r, " Ready") {
 			ready++
 		}
 	}
-	if len(rows) != 3 || ready != 3 {
-		t.Fatalf("the shared swarm cluster is unhealthy (an earlier test broke it): %v", rows)
+	if err != nil || len(rows) != 3 || ready != 3 {
+		t.Fatalf("the shared swarm cluster is unhealthy (an earlier test broke it): %v %v", err, rows)
 	}
 	return shared.info
 }
 
-// forgetSharedSwarm marks the shared cluster gone, after a test deleted it.
-func forgetSharedSwarm() {
-	shared.Lock()
-	defer shared.Unlock()
-	shared.built = false
-}
-
-// dropSharedSwarm deletes the shared cluster if there is one.
+// dropSharedSwarm deletes the shared cluster if one was built, whatever state
+// the tests left it in: deleteSwarm is safe to run on a cluster already gone.
 func dropSharedSwarm() {
 	shared.Lock()
 	defer shared.Unlock()
@@ -427,7 +436,6 @@ func testSwarmDeleteRemovesTheRouteAndTheSavedArcaneLogin(t *testing.T) {
 	if code, _, errOut := run("swarm", "delete"); code != 0 {
 		t.Fatalf("delete exited %d: %s", code, errOut)
 	}
-	forgetSharedSwarm()
 	if current := sh(t, "docker", "context", "show"); current != local {
 		t.Errorf("current context after delete = %q, want %q", current, local)
 	}
