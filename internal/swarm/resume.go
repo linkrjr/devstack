@@ -68,15 +68,20 @@ func arcaneChoice(on bool) string {
 // checkArcaneChoice refuses a re-run that asks for another Arcane choice than
 // the cluster was built with, which no repair can change.
 func (c *Cluster) checkArcaneChoice(o Options) error {
-	r, _, err := c.loadRecord()
+	r, found, err := c.loadRecord()
 	if err != nil {
 		return err
 	}
-	if r.Arcane == !o.NoArcane {
+	had := r.Arcane
+	if !found {
+		// Without a record the saved login is the only sign of Arcane.
+		had = c.hadArcane(r)
+	}
+	if had == !o.NoArcane {
 		return nil
 	}
 	return fmt.Errorf("a swarm cluster %s already exists, not %s: run `devstack swarm delete` to build a new one",
-		arcaneChoice(r.Arcane), arcaneChoice(!o.NoArcane))
+		arcaneChoice(had), arcaneChoice(!o.NoArcane))
 }
 
 // finishRerun repairs Arcane on a cluster whose nodes are all healthy, adds

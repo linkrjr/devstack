@@ -276,11 +276,11 @@ func (c *Cluster) waitAgents(ctx context.Context, login ArcaneLogin, nodes []str
 	defer deadline.Stop()
 	pending := nodes
 	var seen string   // what the last answer showed about the pending agents
-	answered := false // whether the last list call got an answer
+	answered := false // whether any list call got an answer
 	for {
 		connected, err := c.Arcane.ConnectedAgents(ctx, login.APIKey)
 		if err != nil {
-			seen, answered = "last: "+err.Error(), false
+			seen = "last: " + err.Error()
 		} else {
 			answered = true
 			pending, seen = nil, ""

@@ -69,6 +69,32 @@ func TestCreateRerunWithAChangedArcaneChoiceChangesNoVMAndTouchesNoContainer(t *
 	}
 }
 
+func TestCreateRerunWithNoRecordOnAnArcaneClusterKeepsTheSavedLoginAsProofOfArcane(t *testing.T) {
+	_, c := finishedArcaneCluster(t)
+	if err := os.Remove(c.ShapePath); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rerun(c); err != nil {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestCreateRerunWithNoArcaneAndNoRecordOnAnArcaneClusterFailsAndChangesNothing(t *testing.T) {
+	lima, c := finishedArcaneCluster(t)
+	if err := os.Remove(c.ShapePath); err != nil {
+		t.Fatal(err)
+	}
+	err := c.Create(context.Background(), noArcane(), &strings.Builder{})
+	for _, want := range []string{"with Arcane", "--no-arcane", "devstack swarm delete"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("err %v lacks %q", err, want)
+		}
+	}
+	if lima.changed() {
+		t.Errorf("calls = %v", lima.calls)
+	}
+}
+
 func TestCreateRerunWithAChangedArcaneChoiceStillReportsDifferentCountsFirst(t *testing.T) {
 	_, c := finishedArcaneCluster(t)
 	o := noArcane()
@@ -369,6 +395,25 @@ func TestCreateRerunEnrollsARestartingAgentAgainWhenItNeverConnects(t *testing.T
 	}
 	if lima.called("shell " + worker2 + " sudo docker start") {
 		t.Errorf("calls = %v", lima.calls)
+	}
+}
+
+func TestCreateRerunEnrollsAStartedAgentAgainWhenItStillDoesNotConnect(t *testing.T) {
+	lima, c := finishedArcaneCluster(t)
+	api := c.Arcane.(*fakeArcane)
+	lima.containers[worker2][arcaneAgentName] = "exited"
+	api.stuck = map[string]bool{worker2: true}
+	o := defaults()
+	o.Timeout = 30 * time.Millisecond
+	if err := c.Create(context.Background(), o, &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(api.tokenFor, ","); got != worker2 {
+		t.Errorf("tokens for %q", got)
+	}
+	start, rm := lima.index("shell "+worker2+" sudo docker start"), lima.index("shell "+worker2+" sudo docker rm -f "+arcaneAgentName)
+	if start < 0 || rm < start {
+		t.Errorf("start=%d rm=%d calls=%v", start, rm, lima.calls)
 	}
 }
 

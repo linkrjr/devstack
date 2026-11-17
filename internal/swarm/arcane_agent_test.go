@@ -36,6 +36,7 @@ type fakeArcane struct {
 	unbound          []UnboundNode // what the reconcile calls up to unboundFor report as unbound
 	unboundFor       int
 	listErr          error // what every agent list call fails with
+	listErrFrom      int   // the list call from which listErr applies; 0 = every call
 	listed           map[string]bool
 }
 
@@ -65,7 +66,7 @@ func (f *fakeArcane) EnrollmentToken(_ context.Context, apiKey, node string) (st
 func (f *fakeArcane) ConnectedAgents(_ context.Context, apiKey string) (map[string]bool, error) {
 	f.listCalls++
 	f.apiKeys = append(f.apiKeys, apiKey)
-	if f.listErr != nil {
+	if f.listErr != nil && f.listCalls >= f.listErrFrom {
 		return nil, f.listErr
 	}
 	if f.listed != nil {
@@ -99,6 +100,19 @@ func (s *simLima) runOn(node, image string) string {
 		}
 	}
 	return ""
+}
+
+func TestWaitAgentsReportsAnAgentNotConnectedWhenOnlyTheLastPollsFail(t *testing.T) {
+	lima := newSim()
+	c := createCluster(t, lima, &fake{})
+	lima.setContainer(worker1, arcaneAgentName, "running")
+	api := c.Arcane.(*fakeArcane)
+	api.stuck = map[string]bool{worker1: true}
+	api.listErr, api.listErrFrom = errors.New("timeout"), 3
+	err := c.waitAgents(context.Background(), ArcaneLogin{}, []string{worker1}, 30*time.Millisecond)
+	if !errors.Is(err, errAgentNotConnected) {
+		t.Errorf("err = %v", err)
+	}
 }
 
 func TestCreateAsksArcaneForOneEnrollmentTokenPerOtherNodeUsingTheSavedAPIKey(t *testing.T) {

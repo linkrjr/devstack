@@ -326,12 +326,11 @@ func (c *Cluster) enrollAgentAgain(ctx context.Context, login ArcaneLogin, node,
 }
 
 // repairAgents makes every agent connect: it enrols again the ones that are
-// missing, that the manager no longer knows (managerFresh) or that stay
-// running without connecting after one grace period shared by all of them,
-// and starts the ones that stopped.
+// missing, that the manager no longer knows (managerFresh) or that stay down
+// after one grace period shared by all of them. Agents that stopped are
+// started first, so they get the same wait.
 func (c *Cluster) repairAgents(ctx context.Context, login ArcaneLogin, shape Shape, managerFresh bool, timeout time.Duration, w io.Writer) error {
 	first := nodeName(roleManager, 1)
-	states := map[string]string{}
 	again := map[string]bool{}
 	var running []string
 	for _, n := range nodesOf(shape) {
@@ -342,7 +341,6 @@ func (c *Cluster) repairAgents(ctx context.Context, login ArcaneLogin, shape Sha
 		if err != nil {
 			return arcaneError(n.name, "look for the Arcane agent", err)
 		}
-		states[n.name] = state
 		switch state {
 		case "running", "restarting":
 			// A restarting agent may be crash-looping on a bad token, so it is
@@ -353,7 +351,15 @@ func (c *Cluster) repairAgents(ctx context.Context, login ArcaneLogin, shape Sha
 				running = append(running, n.name)
 			}
 		case "exited", "created":
-			again[n.name] = managerFresh
+			if managerFresh {
+				again[n.name] = true
+				break
+			}
+			if _, err := c.Lima(ctx, "shell", n.name, "sudo", "docker", "start", arcaneAgentName); err != nil {
+				return arcaneError(n.name, "start the Arcane agent", err)
+			}
+			fmt.Fprintf(w, "started the Arcane agent on %s\n", n.name)
+			running = append(running, n.name)
 		default:
 			again[n.name] = true
 		}
@@ -366,14 +372,8 @@ func (c *Cluster) repairAgents(ctx context.Context, login ArcaneLogin, shape Sha
 		again[n] = true
 	}
 	return c.setUpAgents(ctx, login, shape, timeout, func(node, managerURL string) error {
-		switch {
-		case again[node]:
+		if again[node] {
 			return c.enrollAgentAgain(ctx, login, node, managerURL, w)
-		case states[node] == "exited" || states[node] == "created":
-			if _, err := c.Lima(ctx, "shell", node, "sudo", "docker", "start", arcaneAgentName); err != nil {
-				return arcaneError(node, "start the Arcane agent", err)
-			}
-			fmt.Fprintf(w, "started the Arcane agent on %s\n", node)
 		}
 		return nil
 	})
