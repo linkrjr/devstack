@@ -183,6 +183,7 @@ func (c *Cluster) Create(ctx context.Context, o Options, w io.Writer) error {
 		if err := c.setupArcane(ctx, o.Timeout, w); err != nil {
 			return err
 		}
+		c.ensureRoute(ctx, w)
 	}
 	if err := c.Status(ctx, w); err != nil {
 		return err
