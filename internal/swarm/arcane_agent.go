@@ -15,6 +15,10 @@ const (
 	arcaneAgentImage   = "ghcr.io/getarcaneapp/agent:latest"
 	arcaneAgentName    = "arcane-agent"
 	arcaneAgentDataVol = "arcane-agent-data"
+	// arcaneNodeConnected is the state Arcane gives a Swarm node bound to a
+	// connected agent; the others are none, pending, offline, mismatched and
+	// ambiguous.
+	arcaneNodeConnected = "connected"
 )
 
 // ArcaneAPI is the part of the Arcane manager's API that devstack uses, called
@@ -26,8 +30,15 @@ type ArcaneAPI interface {
 	// whether it is connected.
 	ConnectedAgents(ctx context.Context, apiKey string) (map[string]bool, error)
 	// ReconcileNodes binds each connected agent to its Swarm node, which Arcane
-	// otherwise leaves for a click in its Swarm view.
-	ReconcileNodes(ctx context.Context, apiKey string) error
+	// otherwise leaves for a click in its Swarm view, and returns the Swarm nodes
+	// still without a connected agent.
+	ReconcileNodes(ctx context.Context, apiKey string) ([]UnboundNode, error)
+}
+
+// UnboundNode is a Swarm node that Arcane reports without a connected agent.
+type UnboundNode struct {
+	ID    string
+	State string
 }
 
 // httpArcane calls the Arcane manager over HTTP at baseURL.
@@ -98,9 +109,29 @@ func (h httpArcane) ConnectedAgents(ctx context.Context, apiKey string) (map[str
 	return agents, nil
 }
 
-func (h httpArcane) ReconcileNodes(ctx context.Context, apiKey string) error {
-	_, err := h.do(ctx, http.MethodPost, "/agents/0/swarm/nodes/agents/reconcile", apiKey, map[string]any{})
-	return err
+func (h httpArcane) ReconcileNodes(ctx context.Context, apiKey string) ([]UnboundNode, error) {
+	data, err := h.do(ctx, http.MethodPost, "/agents/0/swarm/nodes/agents/reconcile", apiKey, map[string]any{})
+	if err != nil {
+		return nil, err
+	}
+	var reply struct {
+		Data struct {
+			Results []struct {
+				NodeID string
+				State  string
+			}
+		}
+	}
+	if err := json.Unmarshal(data, &reply); err != nil {
+		return nil, fmt.Errorf("cannot read the Arcane node binding result: %w", err)
+	}
+	var unbound []UnboundNode
+	for _, r := range reply.Data.Results {
+		if r.State != arcaneNodeConnected {
+			unbound = append(unbound, UnboundNode{ID: r.NodeID, State: r.State})
+		}
+	}
+	return unbound, nil
 }
 
 // enrollAgents enrols an agent on every node but the first manager, waits until
@@ -127,10 +158,40 @@ func (c *Cluster) enrollAgents(ctx context.Context, login ArcaneLogin, shape Sha
 	if err := c.waitAgents(ctx, login, agents, timeout); err != nil {
 		return err
 	}
-	if err := c.Arcane.ReconcileNodes(ctx, login.APIKey); err != nil {
-		return arcaneError(first, "bind the agents to their Swarm nodes", err)
+	return c.bindNodes(ctx, login, first, timeout)
+}
+
+// bindNodes asks Arcane to bind the agents to their Swarm nodes, again until no
+// node is left without a connected agent or the timeout passes. Arcane learns
+// which Swarm node an agent runs on only when it probes the agent, so the first
+// answer can still list a node.
+func (c *Cluster) bindNodes(ctx context.Context, login ArcaneLogin, first string, timeout time.Duration) error {
+	every := c.PollEvery
+	if every == 0 {
+		every = 5 * time.Second
 	}
-	return nil
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	for {
+		unbound, err := c.Arcane.ReconcileNodes(ctx, login.APIKey)
+		if err != nil {
+			return arcaneError(first, "bind the agents to their Swarm nodes", err)
+		}
+		if len(unbound) == 0 {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-deadline.C:
+			var left []string
+			for _, n := range unbound {
+				left = append(left, fmt.Sprintf("Swarm node %s is %s", n.ID, n.State))
+			}
+			return arcaneError(first, "bind the agents to their Swarm nodes", fmt.Errorf("after %s: %s", timeout, strings.Join(left, ", ")))
+		case <-time.After(every):
+		}
+	}
 }
 
 // enrollAgent starts the Arcane agent on node, enrolled with the manager at
@@ -170,25 +231,35 @@ func (c *Cluster) waitAgents(ctx context.Context, login ArcaneLogin, nodes []str
 	}
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
+	pending := nodes
+	var seen string // what the last answer showed about the pending agents
 	for {
-		pending := nodes
 		connected, err := c.Arcane.ConnectedAgents(ctx, login.APIKey)
-		if err == nil {
-			pending = nil
+		if err != nil {
+			seen = "last: " + err.Error()
+		} else {
+			pending, seen = nil, ""
 			for _, n := range nodes {
-				if !connected[n] {
-					pending = append(pending, n)
+				if connected[n] {
+					continue
+				}
+				pending = append(pending, n)
+				if _, listed := connected[n]; listed {
+					seen += n + " listed but not connected, "
+				} else {
+					seen += n + " not listed, "
 				}
 			}
 			if len(pending) == 0 {
 				return nil
 			}
+			seen = strings.TrimSuffix(seen, ", ")
 		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-deadline.C:
-			return arcaneError(strings.Join(pending, ", "), "connect the agent to Arcane", fmt.Errorf("not connected after %s (last: %v)", timeout, err))
+			return arcaneError(strings.Join(pending, ", "), "connect the agent to Arcane", fmt.Errorf("not connected after %s (%s)", timeout, seen))
 		case <-time.After(every):
 		}
 	}

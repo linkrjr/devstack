@@ -31,15 +31,22 @@ type fakeArcane struct {
 	reconciled       int // how many times the nodes were bound to their agents
 	listsAtReconcile int // list calls made before the first reconcile
 	reconcileErr     error
+	unbound          []UnboundNode // what the reconcile calls up to unboundFor report as unbound
+	unboundFor       int
+	listErr          error // what every agent list call fails with
+	listed           map[string]bool
 }
 
-func (f *fakeArcane) ReconcileNodes(_ context.Context, apiKey string) error {
+func (f *fakeArcane) ReconcileNodes(_ context.Context, apiKey string) ([]UnboundNode, error) {
 	f.reconciled++
 	f.apiKeys = append(f.apiKeys, apiKey)
 	if f.reconciled == 1 {
 		f.listsAtReconcile = f.listCalls
 	}
-	return f.reconcileErr
+	if f.reconciled <= f.unboundFor {
+		return f.unbound, f.reconcileErr
+	}
+	return nil, f.reconcileErr
 }
 
 func (f *fakeArcane) EnrollmentToken(_ context.Context, apiKey, node string) (string, error) {
@@ -54,6 +61,12 @@ func (f *fakeArcane) EnrollmentToken(_ context.Context, apiKey, node string) (st
 func (f *fakeArcane) ConnectedAgents(_ context.Context, apiKey string) (map[string]bool, error) {
 	f.listCalls++
 	f.apiKeys = append(f.apiKeys, apiKey)
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
+	if f.listed != nil {
+		return f.listed, nil
+	}
 	connected := map[string]bool{}
 	if f.listCalls < f.connectAt {
 		return connected, nil
@@ -325,6 +338,68 @@ func TestCreateFailsNamingTheFirstManagerWhenTheAgentsCannotBeBoundToTheirNodes(
 	}
 }
 
+func TestCreateFailsNamingTheUnboundNodeAndItsStateWhenArcaneLeavesASwarmNodeWithoutItsAgent(t *testing.T) {
+	lima := newSim()
+	c := createCluster(t, lima, &fake{})
+	api := c.Arcane.(*fakeArcane)
+	api.unbound, api.unboundFor = []UnboundNode{{ID: "swarmnode42", State: "ambiguous"}}, 1000
+	o := defaults()
+	o.Timeout = 30 * time.Millisecond
+	err := c.Create(context.Background(), o, &strings.Builder{})
+	for _, want := range []string{manager1, "bind", "swarmnode42", "ambiguous", "devstack swarm create"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("err %v lacks %q", err, want)
+		}
+	}
+}
+
+func TestCreateBindsAgainUntilArcaneHasBoundEverySwarmNode(t *testing.T) {
+	c := createCluster(t, newSim(), &fake{})
+	api := c.Arcane.(*fakeArcane)
+	api.unbound, api.unboundFor = []UnboundNode{{ID: "swarmnode42", State: "none"}}, 2
+	if _, err := createWithArcane(t, c); err != nil {
+		t.Fatal(err)
+	}
+	if api.reconciled != 3 {
+		t.Errorf("reconciled = %d", api.reconciled)
+	}
+}
+
+func TestCreateSaysTheAgentIsNotListedWhenArcaneNeverListsIt(t *testing.T) {
+	c := createCluster(t, newSim(), &fake{})
+	c.Arcane.(*fakeArcane).listed = map[string]bool{worker1: true}
+	o := defaults()
+	o.Timeout = 30 * time.Millisecond
+	err := c.Create(context.Background(), o, &strings.Builder{})
+	if err == nil || !strings.Contains(err.Error(), worker2) || !strings.Contains(err.Error(), "not listed") || strings.Contains(err.Error(), "<nil>") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestCreateSaysTheAgentIsListedButNotConnectedWhenItNeverConnects(t *testing.T) {
+	c := createCluster(t, newSim(), &fake{})
+	c.Arcane.(*fakeArcane).hold = map[string]bool{worker2: true}
+	o := defaults()
+	o.Timeout = 30 * time.Millisecond
+	err := c.Create(context.Background(), o, &strings.Builder{})
+	if err == nil || !strings.Contains(err.Error(), "listed but not connected") || strings.Contains(err.Error(), "<nil>") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestCreateEndsTheAgentWaitWithTheLastArcaneErrorWhenTheAgentListFailsForTheWholeWait(t *testing.T) {
+	c := createCluster(t, newSim(), &fake{})
+	c.Arcane.(*fakeArcane).listErr = errors.New("502 bad gateway")
+	o := defaults()
+	o.Timeout = 30 * time.Millisecond
+	err := c.Create(context.Background(), o, &strings.Builder{})
+	for _, want := range []string{worker1, worker2, "502 bad gateway"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("err %v lacks %q", err, want)
+		}
+	}
+}
+
 func TestEnrollAgentSetsUpOneNodeWithTheLoginAndManagerURLItIsGiven(t *testing.T) {
 	lima := newSim()
 	c := createCluster(t, lima, &fake{})
@@ -390,6 +465,24 @@ func TestHTTPArcaneListsAgentsByNameWithTheirConnectedFlag(t *testing.T) {
 	}
 }
 
+func TestHTTPArcaneReportsTheSwarmNodesTheReconcileLeftWithoutAConnectedAgent(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"data":{"results":[` +
+			`{"nodeId":"n1","state":"connected","environmentId":"0"},` +
+			`{"nodeId":"n2","state":"none"},` +
+			`{"nodeId":"n3","state":"ambiguous","candidates":[{"environmentId":"5"},{"environmentId":"6"}]}]},"success":true}`))
+	}))
+	defer srv.Close()
+	got, err := httpArcane{baseURL: srv.URL}.ReconcileNodes(context.Background(), "arc_key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []UnboundNode{{ID: "n2", State: "none"}, {ID: "n3", State: "ambiguous"}}
+	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
 func TestHTTPArcaneBindsTheSwarmNodesToTheirAgentsWithAnEmptyBody(t *testing.T) {
 	var gotKey, gotMethod, gotPath, gotBody string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -400,7 +493,7 @@ func TestHTTPArcaneBindsTheSwarmNodesToTheirAgentsWithAnEmptyBody(t *testing.T) 
 		w.Write([]byte(`{"data":{"results":[]},"success":true}`))
 	}))
 	defer srv.Close()
-	if err := (httpArcane{baseURL: srv.URL}).ReconcileNodes(context.Background(), "arc_key"); err != nil {
+	if _, err := (httpArcane{baseURL: srv.URL}).ReconcileNodes(context.Background(), "arc_key"); err != nil {
 		t.Fatal(err)
 	}
 	if gotKey != "arc_key" || gotMethod != http.MethodPost || gotPath != "/api/agents/0/swarm/nodes/agents/reconcile" || gotBody != "{}" {
