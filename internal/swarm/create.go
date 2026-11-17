@@ -188,11 +188,6 @@ func (c *Cluster) Create(ctx context.Context, o Options, w io.Writer) error {
 	if err := c.Status(ctx, w); err != nil {
 		return err
 	}
-	if !o.NoArcane {
-		if err := c.printArcane(w); err != nil {
-			return err
-		}
-	}
 	fmt.Fprintf(w, "\nlist the nodes: docker --context %s node ls\n", ContextName)
 	fmt.Fprintf(w, "published service ports are reachable on 127.0.0.1 (forwarded from %s)\n", first)
 	return nil

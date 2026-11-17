@@ -37,6 +37,16 @@ func ArcaneProxyURL(port int) string {
 	return "http://" + ArcaneHost + ":" + strconv.Itoa(port)
 }
 
+// ConfiguredArcaneProxyURL is ArcaneProxyURL on the proxy port the global
+// config sets.
+func ConfiguredArcaneProxyURL() (string, error) {
+	global, err := config.LoadGlobal()
+	if err != nil {
+		return "", err
+	}
+	return ArcaneProxyURL(global.Proxy.Port), nil
+}
+
 // arcaneRouteDefinition is the route container's Compose file; it sends
 // ArcaneHost to the Mac's upstream port.
 func arcaneRouteDefinition(upstream int) ([]byte, error) {

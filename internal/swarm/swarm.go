@@ -75,6 +75,9 @@ type Cluster struct {
 	AddRoute    func(ctx context.Context, port int, dockerContext string) (string, error)
 	RemoveRoute func(ctx context.Context, dockerContext string) error
 	HasRoute    func(ctx context.Context, dockerContext string) bool
+	// ProxyURL is where the devstack proxy serves Arcane, for status to print;
+	// nil, or an error, leaves the line out.
+	ProxyURL func() (string, error)
 	// PollEvery is how often WaitReady polls the nodes; zero means 5s.
 	PollEvery time.Duration
 }

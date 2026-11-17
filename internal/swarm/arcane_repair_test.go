@@ -154,7 +154,7 @@ func TestCreateRerunOnAHealthyArcaneClusterPrintsTheArcaneURLAndLogin(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{ArcaneDirectURL, "username: arcane", "password: " + savedLogin(t, c).Password} {
+	for _, want := range []string{ArcaneDirectURL, "username:   arcane", "password:   " + savedLogin(t, c).Password} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
@@ -163,6 +163,22 @@ func TestCreateRerunOnAHealthyArcaneClusterPrintsTheArcaneURLAndLogin(t *testing
 
 func TestCreateRerunOnAHealthyArcaneClusterPrintsThePasswordExactlyOnce(t *testing.T) {
 	_, c := finishedArcaneCluster(t)
+	out, err := rerun(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(out, savedLogin(t, c).Password); got != 1 {
+		t.Errorf("the password appears %d times:\n%s", got, out)
+	}
+}
+
+func TestCreateRerunAfterRepairingANodePrintsThePasswordExactlyOnce(t *testing.T) {
+	lima := newSim()
+	c := createCluster(t, lima, &fake{})
+	if _, err := createWithArcane(t, c); err != nil {
+		t.Fatal(err)
+	}
+	lima.deleteVM(worker1)
 	out, err := rerun(c)
 	if err != nil {
 		t.Fatal(err)

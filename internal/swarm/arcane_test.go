@@ -255,7 +255,8 @@ func TestCreateWaitsUntilArcaneAnswersOnTheDirectURL(t *testing.T) {
 	if _, err := createWithArcane(t, c); err != nil {
 		t.Fatal(err)
 	}
-	if len(probed) != 3 || probed[0] != "http://127.0.0.1:3552" {
+	// Three probes while waiting, then one for the status at the end.
+	if len(probed) != 4 || probed[0] != "http://127.0.0.1:3552" {
 		t.Errorf("probed = %v", probed)
 	}
 }
