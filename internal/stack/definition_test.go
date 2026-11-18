@@ -346,3 +346,17 @@ func TestDefinitionLeavesAnEmbeddedDatabaseServiceAlone(t *testing.T) {
 		t.Errorf("services = %+v", f.Services)
 	}
 }
+
+func TestDefinitionKeepsOpenFGAInSQLiteInItsVolumeByDefault(t *testing.T) {
+	f := definition(t, "p", withDatabase(t, "openfga", ""))
+	fga, m := f.Services["openfga"], f.Services["openfga-migrate"]
+	if fga.Environment["OPENFGA_DATASTORE_ENGINE"] != "sqlite" || m.Environment["OPENFGA_DATASTORE_URI"] != fga.Environment["OPENFGA_DATASTORE_URI"] {
+		t.Errorf("openfga env = %v, migrate env = %v", fga.Environment, m.Environment)
+	}
+	if fga.DependsOn["openfga-migrate"].Condition != "service_completed_successfully" || len(m.DependsOn) != 0 {
+		t.Errorf("openfga depends_on = %v, migrate depends_on = %v", fga.DependsOn, m.DependsOn)
+	}
+	if !reflect.DeepEqual(m.Volumes, fga.Volumes) || len(f.Services) != 2 {
+		t.Errorf("migrate volumes = %v, openfga volumes = %v; want the same one", m.Volumes, fga.Volumes)
+	}
+}

@@ -53,7 +53,7 @@ type Database struct {
 	// Label is the checklist's sub-option text.
 	Label string
 	// Service names the catalog service that holds the data, which then
-	// runs in the same stack; empty for the service's own embedded store.
+	// runs in the same stack; empty for a store of the service's own.
 	// Templates reach it on the stack network through {{.DB.<key>}}.
 	Service string
 	// Env is added to the service's first container.
@@ -309,11 +309,16 @@ func (s Service) Active(replica bool) []Container {
 	return append([]Container{writer}, reader)
 }
 
-// Every returns every container the service can run, whatever its options.
+// Every returns every container the service can run, whatever its options,
+// once per name.
 func (s Service) Every() []Container {
 	out := s.Active(true)
 	for _, d := range s.Databases {
-		out = append(out, d.Setup...)
+		for _, c := range d.Setup {
+			if !slices.ContainsFunc(out, func(o Container) bool { return o.Name == c.Name }) {
+				out = append(out, c)
+			}
+		}
 	}
 	return out
 }
@@ -361,10 +366,28 @@ func (s Service) EnvVars(replica bool) []EnvVar {
 	return s.Env
 }
 
-// openfgaDatastore points OpenFGA, and its migration, at the stack's postgres.
-var openfgaDatastore = []EnvVar{
+// openfgaPostgres points OpenFGA, and its migration, at the stack's postgres.
+var openfgaPostgres = []EnvVar{
 	{"OPENFGA_DATASTORE_ENGINE", "postgres"},
 	{"OPENFGA_DATASTORE_URI", "postgres://{{userinfo .DB.user .DB.password}}@{{.DB.host}}:{{.DB.port}}/openfga?sslmode=disable"},
+}
+
+// openfgaSQLite points OpenFGA, and its migration, at a SQLite file in its
+// data volume.
+var openfgaSQLite = []EnvVar{
+	{"OPENFGA_DATASTORE_ENGINE", "sqlite"},
+	{"OPENFGA_DATASTORE_URI", "file:/home/nonroot/openfga.db"},
+}
+
+// openfgaMigrate is a one-shot container that brings the datastore that env
+// names up to OpenFGA's schema.
+func openfgaMigrate(env []EnvVar, dependsOn ...string) Container {
+	return Container{
+		Name: "openfga-migrate", Image: "openfga/openfga", OneShot: true,
+		Env: env, Entrypoint: []string{"/openfga", "migrate"}, DependsOn: dependsOn,
+		// Shares openfga's volume, where the SQLite file lives.
+		Volume: "/home/nonroot", VolumeName: "openfga-data",
+	}
 }
 
 // All returns the built-in services in display order. Health checks are
@@ -837,7 +860,9 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 				},
 				HealthCheck: []string{"CMD", "/usr/local/bin/grpc_health_probe", "-addr=localhost:8081"},
 				Env:         []EnvVar{{"OPENFGA_PLAYGROUND_ENABLED", "false"}},
-				Entrypoint:  []string{"/openfga", "run"},
+				// The image's home directory, owned by its non-root user; holds the SQLite database.
+				Volume:     "/home/nonroot",
+				Entrypoint: []string{"/openfga", "run"},
 			}},
 			Connection: []Detail{
 				{"HTTP API", "{{.URL.api}}"},
@@ -848,19 +873,14 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 				{"FGA_GRPC_ADDR", "{{.Addr.grpc}}"},
 			},
 			Databases: []Database{
-				{Name: "memory", Label: "use the in-memory store (data is lost on restart)"},
+				{
+					Name: "sqlite", Label: "use the internal SQLite database",
+					Env: openfgaSQLite, Setup: []Container{openfgaMigrate(openfgaSQLite)},
+				},
 				{
 					Name: "postgres", Label: "use the PostgreSQL database", Service: "postgres",
-					Env: openfgaDatastore,
-					Setup: []Container{
-						createDatabase("openfga"),
-						{
-							Name: "openfga-migrate", Image: "openfga/openfga", OneShot: true,
-							Env:        openfgaDatastore,
-							Entrypoint: []string{"/openfga", "migrate"},
-							DependsOn:  []string{"openfga-db"},
-						},
-					},
+					Env:   openfgaPostgres,
+					Setup: []Container{createDatabase("openfga"), openfgaMigrate(openfgaPostgres, "openfga-db")},
 				},
 			},
 		},

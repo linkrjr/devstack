@@ -125,7 +125,7 @@ Default host ports are published on `127.0.0.1` only. HTTP ports publish no host
 | `forgejo` | 17 | ssh: 2222 | `forgejo` | `user`=devstack, `password`=devstack-admin | yes |
 | `ollama` | 0.40.13 | api: 11434 (with `host` only) | `ollama` | none | yes |
 | `keycloak` | 26.8 | none | `keycloak` | `user`=admin, `password`=admin | yes (H2 or postgres) |
-| `openfga` | v1.22 | none | `openfga` (HTTP), `openfga-grpc` (gRPC) | none | only with `database: postgres` |
+| `openfga` | v1.22 | none | `openfga` (HTTP), `openfga-grpc` (gRPC) | none | yes (SQLite or postgres) |
 | `nocodb` | 2026.10.1 | none | `nocodb` | `email`=admin@example.com, `password`=Devstack-admin1 | yes (SQLite or postgres) |
 
 - `elk` runs Elasticsearch, Logstash and Kibana as one service. Logstash receives beats on 5044 and sends every event to Elasticsearch (as `elastic`, into the default data stream, for example `logs-generic-default`, which a Kibana data view can find) and to stdout, shown by `devstack logs elk`. A stack started by an older devstack needs `devstack down` and `devstack up` to get the new pipeline.
@@ -136,7 +136,7 @@ Default host ports are published on `127.0.0.1` only. HTTP ports publish no host
 - `mongodb` is a single node with no replica set.
 - `ollama` runs on the CPU only. Its models are described in [Ollama models](#ollama-models).
 - `keycloak` runs in dev mode (`start-dev`) and creates its admin account in the `master` realm from `user` and `password` on its first start. Tokens name `http://keycloak.<project>.localhost` as issuer, also for containers that reach it through the proxy. `env` prints `KEYCLOAK_URL`, `KEYCLOAK_ADMIN` and `KEYCLOAK_ADMIN_PASSWORD`.
-- `openfga` has no authentication and no playground. `env` prints `FGA_API_URL` and `FGA_GRPC_ADDR`. With its default in-memory store, stores and tuples are lost whenever the container restarts.
+- `openfga` has no authentication and no playground. `env` prints `FGA_API_URL` and `FGA_GRPC_ADDR`. Its schema migrations run in a one-shot `openfga-migrate` container before it starts, for SQLite and postgres alike.
 - `nocodb` creates its super admin from `email` and `password` on its first start. `env` prints `NOCODB_URL`. Its first start with SQLite takes about a minute and a half while it creates its tables; pass a longer `--timeout` on slow machines.
 
 ## Proxy hostnames
@@ -218,20 +218,20 @@ services:
 
 ## Service databases
 
-`keycloak`, `openfga` and `nocodb` keep their data in their own store by default: H2 (in the `keycloak-data` volume), memory, and SQLite (in the `nocodb-data` volume). The `database` key keeps it in the project's `postgres` instead:
+`keycloak`, `openfga` and `nocodb` keep their data in their own store by default: H2 (in the `keycloak-data` volume) for `keycloak`, and SQLite (in the `openfga-data` and `nocodb-data` volumes) for `openfga` and `nocodb`. The `database` key keeps it in the project's `postgres` instead:
 
 ```yaml
 services:
   keycloak:
     database: postgres   # or h2
   openfga:
-    database: postgres   # or memory
+    database: postgres   # or sqlite
   nocodb:
     database: postgres   # or sqlite
 ```
 
 - `postgres` is added to the stack when it is not listed. Added this way it runs a single node with the defaults, or, when the project already runs it, as it was started (with its reader if it replicates). A `postgres` you list yourself runs as you configure it.
-- Each service gets its own database (`keycloak`, `openfga`, `nocodb`) on the writer, owned by the postgres `user`. A one-shot `<service>-db` container creates it if missing before the service starts, and for `openfga` an `openfga-migrate` container then runs its schema migrations. They exit when done; `status` ignores them once they succeed, and `devstack logs <service>` includes them.
+- Each service gets its own database (`keycloak`, `openfga`, `nocodb`) on the writer, owned by the postgres `user`. A one-shot `<service>-db` container creates it if missing before the service starts, and then `openfga-migrate` runs its schema migrations. They exit when done; `status` ignores them once they succeed, and `devstack logs <service>` includes them.
 - Like `replica`, `database` applies only when `up` runs without names: `devstack up keycloak` uses H2. The checklist offers it as a choice under each service.
 - Changing `database` for a running service takes effect only after `devstack down` and `devstack up`. Data is not moved between stores.
 - Changing the postgres credentials after the service's database was created needs `devstack down --volumes`, as for any credential change.

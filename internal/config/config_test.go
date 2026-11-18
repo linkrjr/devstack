@@ -589,7 +589,7 @@ func TestResolveRejectsInvalidDatabases(t *testing.T) {
 	tests := map[string]string{
 		"services:\n  redis:\n    database: postgres\n": "redis: database is not supported (only keycloak, openfga, nocodb)",
 		"services:\n  keycloak:\n    database: mysql\n": `keycloak: unknown database "mysql" (valid: h2, postgres)`,
-		"services:\n  openfga:\n    database: \"\"\n":   `openfga: unknown database "" (valid: memory, postgres)`,
+		"services:\n  openfga:\n    database: \"\"\n":   `openfga: unknown database "" (valid: sqlite, postgres)`,
 	}
 	for body, want := range tests {
 		_, err := Resolve(nil, mustLoad(t, body))
@@ -601,7 +601,7 @@ func TestResolveRejectsInvalidDatabases(t *testing.T) {
 
 func TestMarshalWritesTheDatabaseOnlyWhenItIsNotTheDefault(t *testing.T) {
 	rs, _ := Resolve([]string{"keycloak", "openfga"}, nil)
-	rs[0].Database, rs[1].Database = "postgres", "memory"
+	rs[0].Database, rs[1].Database = "postgres", "sqlite"
 	b, err := Marshal(rs)
 	if err != nil || string(b) != "services:\n  keycloak:\n    database: postgres\n  openfga:\n" {
 		t.Errorf("Marshal = %q, %v", b, err)

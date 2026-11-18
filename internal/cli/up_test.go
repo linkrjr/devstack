@@ -293,7 +293,7 @@ func TestUpFailsBeforeStartingWhenHostIsSetOnAServiceThatIsNotOllama(t *testing.
 func TestUpAddsPostgresSingleNodeWhenAChecklistServiceKeepsItsDataThere(t *testing.T) {
 	call := inProject(t, "")
 	chooseServices = func(io.Writer, map[string]bool) ([]string, map[string][]string, error) {
-		return []string{"keycloak", "openfga"}, map[string][]string{"database:postgres": {"keycloak"}, "database:memory": {"openfga"}}, nil
+		return []string{"keycloak", "openfga"}, map[string][]string{"database:postgres": {"keycloak"}, "database:sqlite": {"openfga"}}, nil
 	}
 	if code, _, errOut := run("up"); code != 0 {
 		t.Fatalf("code=%d stderr=%q", code, errOut)
@@ -301,7 +301,7 @@ func TestUpAddsPostgresSingleNodeWhenAChecklistServiceKeepsItsDataThere(t *testi
 	if got := strings.Join(call.names, ","); got != "postgres,keycloak,openfga" {
 		t.Fatalf("started %q", got)
 	}
-	if call.specs[0].Replica || call.specs[1].Database != "postgres" || call.specs[2].Database != "memory" {
+	if call.specs[0].Replica || call.specs[1].Database != "postgres" || call.specs[2].Database != "sqlite" {
 		t.Errorf("specs = %+v", call.specs)
 	}
 }

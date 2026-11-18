@@ -142,7 +142,7 @@ func (r *Resolved) Expose(project string, proxyPort int) {
 }
 
 // Containers are the containers this selection runs: none on the host.
-// With a database service, the first container gets the database's env and
+// With a database choice, the first container gets the database's env and
 // waits for its setup containers, which follow it.
 func (r Resolved) Containers() []catalog.Container {
 	if r.Host {
@@ -150,7 +150,7 @@ func (r Resolved) Containers() []catalog.Container {
 	}
 	cs := r.Service.Active(r.Replica)
 	db := r.DatabaseService()
-	if db.Service == "" {
+	if len(db.Env) == 0 && len(db.Setup) == 0 {
 		return cs
 	}
 	first := cs[0]

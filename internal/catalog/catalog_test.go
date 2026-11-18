@@ -113,7 +113,7 @@ func TestEveryContainerEnvRendersWithDefaultValues(t *testing.T) {
 }
 
 func TestServicesKeepingDataDeclareAVolume(t *testing.T) {
-	for _, name := range []string{"floci", "postgres", "mysql", "mongodb", "redis", "rabbitmq", "mailpit", "kafka", "forgejo", "ollama", "keycloak", "nocodb"} {
+	for _, name := range []string{"floci", "postgres", "mysql", "mongodb", "redis", "rabbitmq", "mailpit", "kafka", "forgejo", "ollama", "keycloak", "openfga", "nocodb"} {
 		if v := byName(t, name).Containers[0].Volume; v == "" {
 			t.Errorf("%s: no volume, data would not survive down/up", name)
 		}
