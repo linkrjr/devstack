@@ -41,6 +41,26 @@ type Service struct {
 	Cloud string
 	// Regions are the regions floci runs, one container each.
 	Regions []string
+	// Databases are where the service can keep its data, the first (its own
+	// embedded store) being the default; empty when there is no choice.
+	Databases []Database
+}
+
+// Database is one place a service can keep its data.
+type Database struct {
+	// Name is the value of the project config's `database` key.
+	Name string
+	// Label is the checklist's sub-option text.
+	Label string
+	// Service names the catalog service that holds the data, which then
+	// runs in the same stack; empty for the service's own embedded store.
+	// Templates reach it on the stack network through {{.DB.<key>}}.
+	Service string
+	// Env is added to the service's first container.
+	Env []EnvVar
+	// Setup are one-shot containers that prepare the database; the first
+	// container starts once all of them have finished.
+	Setup []Container
 }
 
 // HostMode describes a service running on the host: it starts no container,
@@ -93,6 +113,13 @@ type Container struct {
 	// DockerSocket mounts the host's Docker socket, for emulators that start
 	// containers of their own.
 	DockerSocket bool
+	// OneShot containers run to completion instead of staying up; exiting
+	// with status 0 counts as healthy. Containers that depend on one start
+	// once it has finished.
+	OneShot bool
+	// VersionOf names the service whose version (in the stack, else its
+	// default) tags the image, when it is not the container's own service.
+	VersionOf string
 }
 
 // Route is an HTTP port the shared proxy serves at
@@ -147,8 +174,9 @@ func (c Container) Ref(version string) string {
 }
 
 // Values feeds Detail and EnvVar templates: {{.Host}}, {{.Port.<name>}},
-// {{.Cred.<name>}}, {{.Models}}, {{.Project}} and, once Expose has run,
-// {{.URL.<route>}} and {{.Addr.<route>}}.
+// {{.Cred.<name>}}, {{.Models}}, {{.Project}}, once Expose has run,
+// {{.URL.<route>}} and {{.Addr.<route>}} and, for container env only,
+// {{.DB.<key>}}.
 type Values struct {
 	Host   string
 	Port   map[string]int
@@ -159,6 +187,9 @@ type Values struct {
 	// URL and Addr are each route's base URL and host:port through the proxy.
 	URL  map[string]string
 	Addr map[string]string
+	// DB is the database service's credentials plus "host" and "port", as
+	// reached on the stack network (see Database.Service).
+	DB map[string]string
 }
 
 // Defaults returns the service's default ports and credentials.
@@ -199,10 +230,11 @@ func (s Service) Routes() []Route {
 
 // funcs are available to templates; userinfo percent-escapes credentials
 // so they stay valid inside a URL, json renders a string as a JSON string literal,
-// join joins a string list.
+// join joins a string list, query escapes a URL query value.
 var funcs = template.FuncMap{
 	"join":     strings.Join,
 	"json":     func(s string) (string, error) { b, err := json.Marshal(s); return string(b), err },
+	"query":    url.QueryEscape,
 	"userinfo": func(user, pass string) string { return url.UserPassword(user, pass).String() },
 }
 
@@ -277,6 +309,42 @@ func (s Service) Active(replica bool) []Container {
 	return append([]Container{writer}, reader)
 }
 
+// Every returns every container the service can run, whatever its options.
+func (s Service) Every() []Container {
+	out := s.Active(true)
+	for _, d := range s.Databases {
+		out = append(out, d.Setup...)
+	}
+	return out
+}
+
+// Database returns the named entry of Databases; "" is the default.
+func (s Service) Database(name string) (Database, bool) {
+	for _, d := range s.Databases {
+		if name == "" || d.Name == name {
+			return d, true
+		}
+	}
+	return Database{}, false
+}
+
+// createDatabase is a one-shot container that creates the database db on
+// the stack's postgres unless it exists.
+func createDatabase(db string) Container {
+	return Container{
+		Name: db + "-db", Image: "postgres", VersionOf: "postgres", OneShot: true,
+		Env: []EnvVar{
+			{"PGHOST", "{{.DB.host}}"},
+			{"PGPORT", "{{.DB.port}}"},
+			{"PGUSER", "{{.DB.user}}"},
+			{"PGPASSWORD", "{{.DB.password}}"},
+			{"PGDATABASE", "{{.DB.database}}"},
+		},
+		Entrypoint: []string{"/bin/sh", "-c", `psql -tAc "SELECT 1 FROM pg_database WHERE datname = '` + db + `'" | grep -q 1 || psql -c 'CREATE DATABASE "` + db + `"'`},
+		DependsOn:  []string{"postgres"},
+	}
+}
+
 // ConnectionDetails returns the connection lines for the chosen mode.
 func (s Service) ConnectionDetails(replica bool) []Detail {
 	if replica && s.Replica != nil {
@@ -291,6 +359,12 @@ func (s Service) EnvVars(replica bool) []EnvVar {
 		return append(slices.Clone(s.Env), s.Replica.Env...)
 	}
 	return s.Env
+}
+
+// openfgaDatastore points OpenFGA, and its migration, at the stack's postgres.
+var openfgaDatastore = []EnvVar{
+	{"OPENFGA_DATASTORE_ENGINE", "postgres"},
+	{"OPENFGA_DATASTORE_URI", "postgres://{{userinfo .DB.user .DB.password}}@{{.DB.host}}:{{.DB.port}}/openfga?sslmode=disable"},
 }
 
 // All returns the built-in services in display order. Health checks are
@@ -699,6 +773,129 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 					{"Models", `{{join .Models ", "}}`},
 				},
 				Env: []EnvVar{{"OLLAMA_HOST", "http://{{.Host}}:{{.Port.api}}"}},
+			},
+		},
+		{
+			Name:        "keycloak",
+			Description: "Keycloak identity and access management (OIDC, SAML) in dev mode",
+			Version:     "26.8",
+			Credentials: []Credential{{"user", "admin"}, {"password", "admin"}},
+			Containers: []Container{{
+				Name: "keycloak", Image: "quay.io/keycloak/keycloak",
+				Routes: []Route{{Key: "http", Sub: "keycloak", Port: 8080}},
+				// The image has no curl, so bash asks the management port itself.
+				HealthCheck: []string{"CMD-SHELL", `exec 3<>/dev/tcp/localhost/9000 && printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3 && head -n1 <&3 | grep -q ' 200 '`},
+				Env: []EnvVar{
+					// The admin account is created on the first start only.
+					{"KC_BOOTSTRAP_ADMIN_USERNAME", "{{.Cred.user}}"},
+					{"KC_BOOTSTRAP_ADMIN_PASSWORD", "{{.Cred.password}}"},
+					{"KC_HEALTH_ENABLED", "true"},
+					// Tokens name the host's URL as issuer, also when containers ask
+					// through the proxy on port 80.
+					{"KC_HOSTNAME", "{{.URL.http}}"},
+					{"KC_HOSTNAME_BACKCHANNEL_DYNAMIC", "true"},
+					{"KC_PROXY_HEADERS", "xforwarded"},
+				},
+				// Holds the H2 database.
+				Volume:     "/opt/keycloak/data",
+				Entrypoint: []string{"/opt/keycloak/bin/kc.sh", "start-dev"},
+			}},
+			Connection: []Detail{
+				{"URL", "{{.URL.http}}"},
+				{"Admin console", "{{.URL.http}}/admin ({{.Cred.user}} / {{.Cred.password}})"},
+			},
+			Env: []EnvVar{
+				{"KEYCLOAK_URL", "{{.URL.http}}"},
+				{"KEYCLOAK_ADMIN", "{{.Cred.user}}"},
+				{"KEYCLOAK_ADMIN_PASSWORD", "{{.Cred.password}}"},
+			},
+			Databases: []Database{
+				{Name: "h2", Label: "use the internal H2 database"},
+				{
+					Name: "postgres", Label: "use the PostgreSQL database", Service: "postgres",
+					Env: []EnvVar{
+						{"KC_DB", "postgres"},
+						{"KC_DB_URL_HOST", "{{.DB.host}}"},
+						{"KC_DB_URL_PORT", "{{.DB.port}}"},
+						{"KC_DB_URL_DATABASE", "keycloak"},
+						{"KC_DB_USERNAME", "{{.DB.user}}"},
+						{"KC_DB_PASSWORD", "{{.DB.password}}"},
+					},
+					Setup: []Container{createDatabase("keycloak")},
+				},
+			},
+		},
+		{
+			Name:        "openfga",
+			Description: "OpenFGA fine-grained authorization server, HTTP and gRPC APIs",
+			Version:     "v1.22",
+			Containers: []Container{{
+				Name: "openfga", Image: "openfga/openfga",
+				Routes: []Route{
+					{Key: "api", Sub: "openfga", Port: 8080},
+					{Key: "grpc", Sub: "openfga-grpc", Port: 8081, H2C: true},
+				},
+				HealthCheck: []string{"CMD", "/usr/local/bin/grpc_health_probe", "-addr=localhost:8081"},
+				Env:         []EnvVar{{"OPENFGA_PLAYGROUND_ENABLED", "false"}},
+				Entrypoint:  []string{"/openfga", "run"},
+			}},
+			Connection: []Detail{
+				{"HTTP API", "{{.URL.api}}"},
+				{"gRPC API", "{{.Addr.grpc}}"},
+			},
+			Env: []EnvVar{
+				{"FGA_API_URL", "{{.URL.api}}"},
+				{"FGA_GRPC_ADDR", "{{.Addr.grpc}}"},
+			},
+			Databases: []Database{
+				{Name: "memory", Label: "use the in-memory store (data is lost on restart)"},
+				{
+					Name: "postgres", Label: "use the PostgreSQL database", Service: "postgres",
+					Env: openfgaDatastore,
+					Setup: []Container{
+						createDatabase("openfga"),
+						{
+							Name: "openfga-migrate", Image: "openfga/openfga", OneShot: true,
+							Env:        openfgaDatastore,
+							Entrypoint: []string{"/openfga", "migrate"},
+							DependsOn:  []string{"openfga-db"},
+						},
+					},
+				},
+			},
+		},
+		{
+			Name:        "nocodb",
+			Description: "NocoDB spreadsheet-style database UI with REST APIs",
+			Version:     "2026.10.1",
+			Credentials: []Credential{{"email", "admin@example.com"}, {"password", "Devstack-admin1"}},
+			Containers: []Container{{
+				Name: "nocodb", Image: "nocodb/nocodb",
+				Routes:      []Route{{Key: "ui", Sub: "nocodb", Port: 8080}},
+				HealthCheck: []string{"CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/api/v1/health"},
+				Env: []EnvVar{
+					// The super admin is created on the first start only.
+					{"NC_ADMIN_EMAIL", "{{.Cred.email}}"},
+					{"NC_ADMIN_PASSWORD", "{{.Cred.password}}"},
+					{"NC_PUBLIC_URL", "{{.URL.ui}}"},
+					{"NC_DISABLE_TELE", "true"},
+				},
+				// Holds the SQLite database.
+				Volume: "/usr/app/data",
+			}},
+			Connection: []Detail{
+				{"Web UI", "{{.URL.ui}} ({{.Cred.email}} / {{.Cred.password}})"},
+			},
+			Env: []EnvVar{{"NOCODB_URL", "{{.URL.ui}}"}},
+			Databases: []Database{
+				{Name: "sqlite", Label: "use the internal SQLite database"},
+				{
+					Name: "postgres", Label: "use the PostgreSQL database", Service: "postgres",
+					Env: []EnvVar{
+						{"NC_DB", "pg://{{.DB.host}}:{{.DB.port}}?u={{query .DB.user}}&p={{query .DB.password}}&d=nocodb"},
+					},
+					Setup: []Container{createDatabase("nocodb")},
+				},
 			},
 		},
 	}

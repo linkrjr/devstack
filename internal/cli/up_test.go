@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/linkrjr/infrastructure/internal/config"
+	"github.com/linkrjr/infrastructure/internal/stack"
 )
 
 type startCall struct {
@@ -30,8 +31,9 @@ func inProject(t *testing.T, cfg string) *startCall {
 		}
 	}
 	call := &startCall{}
-	oldDocker, oldStart, oldChoose := checkDocker, startStack, chooseServices
-	chooseServices = func(io.Writer) ([]string, map[string][]string, error) {
+	oldDocker, oldStart, oldChoose, oldContainers := checkDocker, startStack, chooseServices, containers
+	containers = func(context.Context, string) ([]stack.Container, error) { return nil, nil }
+	chooseServices = func(io.Writer, map[string]bool) ([]string, map[string][]string, error) {
 		t.Fatal("test reached the real chooser; stub chooseServices")
 		return nil, nil, nil
 	}
@@ -43,7 +45,9 @@ func inProject(t *testing.T, cfg string) *startCall {
 		}
 		return nil
 	}
-	t.Cleanup(func() { checkDocker, startStack, chooseServices = oldDocker, oldStart, oldChoose })
+	t.Cleanup(func() {
+		checkDocker, startStack, chooseServices, containers = oldDocker, oldStart, oldChoose, oldContainers
+	})
 	return call
 }
 
@@ -140,7 +144,9 @@ func TestUpPassesTheTimeoutWithADefaultOf120Seconds(t *testing.T) {
 
 func TestUpWithNoNamesAndNoConfigAsksTheChooserAndStartsWhatItReturns(t *testing.T) {
 	call := inProject(t, "")
-	chooseServices = func(io.Writer) ([]string, map[string][]string, error) { return []string{"vault"}, nil, nil }
+	chooseServices = func(io.Writer, map[string]bool) ([]string, map[string][]string, error) {
+		return []string{"vault"}, nil, nil
+	}
 	if code, _, errOut := run("up"); code != 0 {
 		t.Fatalf("code=%d stderr=%q", code, errOut)
 	}
@@ -151,7 +157,7 @@ func TestUpWithNoNamesAndNoConfigAsksTheChooserAndStartsWhatItReturns(t *testing
 
 func TestUpStartsChecklistServicesAsReplicasOnlyWhenTheSubOptionIsTicked(t *testing.T) {
 	call := inProject(t, "")
-	chooseServices = func(io.Writer) ([]string, map[string][]string, error) {
+	chooseServices = func(io.Writer, map[string]bool) ([]string, map[string][]string, error) {
 		return []string{"postgres", "redis"}, map[string][]string{"replica": {"postgres"}}, nil
 	}
 	if code, _, errOut := run("up"); code != 0 {
@@ -166,7 +172,7 @@ func TestUpStartsChecklistServicesAsReplicasOnlyWhenTheSubOptionIsTicked(t *test
 
 func TestUpRunsOllamaOnTheHostOnlyWhenTheChecklistSubOptionIsTicked(t *testing.T) {
 	call := inProject(t, "")
-	chooseServices = func(io.Writer) ([]string, map[string][]string, error) {
+	chooseServices = func(io.Writer, map[string]bool) ([]string, map[string][]string, error) {
 		return []string{"ollama", "redis"}, map[string][]string{"host": {"ollama"}}, nil
 	}
 	if code, _, errOut := run("up"); code != 0 {
@@ -189,7 +195,7 @@ func TestUpWithNamesOnTheCommandLineStaysSingleNode(t *testing.T) {
 
 func TestUpSaysNothingWasStartedWhenTheChooserReturnsNothing(t *testing.T) {
 	call := inProject(t, "")
-	chooseServices = func(io.Writer) ([]string, map[string][]string, error) { return nil, nil, nil }
+	chooseServices = func(io.Writer, map[string]bool) ([]string, map[string][]string, error) { return nil, nil, nil }
 	code, out, _ := run("up")
 	if code != 0 || call.names != nil || !strings.Contains(out, "nothing started") {
 		t.Errorf("code=%d started=%v stdout=%q", code, call.names, out)
@@ -281,5 +287,53 @@ func TestUpFailsBeforeStartingWhenHostIsSetOnAServiceThatIsNotOllama(t *testing.
 	code, _, errOut := run("up")
 	if code == 0 || len(call.names) != 0 || !strings.Contains(errOut, "devstack:") || !strings.Contains(errOut, "redis") {
 		t.Errorf("code=%d started=%v stderr=%q", code, call.names, errOut)
+	}
+}
+
+func TestUpAddsPostgresSingleNodeWhenAChecklistServiceKeepsItsDataThere(t *testing.T) {
+	call := inProject(t, "")
+	chooseServices = func(io.Writer, map[string]bool) ([]string, map[string][]string, error) {
+		return []string{"keycloak", "openfga"}, map[string][]string{"database:postgres": {"keycloak"}, "database:memory": {"openfga"}}, nil
+	}
+	if code, _, errOut := run("up"); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	if got := strings.Join(call.names, ","); got != "postgres,keycloak,openfga" {
+		t.Fatalf("started %q", got)
+	}
+	if call.specs[0].Replica || call.specs[1].Database != "postgres" || call.specs[2].Database != "memory" {
+		t.Errorf("specs = %+v", call.specs)
+	}
+}
+
+func TestUpUsesTheRunningPostgresAsItIsWhenOnlyAddedForItsData(t *testing.T) {
+	call := inProject(t, "services:\n  keycloak:\n    database: postgres\n")
+	containers = func(context.Context, string) ([]stack.Container, error) {
+		return []stack.Container{{Service: "postgres", State: "running", Health: "healthy"}, {Service: "postgres-reader", State: "running", Health: "healthy"}}, nil
+	}
+	old := settingsOf
+	settingsOf = func(context.Context, string) (map[string]stack.Settings, error) {
+		return map[string]stack.Settings{"postgres": {Version: "17", Credentials: map[string]string{"password": "secret"}}}, nil
+	}
+	t.Cleanup(func() { settingsOf = old })
+	if code, _, errOut := run("up"); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	pg := call.specs[0]
+	if pg.Service.Name != "postgres" || !pg.Replica || pg.Version != "17" || pg.Values.Cred["password"] != "secret" {
+		t.Errorf("postgres = %+v; want the running replicated one", pg)
+	}
+}
+
+func TestUpKeepsAListedPostgresAsTheConfigFileSaysEvenWhenRunning(t *testing.T) {
+	call := inProject(t, "services:\n  postgres:\n  keycloak:\n    database: postgres\n")
+	containers = func(context.Context, string) ([]stack.Container, error) {
+		return []stack.Container{{Service: "postgres", State: "running", Health: "healthy"}, {Service: "postgres-reader", State: "running", Health: "healthy"}}, nil
+	}
+	if code, _, errOut := run("up"); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	if call.specs[0].Replica {
+		t.Errorf("postgres replicating; the file does not ask for it")
 	}
 }

@@ -19,12 +19,12 @@ func TestContainersParsesOneRecordPerLineOfComposePs(t *testing.T) {
 	var c call
 	s := Stack{Name: "p", run: outputting(
 		`{"Service":"postgres","State":"running","Health":"healthy","Name":"p-postgres-1"}`+"\n"+
-			`{"Service":"kibana","State":"exited","Health":""}`+"\n", &c)}
+			`{"Service":"kibana","State":"exited","Health":"","ExitCode":1}`+"\n", &c)}
 	got, err := s.Containers(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Container{{"postgres", "running", "healthy"}, {"kibana", "exited", ""}}
+	want := []Container{{"postgres", "running", "healthy", 0}, {"kibana", "exited", "", 1}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}

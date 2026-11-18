@@ -250,6 +250,12 @@ func containerStates(sp config.Resolved, cs []Container, composeFinished bool) [
 		got, ok := byName[c.Name]
 		st := "healthy"
 		switch {
+		case c.OneShot && ok && got.State == "exited":
+			if got.ExitCode != 0 {
+				st = "unhealthy"
+			}
+		case c.OneShot:
+			st = "starting"
 		case ok && got.Health == "unhealthy", ok && composeFinished && got.State != "running" && got.State != "created":
 			st = "unhealthy"
 		case !ok || got.State != "running" || got.Health != "healthy":
@@ -313,7 +319,7 @@ func checkNoHostContainers(specs []config.Resolved, existing map[string]bool) er
 		if !sp.Host {
 			continue
 		}
-		for _, c := range sp.Service.Active(true) {
+		for _, c := range sp.Service.Every() {
 			if _, ok := existing[c.Name]; ok {
 				return fmt.Errorf("%s: a container for it exists but devstack.yaml runs it on the host: run `devstack down` first", sp.Service.Name)
 			}

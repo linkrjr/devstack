@@ -53,6 +53,8 @@ type Override struct {
 	Cloud       *string   `yaml:"cloud"`
 	MultiRegion yaml.Node `yaml:"multi_region"`
 	Regions     []string  `yaml:"regions"`
+	// Database picks one of catalog.Service.Databases by name.
+	Database *string `yaml:"database"`
 }
 
 // models returns the configured model names and whether the key was written.
@@ -115,6 +117,10 @@ type Resolved struct {
 	// them (see catalog.Floci).
 	Regions     []string
 	MultiRegion bool
+	// Database names the catalog.Service.Databases entry the service keeps
+	// its data in; empty is the default. Like Replica, Resolve sets it only
+	// for services selected by the config file.
+	Database string
 }
 
 // SetFloci rebuilds a floci selection for cloud and regions (nil means the
@@ -136,11 +142,32 @@ func (r *Resolved) Expose(project string, proxyPort int) {
 }
 
 // Containers are the containers this selection runs: none on the host.
+// With a database service, the first container gets the database's env and
+// waits for its setup containers, which follow it.
 func (r Resolved) Containers() []catalog.Container {
 	if r.Host {
 		return nil
 	}
-	return r.Service.Active(r.Replica)
+	cs := r.Service.Active(r.Replica)
+	db := r.DatabaseService()
+	if db.Service == "" {
+		return cs
+	}
+	first := cs[0]
+	first.Env = append(slices.Clone(first.Env), db.Env...)
+	first.DependsOn = slices.Clone(first.DependsOn)
+	for _, c := range db.Setup {
+		first.DependsOn = append(first.DependsOn, c.Name)
+	}
+	out := append([]catalog.Container{first}, cs[1:]...)
+	return append(out, db.Setup...)
+}
+
+// DatabaseService is the chosen entry of Service.Databases (zero when the
+// service has no choice).
+func (r Resolved) DatabaseService() catalog.Database {
+	db, _ := r.Service.Database(r.Database)
+	return db
 }
 
 // Connection are the connection details this selection shows.
@@ -234,9 +261,38 @@ func Resolve(args []string, f *File) ([]Resolved, error) {
 		if names, set, _ := o.models(); set {
 			r.Values.Models = unique(names)
 		}
+		if o.Database != nil && fromFile {
+			r.Database = *o.Database
+		}
 		out = append(out, r)
 	}
-	return out, nil
+	return AddDatabases(out, f), nil
+}
+
+// AddDatabases adds, in catalog order, each database service that a service
+// of rs keeps its data in but rs does not select. It runs single node with
+// the config file's other overrides.
+func AddDatabases(rs []Resolved, f *File) []Resolved {
+	var missing []string
+	for _, r := range rs {
+		db := r.DatabaseService().Service
+		if db != "" && !slices.ContainsFunc(rs, func(o Resolved) bool { return o.Service.Name == db }) && !slices.Contains(missing, db) {
+			missing = append(missing, db)
+		}
+	}
+	if len(missing) == 0 {
+		return rs
+	}
+	added, _ := Resolve(missing, f) // f was validated, and database services keep no data elsewhere
+	var out []Resolved
+	for _, s := range catalog.All() {
+		for _, r := range append(rs, added...) {
+			if r.Service.Name == s.Name {
+				out = append(out, r)
+			}
+		}
+	}
+	return out
 }
 
 func checkKnown(names []string) error {
@@ -279,7 +335,7 @@ func (f *File) validate() error {
 
 // minPasswordLen is the shortest password a service accepts; shorter ones
 // make it fail to start with no hint of the cause.
-var minPasswordLen = map[string]int{"elk": 6, "forgejo": 8}
+var minPasswordLen = map[string]int{"elk": 6, "forgejo": 8, "nocodb": 8}
 
 func (o Override) validate(s catalog.Service) error {
 	name := s.Name
@@ -303,6 +359,18 @@ func (o Override) validate(s catalog.Service) error {
 		return fmt.Errorf("%s: host is not supported (only %s)", name, servicesWith(func(s catalog.Service) bool { return s.Host != nil }))
 	} else if err != nil {
 		return fmt.Errorf("%s: host must be true or false", name)
+	}
+	if o.Database != nil {
+		if len(s.Databases) == 0 {
+			return fmt.Errorf("%s: database is not supported (only %s)", name, servicesWith(func(s catalog.Service) bool { return len(s.Databases) > 0 }))
+		}
+		if _, ok := s.Database(*o.Database); !ok || *o.Database == "" {
+			var valid []string
+			for _, d := range s.Databases {
+				valid = append(valid, d.Name)
+			}
+			return fmt.Errorf("%s: unknown database %q (valid: %s)", name, *o.Database, strings.Join(valid, ", "))
+		}
 	}
 	if models, set, err := o.models(); set {
 		switch {
@@ -438,6 +506,7 @@ type written struct {
 	Replica     bool              `yaml:"replica,omitempty"`
 	Host        bool              `yaml:"host,omitempty"`
 	Models      []string          `yaml:"models,omitempty"`
+	Database    string            `yaml:"database,omitempty"`
 }
 
 // Marshal returns the devstack.yaml that starts rs again, in the order
@@ -458,6 +527,9 @@ func Marshal(rs []Resolved) ([]byte, error) {
 		}
 		if r.Version != r.Service.Version {
 			w.Version = r.Version
+		}
+		if r.Database != "" && r.Database != r.Service.Databases[0].Name {
+			w.Database = r.Database
 		}
 		for k, v := range r.Values.Port {
 			if v != d.Port[k] {

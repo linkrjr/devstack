@@ -150,15 +150,21 @@ func hostState(r config.Resolved) string {
 
 // serviceStates folds container states into one state per catalog service:
 // running, starting, unhealthy or stopped. Containers that belong to no
-// catalog service are ignored.
+// catalog service, and one-shot containers that finished, are ignored.
 func serviceStates(cs []stack.Container) map[string]string {
 	owner := containerOwners(cs)
+	oneShot := map[string]bool{}
+	for _, s := range catalog.All() {
+		for _, c := range s.Every() {
+			oneShot[c.Name] = c.OneShot
+		}
+	}
 	// running, starting, unhealthy, stopped counts per service.
 	type tally struct{ running, starting, unhealthy, stopped int }
 	tallies := map[string]*tally{}
 	for _, c := range cs {
 		name, ok := owner[c.Service]
-		if !ok {
+		if !ok || (oneShot[c.Service] && c.State == "exited" && c.ExitCode == 0) {
 			continue
 		}
 		t := tallies[name]
@@ -201,7 +207,7 @@ func serviceStates(cs []stack.Container) map[string]string {
 func containerOwners(cs []stack.Container) map[string]string {
 	owner := map[string]string{}
 	for _, s := range catalog.All() {
-		for _, c := range s.Active(true) {
+		for _, c := range s.Every() {
 			owner[c.Name] = s.Name
 		}
 	}
@@ -296,10 +302,11 @@ func logs(args []string, stdout io.Writer) error {
 	var containerNames []string
 	owner := containerOwners(cs)
 	for _, s := range svcs {
-		for _, c := range s.Service.Active(true) {
-			// A reader exists only in projects started with replication, and
-			// floci's containers are named after the regions it runs.
-			if (c.Role != "reader" && s.Service.Cloud == "") || hasContainers(cs, []string{c.Name}) {
+		for _, c := range s.Service.Every() {
+			// A reader exists only in projects started with replication, a
+			// one-shot only with its database option, and floci's containers
+			// are named after the regions it runs.
+			if (c.Role != "reader" && !c.OneShot && s.Service.Cloud == "") || hasContainers(cs, []string{c.Name}) {
 				containerNames = append(containerNames, c.Name)
 			}
 		}

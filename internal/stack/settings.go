@@ -23,6 +23,8 @@ type Settings struct {
 	Cloud       string   `json:"cloud,omitempty"`
 	Regions     []string `json:"regions,omitempty"`
 	MultiRegion bool     `json:"multi_region,omitempty"`
+	// Database is config.Resolved.Database.
+	Database string `json:"database,omitempty"`
 }
 
 // Settings returns the settings recorded on the project's containers, keyed

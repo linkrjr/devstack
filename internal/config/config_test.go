@@ -550,3 +550,69 @@ func TestResolvedShowsHostConnectionDetailsForHostOllama(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveKeepsAServiceInItsEmbeddedDatabaseByDefault(t *testing.T) {
+	got, err := Resolve(nil, mustLoad(t, "services:\n  keycloak:\n"))
+	if err != nil || len(got) != 1 || got[0].Database != "" || got[0].DatabaseService().Name != "h2" {
+		t.Fatalf("Resolve = %+v, %v", got, err)
+	}
+}
+
+func TestResolveAddsPostgresSingleNodeForAServiceKeepingItsDataThere(t *testing.T) {
+	got, err := Resolve(nil, mustLoad(t, "services:\n  nocodb:\n    database: postgres\n  keycloak:\n    database: postgres\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(names(got), []string{"postgres", "keycloak", "nocodb"}) || got[0].Replica {
+		t.Errorf("Resolve = %v (postgres replica %v); want postgres added once, single node", names(got), got[0].Replica)
+	}
+}
+
+func TestAServiceInPostgresWaitsForItsDatabaseToBeCreated(t *testing.T) {
+	got, _ := Resolve(nil, mustLoad(t, "services:\n  keycloak:\n    database: postgres\n"))
+	if got[1].DatabaseService().Service != "postgres" {
+		t.Fatalf("keycloak database = %+v", got[1].DatabaseService())
+	}
+	if cs := got[1].Containers(); len(cs) != 2 || cs[1].Name != "keycloak-db" || !slices.Contains(cs[0].DependsOn, "keycloak-db") {
+		t.Errorf("containers = %+v; want keycloak waiting for keycloak-db", cs)
+	}
+}
+
+func TestResolveKeepsServicesNamedOnTheCommandLineInTheirEmbeddedDatabase(t *testing.T) {
+	got, err := Resolve([]string{"keycloak"}, mustLoad(t, "services:\n  keycloak:\n    database: postgres\n"))
+	if err != nil || !reflect.DeepEqual(names(got), []string{"keycloak"}) || got[0].Database != "" {
+		t.Fatalf("Resolve = %v, %v", names(got), err)
+	}
+}
+
+func TestResolveRejectsInvalidDatabases(t *testing.T) {
+	tests := map[string]string{
+		"services:\n  redis:\n    database: postgres\n": "redis: database is not supported (only keycloak, openfga, nocodb)",
+		"services:\n  keycloak:\n    database: mysql\n": `keycloak: unknown database "mysql" (valid: h2, postgres)`,
+		"services:\n  openfga:\n    database: \"\"\n":   `openfga: unknown database "" (valid: memory, postgres)`,
+	}
+	for body, want := range tests {
+		_, err := Resolve(nil, mustLoad(t, body))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: err = %v, want %q", body, err, want)
+		}
+	}
+}
+
+func TestMarshalWritesTheDatabaseOnlyWhenItIsNotTheDefault(t *testing.T) {
+	rs, _ := Resolve([]string{"keycloak", "openfga"}, nil)
+	rs[0].Database, rs[1].Database = "postgres", "memory"
+	b, err := Marshal(rs)
+	if err != nil || string(b) != "services:\n  keycloak:\n    database: postgres\n  openfga:\n" {
+		t.Errorf("Marshal = %q, %v", b, err)
+	}
+}
+
+func mustLoad(t *testing.T, body string) *File {
+	t.Helper()
+	f, err := Load(writeConfig(t, body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}

@@ -275,3 +275,74 @@ func TestDefinitionRecordsTheEffectiveSettingsInALabelOfEveryContainer(t *testin
 		}
 	}
 }
+
+// withDatabase is the named service, exposed through the proxy, keeping its
+// data in db ("" for the default).
+func withDatabase(t *testing.T, name, db string) config.Resolved {
+	sp := spec(t, name)
+	sp.Database = db
+	sp.Expose("p", 80)
+	return sp
+}
+
+func TestDefinitionPointsAServiceAtThePostgresOfTheStack(t *testing.T) {
+	pg := spec(t, "postgres")
+	pg.Values.Cred["password"] = "p@ss"
+	f := definition(t, "p", pg, withDatabase(t, "keycloak", "postgres"))
+	kc := f.Services["keycloak"]
+	for k, want := range map[string]string{"KC_DB": "postgres", "KC_DB_URL_HOST": "postgres", "KC_DB_URL_PORT": "5432", "KC_DB_URL_DATABASE": "keycloak", "KC_DB_PASSWORD": "p@ss"} {
+		if kc.Environment[k] != want {
+			t.Errorf("%s = %q, want %q", k, kc.Environment[k], want)
+		}
+	}
+	if kc.DependsOn["keycloak-db"].Condition != "service_completed_successfully" {
+		t.Errorf("keycloak depends_on = %v", kc.DependsOn)
+	}
+	setup := f.Services["keycloak-db"]
+	if setup.Image != "postgres:18" || setup.DependsOn["postgres"].Condition != "service_healthy" || setup.Healthcheck.Test != nil {
+		t.Errorf("keycloak-db = %+v", setup)
+	}
+}
+
+func TestDefinitionTagsTheDatabaseSetupWithThePostgresVersionOfTheStack(t *testing.T) {
+	pg := spec(t, "postgres")
+	pg.Version = "16"
+	if img := definition(t, "p", pg, withDatabase(t, "nocodb", "postgres")).Services["nocodb-db"].Image; img != "postgres:16" {
+		t.Errorf("image = %q", img)
+	}
+}
+
+func TestDefinitionMigratesOpenFGAAfterCreatingItsDatabase(t *testing.T) {
+	f := definition(t, "p", spec(t, "postgres"), withDatabase(t, "openfga", "postgres"))
+	m := f.Services["openfga-migrate"]
+	if m.Image != "openfga/openfga:v1.22" || m.DependsOn["openfga-db"].Condition != "service_completed_successfully" ||
+		!strings.Contains(m.Environment["OPENFGA_DATASTORE_URI"], "@postgres:5432/openfga") {
+		t.Errorf("openfga-migrate = %+v", m)
+	}
+	if deps := f.Services["openfga"].DependsOn; len(deps) != 2 {
+		t.Errorf("openfga depends_on = %v", deps)
+	}
+}
+
+func TestDefinitionEscapesPostgresCredentialsInNocoDBsConnection(t *testing.T) {
+	pg := spec(t, "postgres")
+	pg.Values.Cred["password"] = "a&b=c"
+	got := definition(t, "p", pg, withDatabase(t, "nocodb", "postgres")).Services["nocodb"].Environment["NC_DB"]
+	if got != "pg://postgres:5432?u=postgres&p=a%26b%3Dc&d=nocodb" {
+		t.Errorf("NC_DB = %q", got)
+	}
+}
+
+func TestDefinitionFailsWhenTheDatabaseServiceIsMissing(t *testing.T) {
+	_, err := Definition("p", []config.Resolved{withDatabase(t, "keycloak", "postgres")})
+	if err == nil || !strings.Contains(err.Error(), "keycloak: keeps its data in postgres") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestDefinitionLeavesAnEmbeddedDatabaseServiceAlone(t *testing.T) {
+	f := definition(t, "p", withDatabase(t, "keycloak", ""))
+	if len(f.Services) != 1 || f.Services["keycloak"].Environment["KC_DB"] != "" {
+		t.Errorf("services = %+v", f.Services)
+	}
+}

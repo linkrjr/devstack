@@ -13,11 +13,13 @@ import (
 // Container is one container of the project as reported by `compose ps`.
 // Service is the Compose service name (a catalog container name), State is
 // Docker's ("running", "exited", ...) and Health is "healthy", "unhealthy",
-// "starting" or "" when the container has no health check result.
+// "starting" or "" when the container has no health check result. ExitCode
+// is the exit status of a container that has exited.
 type Container struct {
-	Service string `json:"Service"`
-	State   string `json:"State"`
-	Health  string `json:"Health"`
+	Service  string `json:"Service"`
+	State    string `json:"State"`
+	Health   string `json:"Health"`
+	ExitCode int    `json:"ExitCode"`
 }
 
 // Containers lists every container of the project, stopped ones included.

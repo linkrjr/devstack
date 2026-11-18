@@ -699,3 +699,22 @@ func TestUpWithHostOllamaDoesNotCheckThatItsAPIPortIsFree(t *testing.T) {
 		t.Errorf("the host Ollama's own port was reported as a conflict: %v", err)
 	}
 }
+
+func TestAOneShotCountsAsHealthyOnceItExitedCleanly(t *testing.T) {
+	sp := spec(t, "keycloak")
+	sp.Database = "postgres"
+	running := Container{Service: "keycloak", State: "running", Health: "healthy"}
+	cases := []struct {
+		setup Container
+		want  string
+	}{
+		{Container{Service: "keycloak-db", State: "running"}, "starting"},
+		{Container{Service: "keycloak-db", State: "exited", ExitCode: 0}, "healthy"},
+		{Container{Service: "keycloak-db", State: "exited", ExitCode: 1}, "unhealthy"},
+	}
+	for _, c := range cases {
+		if got := serviceStates([]config.Resolved{sp}, []Container{running, c.setup}, true)["keycloak"]; got != c.want {
+			t.Errorf("setup %+v: state %q, want %q", c.setup, got, c.want)
+		}
+	}
+}
