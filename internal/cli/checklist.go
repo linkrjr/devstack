@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"golang.org/x/term"
@@ -15,8 +16,12 @@ import (
 // subOption is a choice shown under a service once the service is checked.
 // key groups the services that ticked it in the map interactiveChoose returns.
 // Options sharing a group are radio buttons: exactly one is ticked, the
-// first when the service is checked.
-type subOption struct{ key, label, group string }
+// first when the service is checked. Ticking an option with needs checks
+// that service too, unless it is already running.
+type subOption struct{ key, label, group, needs string }
+
+// databaseKey is the sub-option key of a service's database choice.
+func databaseKey(name string) string { return "database:" + name }
 
 // cloudKey is the sub-option key of floci's cloud choice.
 func cloudKey(cloud string) string { return "cloud:" + cloud }
@@ -26,7 +31,7 @@ func subOptions(s catalog.Service) []subOption {
 	var subs []subOption
 	if s.Cloud != "" {
 		for _, c := range catalog.Clouds() {
-			subs = append(subs, subOption{cloudKey(c.Name), c.Label, "cloud"})
+			subs = append(subs, subOption{key: cloudKey(c.Name), label: c.Label, group: "cloud"})
 		}
 		subs = append(subs, subOption{key: "multi_region", label: "run two regions"})
 	}
@@ -36,14 +41,17 @@ func subOptions(s catalog.Service) []subOption {
 	if s.Host != nil {
 		subs = append(subs, subOption{key: "host", label: "use " + strings.ToUpper(s.Name[:1]) + s.Name[1:] + " running on the host"})
 	}
+	for _, d := range s.Databases {
+		subs = append(subs, subOption{databaseKey(d.Name), d.Label, "database", d.Service})
+	}
 	return subs
 }
 
 // interactiveChoose shows the catalog as a checklist with sub-options under
 // each checked service. It returns the checked names and, per sub-option key,
 // the services that ticked it; no names (cancel or nothing checked) means
-// start nothing.
-func interactiveChoose(in *os.File, out io.Writer) (names []string, subs map[string][]string, err error) {
+// start nothing. running names the services the project already runs.
+func interactiveChoose(in *os.File, out io.Writer, running map[string]bool) (names []string, subs map[string][]string, err error) {
 	fd := int(in.Fd())
 	if !term.IsTerminal(fd) {
 		return nil, nil, errors.New("no services given and no devstack.yaml found, and stdin is not a terminal: run `devstack up <service>...` (see `devstack list`) or add a devstack.yaml")
@@ -57,7 +65,7 @@ func interactiveChoose(in *os.File, out io.Writer) (names []string, subs map[str
 	if err != nil || width <= 0 {
 		width = 80
 	}
-	return runChecklist(in, out, catalog.All(), width)
+	return runChecklist(in, out, catalog.All(), width, running)
 }
 
 // fit cuts s to fewer than width columns so a row never wraps and the in-place
@@ -92,10 +100,24 @@ func visibleRows(svcs []catalog.Service, checked []bool) []row {
 // runChecklist reads keys from in: up/down move, space toggles, enter
 // confirms, Esc or Ctrl-C cancels. Output assumes a raw terminal (\r\n).
 // Sub-options are cursor stops under a checked service; unchecking the service
-// hides them and clears their ticks.
-func runChecklist(in io.Reader, out io.Writer, svcs []catalog.Service, width int) ([]string, map[string][]string, error) {
+// hides them and clears their ticks. A sub-option that needs a service not in
+// running checks that service.
+func runChecklist(in io.Reader, out io.Writer, svcs []catalog.Service, width int, running map[string]bool) ([]string, map[string][]string, error) {
 	checked := make([]bool, len(svcs))
 	ticked := map[[2]string]bool{} // {service, sub key}
+	// toggle checks or unchecks service i; unchecking clears its sub-option
+	// ticks, and checking ticks the first option of each group.
+	toggle := func(i int) {
+		checked[i] = !checked[i]
+		groups := map[string]bool{}
+		for _, o := range subOptions(svcs[i]) {
+			delete(ticked, [2]string{svcs[i].Name, o.key})
+			if checked[i] && o.group != "" && !groups[o.group] {
+				groups[o.group] = true
+				ticked[[2]string{svcs[i].Name, o.key}] = true
+			}
+		}
+	}
 	cursor, drawn, buf := 0, 0, make([]byte, 64)
 	fmt.Fprint(out, fit("Select services (up/down move, space toggles, enter confirms, esc cancels)", width), "\r\n")
 	for {
@@ -156,20 +178,16 @@ func runChecklist(in io.Reader, out io.Writer, svcs []catalog.Service, width int
 						}
 					}
 					ticked[key] = true
+					if j := slices.IndexFunc(svcs, func(s catalog.Service) bool { return s.Name == r.sub.needs }); j >= 0 && !checked[j] && !running[r.sub.needs] {
+						toggle(j)
+						// Rows above may have appeared; stay on the ticked option.
+						rows = visibleRows(svcs, checked)
+						cursor = slices.IndexFunc(rows, func(o row) bool { return o.svc == r.svc && o.sub != nil && o.sub.key == r.sub.key })
+					}
 					break
 				}
-				checked[r.svc] = !checked[r.svc]
-				// The cursor is on the parent, so it stays valid when the sub-rows
-				// hide; unchecking also clears their ticks, and checking ticks the
-				// first option of each group.
-				groups := map[string]bool{}
-				for _, o := range subOptions(svcs[r.svc]) {
-					delete(ticked, [2]string{svcs[r.svc].Name, o.key})
-					if checked[r.svc] && o.group != "" && !groups[o.group] {
-						groups[o.group] = true
-						ticked[[2]string{svcs[r.svc].Name, o.key}] = true
-					}
-				}
+				// The cursor is on the parent, so it stays valid when the sub-rows hide.
+				toggle(r.svc)
 				rows = visibleRows(svcs, checked)
 			case k[0] == '\r' || k[0] == '\n':
 				var names []string

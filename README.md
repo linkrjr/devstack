@@ -46,7 +46,7 @@ Every error exits with status 1 and a `devstack:` message.
 2. Otherwise, services listed in `devstack.yaml` in the current folder. The file is not searched for in parent folders.
 3. Otherwise, an interactive checklist. Up and down arrows move, space toggles, enter confirms, and Esc or Ctrl-C cancels. Confirming with nothing checked starts nothing. The checklist needs a terminal on stdin.
 
-   Checking `postgres` or `mysql` shows an indented `setup read-write replication` row right under it. The row is a cursor stop, and space ticks it. Checking `ollama` shows `use Ollama running on the host` (see [Ollama on the host](#ollama-on-the-host)). Checking `floci` shows `(x) AWS`, `( ) GCP` and `( ) Azure`, of which exactly one is picked (AWS at first, space picks another), and `[ ] run two regions` (see [Cloud emulator: floci](#cloud-emulator-floci)). Unchecking the service hides the rows and clears the ticks. Ticked rows apply as soon as you confirm, with no further questions.
+   Checking `postgres` or `mysql` shows an indented `setup read-write replication` row right under it. The row is a cursor stop, and space ticks it. Checking `ollama` shows `use Ollama running on the host` (see [Ollama on the host](#ollama-on-the-host)). Checking `floci` shows `(x) AWS`, `( ) GCP` and `( ) Azure`, of which exactly one is picked (AWS at first, space picks another), and `[ ] run two regions` (see [Cloud emulator: floci](#cloud-emulator-floci)). Checking `keycloak`, `openfga` or `nocodb` shows a choice between its own store (picked at first) and `( ) use the PostgreSQL database`; picking PostgreSQL also checks `postgres`, without replication, unless it is checked already or the project already runs it (see [Service databases](#service-databases)). Unchecking the service hides the rows and clears the ticks. Ticked rows apply as soon as you confirm, with no further questions.
 
 If `devstack.yaml` exists but lists no services, `up` fails instead of showing the checklist.
 
@@ -80,11 +80,12 @@ services:
 
 - `services` names catalog services. A service with no settings can be written as `redis:` with nothing after it.
 - Each service accepts `version`, `ports` and `credentials`. Port and credential keys are the names in the table below. Quote versions so YAML reads them as text.
-- `replica` is accepted only by `postgres` and `mysql`, `models` and `host` only by `ollama`, and `cloud`, `multi_region` and `regions` only by `floci`. See [Read replicas](#read-replicas), [Ollama models](#ollama-models), [Ollama on the host](#ollama-on-the-host) and [Cloud emulator: floci](#cloud-emulator-floci).
+- `replica` is accepted only by `postgres` and `mysql`, `models` and `host` only by `ollama`, `cloud`, `multi_region` and `regions` only by `floci`, and `database` only by `keycloak`, `openfga` and `nocodb`. See [Read replicas](#read-replicas), [Ollama models](#ollama-models), [Ollama on the host](#ollama-on-the-host), [Cloud emulator: floci](#cloud-emulator-floci) and [Service databases](#service-databases).
 - Unknown keys, bad YAML, more than one YAML document, unknown services, unknown port or credential names, empty values, and out-of-range ports (1-65535) fail the command before anything starts.
 - `elk`: the `user` credential cannot be overridden. The `password` must be at least 6 characters and contain no whitespace.
 - `forgejo`: the `password` must be at least 8 characters.
 - `mysql`: the `user` credential is always `root` and cannot be overridden.
+- `nocodb`: the `password` must be at least 8 characters.
 
 ### Saving the running stack
 
@@ -92,6 +93,7 @@ services:
 
 - `version`, `ports` and `credentials` are listed only where they differ from the catalog defaults. A service that uses only defaults is written as `name:`.
 - `replica: true` is set for a service that runs a reader.
+- `database` is set for `keycloak`, `openfga` and `nocodb` when they were started with a database other than their own.
 - `floci` gets the `cloud`, `regions` and `multi_region` it was started with, each only where it differs from the default.
 - `models` lists the models the project's Ollama has now. While the `ollama` container is still starting or unhealthy it cannot be asked, so `models` stays as the existing `devstack.yaml` (or the default) has it. A config cannot express an empty list, so an Ollama with no models gets no `models` key, and a later `up` pulls the default model.
 - `host: true` is set for `ollama` when the existing `devstack.yaml` already sets it, there is no `ollama` container, and the host Ollama answers on the `api` port. Its `models` come from the host Ollama. A host Ollama that does not answer is left out of the file.
@@ -122,6 +124,9 @@ Default host ports are published on `127.0.0.1` only. HTTP ports publish no host
 | `kafka` | 4.2.2 | broker: 9092 | none | none | yes |
 | `forgejo` | 17 | ssh: 2222 | `forgejo` | `user`=devstack, `password`=devstack-admin | yes |
 | `ollama` | 0.40.13 | api: 11434 (with `host` only) | `ollama` | none | yes |
+| `keycloak` | 26.8 | none | `keycloak` | `user`=admin, `password`=admin | yes (H2 or postgres) |
+| `openfga` | v1.22 | none | `openfga` (HTTP), `openfga-grpc` (gRPC) | none | yes (SQLite or postgres) |
+| `nocodb` | 2026.10.1 | none | `nocodb` | `email`=admin@example.com, `password`=Devstack-admin1 | yes (SQLite or postgres) |
 
 - `elk` runs Elasticsearch, Logstash and Kibana as one service. Logstash receives beats on 5044 and sends every event to Elasticsearch (as `elastic`, into the default data stream, for example `logs-generic-default`, which a Kibana data view can find) and to stdout, shown by `devstack logs elk`. A stack started by an older devstack needs `devstack down` and `devstack up` to get the new pipeline.
 - `vault` runs in dev mode with no data volume, so its secrets are lost on `down`.
@@ -130,6 +135,9 @@ Default host ports are published on `127.0.0.1` only. HTTP ports publish no host
 - `forgejo` creates its admin account from `user` and `password`, serves its web UI and git over HTTP at `http://forgejo.<project>.localhost`, and serves git over SSH on host port 2222.
 - `mongodb` is a single node with no replica set.
 - `ollama` runs on the CPU only. Its models are described in [Ollama models](#ollama-models).
+- `keycloak` runs in dev mode (`start-dev`) and creates its admin account in the `master` realm from `user` and `password` on its first start. Tokens name `http://keycloak.<project>.localhost` as issuer, also for containers that reach it through the proxy. `env` prints `KEYCLOAK_URL`, `KEYCLOAK_ADMIN` and `KEYCLOAK_ADMIN_PASSWORD`.
+- `openfga` has no authentication and no playground. `env` prints `FGA_API_URL` and `FGA_GRPC_ADDR`. Its schema migrations run in a one-shot `openfga-migrate` container before it starts, for SQLite and postgres alike.
+- `nocodb` creates its super admin from `email` and `password` on its first start. `env` prints `NOCODB_URL`. Its first start with SQLite takes about a minute and a half while it creates its tables; pass a longer `--timeout` on slow machines.
 
 ## Proxy hostnames
 
@@ -207,6 +215,26 @@ services:
 - A failed copy is retried every second. Each failure is written to the reader's output, so `devstack logs mysql` shows why. `up` itself reports only the timeout.
 - Turning replication off keeps the writer's data, and the reader's volume stays until `devstack down --volumes`. Turning it on again after running a single node needs the reader's stale volume removed first: `docker volume rm <project>_mysql-reader-data` (the project name is `devstack-<folder>-<hash>`, as `docker volume ls` shows it). Otherwise the reader is healthy but misses writes made while replication was off. `devstack down --volumes` also works, but deletes all the project's data.
 - Removing only the writer's volume while keeping the reader's leaves them out of sync. Use `devstack down --volumes`.
+
+## Service databases
+
+`keycloak`, `openfga` and `nocodb` keep their data in their own store by default: H2 (in the `keycloak-data` volume) for `keycloak`, and SQLite (in the `openfga-data` and `nocodb-data` volumes) for `openfga` and `nocodb`. The `database` key keeps it in the project's `postgres` instead:
+
+```yaml
+services:
+  keycloak:
+    database: postgres   # or h2
+  openfga:
+    database: postgres   # or sqlite
+  nocodb:
+    database: postgres   # or sqlite
+```
+
+- `postgres` is added to the stack when it is not listed. Added this way it runs a single node with the defaults, or, when the project already runs it, as it was started (with its reader if it replicates). A `postgres` you list yourself runs as you configure it.
+- Each service gets its own database (`keycloak`, `openfga`, `nocodb`) on the writer, owned by the postgres `user`. A one-shot `<service>-db` container creates it if missing before the service starts, and then `openfga-migrate` runs its schema migrations. They exit when done; `status` ignores them once they succeed, and `devstack logs <service>` includes them.
+- Like `replica`, `database` applies only when `up` runs without names: `devstack up keycloak` uses H2. The checklist offers it as a choice under each service.
+- Changing `database` for a running service takes effect only after `devstack down` and `devstack up`. Data is not moved between stores.
+- Changing the postgres credentials after the service's database was created needs `devstack down --volumes`, as for any credential change.
 
 ## Ollama models
 

@@ -465,3 +465,16 @@ func TestEnvPrintsOllamaHostForHostOllamaEvenWhenTheHostDoesNotAnswer(t *testing
 		t.Errorf("out = %q", out)
 	}
 }
+
+func TestServiceStatesIgnoresAOneShotThatFinishedButNotOneThatFailed(t *testing.T) {
+	cs := []stack.Container{
+		{Service: "keycloak", State: "running", Health: "healthy"},
+		{Service: "keycloak-db", State: "exited", ExitCode: 0},
+		{Service: "openfga", State: "created"},
+		{Service: "openfga-migrate", State: "exited", ExitCode: 1},
+	}
+	got := serviceStates(cs)
+	if got["keycloak"] != "running" || got["openfga"] != "unhealthy" {
+		t.Errorf("states = %v", got)
+	}
+}

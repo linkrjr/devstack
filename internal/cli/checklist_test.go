@@ -28,7 +28,7 @@ func TestRunChecklist(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			got, _, err := runChecklist(&keyReader{keys: c.keys}, io.Discard, svcs, 80)
+			got, _, err := runChecklist(&keyReader{keys: c.keys}, io.Discard, svcs, 80, nil)
 			if err != nil || !reflect.DeepEqual(got, c.want) {
 				t.Fatalf("got %v, %v; want %v", got, err, c.want)
 			}
@@ -51,7 +51,7 @@ func lastFrame(out string) string {
 
 func TestSubOptionRowAppearsUnderACheckedParent(t *testing.T) { // AC6
 	var out strings.Builder
-	runChecklist(&keyReader{keys: []string{arrowDown, " ", "\r"}}, &out, subSvcs, 80)
+	runChecklist(&keyReader{keys: []string{arrowDown, " ", "\r"}}, &out, subSvcs, 80, nil)
 	rows := strings.Split(lastFrame(out.String()), "\r\n")
 	if !strings.Contains(rows[1], "[x] b") || !strings.Contains(rows[2], "[ ] setup read-write replication") || !strings.HasPrefix(rows[2], "      [") {
 		t.Errorf("sub-row not indented right under b: %q", rows)
@@ -63,18 +63,18 @@ func TestSubOptionRowAppearsUnderACheckedParent(t *testing.T) { // AC6
 
 func TestSubOptionRowIsHiddenUntilTheParentIsChecked(t *testing.T) {
 	var out strings.Builder
-	runChecklist(&keyReader{keys: []string{"\r"}}, &out, subSvcs, 80)
+	runChecklist(&keyReader{keys: []string{"\r"}}, &out, subSvcs, 80, nil)
 	if strings.Contains(out.String(), "replication") {
 		t.Errorf("sub-row shown with nothing checked: %q", out.String())
 	}
 }
 
 func TestSubOptionIsACursorStopAndSpaceTogglesIt(t *testing.T) { // AC7
-	_, subs, err := runChecklist(&keyReader{keys: []string{arrowDown, " ", arrowDown, " ", "\r"}}, io.Discard, subSvcs, 80)
+	_, subs, err := runChecklist(&keyReader{keys: []string{arrowDown, " ", arrowDown, " ", "\r"}}, io.Discard, subSvcs, 80, nil)
 	if err != nil || !reflect.DeepEqual(subs, map[string][]string{"replica": {"b"}}) {
 		t.Errorf("subs = %v, %v", subs, err)
 	}
-	_, subs, _ = runChecklist(&keyReader{keys: []string{arrowDown, " ", arrowDown, " ", " ", "\r"}}, io.Discard, subSvcs, 80)
+	_, subs, _ = runChecklist(&keyReader{keys: []string{arrowDown, " ", arrowDown, " ", " ", "\r"}}, io.Discard, subSvcs, 80, nil)
 	if len(subs) != 0 {
 		t.Errorf("untoggled sub-option still ticked: %v", subs)
 	}
@@ -83,7 +83,7 @@ func TestSubOptionIsACursorStopAndSpaceTogglesIt(t *testing.T) { // AC7
 func TestUncheckingTheParentHidesAndClearsItsSubOption(t *testing.T) { // AC7
 	keys := []string{arrowDown, " ", arrowDown, " ", arrowUp, " "}
 	var out strings.Builder
-	names, subs, _ := runChecklist(&keyReader{keys: append(keys, "\r")}, &out, subSvcs, 80)
+	names, subs, _ := runChecklist(&keyReader{keys: append(keys, "\r")}, &out, subSvcs, 80, nil)
 	if len(names) != 0 || len(subs) != 0 {
 		t.Errorf("got %v %v, want nothing", names, subs)
 	}
@@ -92,7 +92,7 @@ func TestUncheckingTheParentHidesAndClearsItsSubOption(t *testing.T) { // AC7
 	}
 	// Re-checking shows the row unticked.
 	out.Reset()
-	_, subs, _ = runChecklist(&keyReader{keys: append(keys, " ", "\r")}, &out, subSvcs, 80)
+	_, subs, _ = runChecklist(&keyReader{keys: append(keys, " ", "\r")}, &out, subSvcs, 80, nil)
 	if len(subs) != 0 || !strings.Contains(lastFrame(out.String()), "[ ] setup read-write replication") {
 		t.Errorf("subs=%v frame=%q; want the row back, unticked", subs, lastFrame(out.String()))
 	}
@@ -101,7 +101,7 @@ func TestUncheckingTheParentHidesAndClearsItsSubOption(t *testing.T) { // AC7
 func TestSubOptionRowsNeverWrapOnNarrowTerminals(t *testing.T) {
 	const width = 20
 	var out strings.Builder
-	runChecklist(&keyReader{keys: []string{arrowDown, " ", "\r"}}, &out, subSvcs, width)
+	runChecklist(&keyReader{keys: []string{arrowDown, " ", "\r"}}, &out, subSvcs, width, nil)
 	for _, line := range strings.Split(lastFrame(out.String()), "\r\n") {
 		if n := len([]rune(line)); n >= width {
 			t.Errorf("row is %d columns: %q", n, line)
@@ -111,7 +111,7 @@ func TestSubOptionRowsNeverWrapOnNarrowTerminals(t *testing.T) {
 
 func TestRunChecklistListsCatalog(t *testing.T) {
 	var out strings.Builder
-	runChecklist(&keyReader{keys: []string{"\r"}}, &out, catalog.All(), 200)
+	runChecklist(&keyReader{keys: []string{"\r"}}, &out, catalog.All(), 200, nil)
 	for _, s := range catalog.All() {
 		if !strings.Contains(out.String(), s.Name) || !strings.Contains(out.String(), s.Description) {
 			t.Errorf("checklist missing %s", s.Name)
@@ -122,7 +122,7 @@ func TestRunChecklistListsCatalog(t *testing.T) {
 func TestRunChecklistRowsNeverWrapOnNarrowTerminals(t *testing.T) {
 	const width = 40
 	var out strings.Builder
-	runChecklist(&keyReader{keys: []string{"\r"}}, &out, catalog.All(), width)
+	runChecklist(&keyReader{keys: []string{"\r"}}, &out, catalog.All(), width, nil)
 	for _, line := range strings.Split(out.String(), "\r\n") {
 		if n := len([]rune(line)); n >= width {
 			t.Errorf("row is %d columns on a %d-column terminal: %q", n, width, line)
@@ -149,7 +149,7 @@ func TestInteractiveChooseFailsWithAHintWhenInputIsNotATerminal(t *testing.T) {
 	}
 	defer r.Close()
 	defer w.Close()
-	names, _, err := interactiveChoose(r, io.Discard)
+	names, _, err := interactiveChoose(r, io.Discard, nil)
 	if names != nil || err == nil || !strings.Contains(err.Error(), "devstack up <service>") {
 		t.Errorf("got %v, %v; want a hint to pass service names", names, err)
 	}
@@ -158,8 +158,60 @@ func TestInteractiveChooseFailsWithAHintWhenInputIsNotATerminal(t *testing.T) {
 func TestHostSubOptionComesFromTheCatalog(t *testing.T) { // AC6
 	svcs := []catalog.Service{{Name: "ollama", Host: &catalog.HostMode{}}}
 	var out strings.Builder
-	_, subs, err := runChecklist(&keyReader{keys: []string{" ", arrowDown, " ", "\r"}}, &out, svcs, 80)
+	_, subs, err := runChecklist(&keyReader{keys: []string{" ", arrowDown, " ", "\r"}}, &out, svcs, 80, nil)
 	if !strings.Contains(lastFrame(out.String()), "[x] use Ollama running on the host") || !reflect.DeepEqual(subs, map[string][]string{"host": {"ollama"}}) {
 		t.Errorf("subs=%v err=%v frame=%q", subs, err, lastFrame(out.String()))
+	}
+}
+
+// dbSvcs has postgres (with replication) above a service that can keep its
+// data in its own store or in postgres.
+var dbSvcs = []catalog.Service{
+	{Name: "postgres", Replica: &catalog.Replica{}},
+	{Name: "kc", Databases: []catalog.Database{{Name: "h2", Label: "use H2"}, {Name: "postgres", Label: "use PG", Service: "postgres"}}},
+}
+
+func TestDatabaseSubOptionsAreRadioButtonsDefaultingToTheEmbeddedStore(t *testing.T) {
+	var out strings.Builder
+	names, subs, _ := runChecklist(&keyReader{keys: []string{arrowDown, " ", "\r"}}, &out, dbSvcs, 80, nil)
+	frame := lastFrame(out.String())
+	if !strings.Contains(frame, "(x) use H2") || !strings.Contains(frame, "( ) use PG") {
+		t.Errorf("frame = %q", frame)
+	}
+	if !reflect.DeepEqual(names, []string{"kc"}) || !reflect.DeepEqual(subs, map[string][]string{"database:h2": {"kc"}}) {
+		t.Errorf("names=%v subs=%v", names, subs)
+	}
+}
+
+func TestPickingTheDatabaseServiceChecksItWithoutReplication(t *testing.T) {
+	keys := []string{arrowDown, " ", arrowDown, arrowDown, " ", "\r"}
+	names, subs, _ := runChecklist(&keyReader{keys: keys}, io.Discard, dbSvcs, 80, nil)
+	if !reflect.DeepEqual(names, []string{"postgres", "kc"}) || !reflect.DeepEqual(subs, map[string][]string{"database:postgres": {"kc"}}) {
+		t.Errorf("names=%v subs=%v; want postgres checked, single node", names, subs)
+	}
+}
+
+func TestPickingTheDatabaseServiceKeepsTheCursorOnTheTickedOption(t *testing.T) {
+	// postgres's replication row appears above; up then lands on H2.
+	keys := []string{arrowDown, " ", arrowDown, arrowDown, " ", arrowUp, " ", "\r"}
+	_, subs, _ := runChecklist(&keyReader{keys: keys}, io.Discard, dbSvcs, 80, nil)
+	if !reflect.DeepEqual(subs, map[string][]string{"database:h2": {"kc"}}) {
+		t.Errorf("subs=%v; want H2 ticked by the second space", subs)
+	}
+}
+
+func TestPickingTheDatabaseServiceLeavesItsReplicationAsTicked(t *testing.T) {
+	keys := []string{" ", arrowDown, " ", arrowDown, " ", arrowDown, arrowDown, " ", "\r"}
+	_, subs, _ := runChecklist(&keyReader{keys: keys}, io.Discard, dbSvcs, 80, nil)
+	if !reflect.DeepEqual(subs, map[string][]string{"replica": {"postgres"}, "database:postgres": {"kc"}}) {
+		t.Errorf("subs=%v", subs)
+	}
+}
+
+func TestPickingADatabaseServiceThatIsAlreadyRunningDoesNotCheckIt(t *testing.T) {
+	keys := []string{arrowDown, " ", arrowDown, arrowDown, " ", "\r"}
+	names, subs, _ := runChecklist(&keyReader{keys: keys}, io.Discard, dbSvcs, 80, map[string]bool{"postgres": true})
+	if !reflect.DeepEqual(names, []string{"kc"}) || !reflect.DeepEqual(subs, map[string][]string{"database:postgres": {"kc"}}) {
+		t.Errorf("names=%v subs=%v", names, subs)
 	}
 }

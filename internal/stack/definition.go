@@ -4,6 +4,7 @@ package stack
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
 	"strconv"
 	"strings"
@@ -27,7 +28,7 @@ type composeService struct {
 	Labels      map[string]string            `json:"labels"`
 	ExtraHosts  []string                     `json:"extra_hosts"`
 	DependsOn   map[string]composeDependency `json:"depends_on,omitempty"`
-	Healthcheck composeHealthcheck           `json:"healthcheck"`
+	Healthcheck *composeHealthcheck          `json:"healthcheck,omitempty"`
 }
 
 type composeDependency struct {
@@ -46,9 +47,18 @@ type composeHealthcheck struct {
 // reads as YAML. Pipe it to `docker compose -f -`.
 func Definition(project string, specs []config.Resolved) ([]byte, error) {
 	f := composeFile{Name: project, Services: map[string]composeService{}}
+	oneShot := map[string]bool{}
 	for _, sp := range specs {
 		for _, c := range sp.Containers() {
-			svc, err := containerService(project, sp, c)
+			oneShot[c.Name] = c.OneShot
+		}
+	}
+	for _, sp := range specs {
+		if err := linkDatabase(&sp, specs); err != nil {
+			return nil, err
+		}
+		for _, c := range sp.Containers() {
+			svc, err := containerService(project, sp, c, imageVersion(c, sp, specs), oneShot)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", sp.Service.Name, err)
 			}
@@ -64,6 +74,43 @@ func Definition(project string, specs []config.Resolved) ([]byte, error) {
 	return json.MarshalIndent(f, "", "  ")
 }
 
+// linkDatabase sets sp's {{.DB}} values to the database service it keeps
+// its data in, which must be one of specs.
+func linkDatabase(sp *config.Resolved, specs []config.Resolved) error {
+	name := sp.DatabaseService().Service
+	if name == "" {
+		return nil
+	}
+	for _, db := range specs {
+		if db.Service.Name != name {
+			continue
+		}
+		c := db.Service.Containers[0]
+		sp.Values.DB = maps.Clone(db.Values.Cred)
+		sp.Values.DB["host"], sp.Values.DB["port"] = c.Name, strconv.Itoa(c.Ports[0].Container)
+		return nil
+	}
+	return fmt.Errorf("%s: keeps its data in %s, which is not part of the stack", sp.Service.Name, name)
+}
+
+// imageVersion is the version that tags c's image (see catalog.Container.VersionOf).
+func imageVersion(c catalog.Container, sp config.Resolved, specs []config.Resolved) string {
+	if c.VersionOf == "" {
+		return sp.Version
+	}
+	for _, o := range specs {
+		if o.Service.Name == c.VersionOf {
+			return o.Version
+		}
+	}
+	for _, s := range catalog.All() {
+		if s.Name == c.VersionOf {
+			return s.Version
+		}
+	}
+	return sp.Version
+}
+
 func volumeName(c catalog.Container) string {
 	if c.VolumeName != "" {
 		return c.VolumeName
@@ -71,8 +118,8 @@ func volumeName(c catalog.Container) string {
 	return c.Name + "-data"
 }
 
-func containerService(project string, sp config.Resolved, c catalog.Container) (composeService, error) {
-	st := Settings{Version: sp.Version, Ports: sp.Values.Port, Credentials: sp.Values.Cred}
+func containerService(project string, sp config.Resolved, c catalog.Container, version string, oneShot map[string]bool) (composeService, error) {
+	st := Settings{Version: sp.Version, Ports: sp.Values.Port, Credentials: sp.Values.Cred, Database: sp.Database}
 	if sp.Service.Cloud != "" {
 		st.Cloud, st.Regions, st.MultiRegion = sp.Service.Cloud, sp.Regions, sp.MultiRegion
 	}
@@ -81,17 +128,20 @@ func containerService(project string, sp config.Resolved, c catalog.Container) (
 		return composeService{}, err
 	}
 	svc := composeService{
-		Image:      c.Ref(sp.Version),
+		Image:      c.Ref(version),
 		Entrypoint: escapeAll(c.Entrypoint),
 		Labels:     map[string]string{"devstack.service": sp.Service.Name, settingsLabel: escape(string(settings))},
 		// Lets containers reach the host on Docker Desktop, OrbStack and Colima (a host Ollama).
 		ExtraHosts: []string{"host.docker.internal:host-gateway"},
-		Healthcheck: composeHealthcheck{
+	}
+	// A one-shot container is done when it exits, so it has no health check.
+	if !c.OneShot {
+		svc.Healthcheck = &composeHealthcheck{
 			Test:     escapeAll(c.HealthCheck),
 			Interval: "2s", Timeout: "5s", Retries: 5,
 			// Probe failures during boot do not count; Up's timeout, not Docker's, decides when to give up.
 			StartPeriod: "120s",
-		},
+		}
 	}
 	for _, p := range c.Ports {
 		svc.Ports = append(svc.Ports, fmt.Sprintf("127.0.0.1:%d:%d", sp.Values.Port[p.Name], p.Container))
@@ -117,7 +167,11 @@ func containerService(project string, sp config.Resolved, c catalog.Container) (
 		if svc.DependsOn == nil {
 			svc.DependsOn = map[string]composeDependency{}
 		}
-		svc.DependsOn[d] = composeDependency{Condition: "service_healthy"}
+		cond := "service_healthy"
+		if oneShot[d] {
+			cond = "service_completed_successfully"
+		}
+		svc.DependsOn[d] = composeDependency{Condition: cond}
 	}
 	return svc, nil
 }

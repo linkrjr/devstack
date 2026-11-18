@@ -71,7 +71,7 @@ func TestContainersAndLogsSeeARunningService(t *testing.T) {
 
 	// Neither call passes the definition: Compose must find the project by name alone.
 	cs, err := s.Containers(ctx)
-	if err != nil || len(cs) != 1 || cs[0] != (Container{"redis", "running", "healthy"}) {
+	if err != nil || len(cs) != 1 || cs[0] != (Container{"redis", "running", "healthy", 0}) {
 		t.Errorf("Containers = %v, %v", cs, err)
 	}
 	// Logs follows forever, so stop it once the existing output has arrived.

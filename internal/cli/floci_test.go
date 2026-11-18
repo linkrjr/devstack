@@ -15,7 +15,7 @@ var flociSvcs = []catalog.Service{catalog.Floci("aws", nil, false), {Name: "redi
 
 func TestChecklistOffersTheCloudsAsRadioRowsWithAWSPicked(t *testing.T) {
 	var out strings.Builder
-	runChecklist(&keyReader{keys: []string{" ", "\r"}}, &out, flociSvcs, 120)
+	runChecklist(&keyReader{keys: []string{" ", "\r"}}, &out, flociSvcs, 120, nil)
 	rows := strings.Split(lastFrame(out.String()), "\r\n")
 	want := []string{"(x) AWS", "( ) GCP", "( ) Azure", "[ ] run two regions"}
 	for i, w := range want {
@@ -27,7 +27,7 @@ func TestChecklistOffersTheCloudsAsRadioRowsWithAWSPicked(t *testing.T) {
 
 func TestChecklistReturnsTheCloudAndRegionsPicked(t *testing.T) {
 	keys := []string{" ", arrowDown, arrowDown, " ", arrowDown, arrowDown, " ", "\r"} // floci, GCP, run two regions
-	names, subs, err := runChecklist(&keyReader{keys: keys}, io.Discard, flociSvcs, 120)
+	names, subs, err := runChecklist(&keyReader{keys: keys}, io.Discard, flociSvcs, 120, nil)
 	if err != nil || !reflect.DeepEqual(names, []string{"floci"}) {
 		t.Fatalf("names = %v, %v", names, err)
 	}
@@ -39,7 +39,7 @@ func TestChecklistReturnsTheCloudAndRegionsPicked(t *testing.T) {
 
 func TestChecklistRadioRowCannotBeUnticked(t *testing.T) {
 	keys := []string{" ", arrowDown, " ", " ", "\r"} // floci, AWS twice
-	_, subs, _ := runChecklist(&keyReader{keys: keys}, io.Discard, flociSvcs, 120)
+	_, subs, _ := runChecklist(&keyReader{keys: keys}, io.Discard, flociSvcs, 120, nil)
 	if !reflect.DeepEqual(subs, map[string][]string{"cloud:aws": {"floci"}}) {
 		t.Errorf("subs = %v", subs)
 	}
@@ -47,7 +47,7 @@ func TestChecklistRadioRowCannotBeUnticked(t *testing.T) {
 
 func TestUpStartsFlociForTheCloudAndRegionsPickedInTheChecklist(t *testing.T) {
 	call := inProject(t, "")
-	chooseServices = func(io.Writer) ([]string, map[string][]string, error) {
+	chooseServices = func(io.Writer, map[string]bool) ([]string, map[string][]string, error) {
 		return []string{"floci"}, map[string][]string{"cloud:azure": {"floci"}, "multi_region": {"floci"}}, nil
 	}
 	code, out, errOut := run("up")
@@ -65,7 +65,9 @@ func TestUpStartsFlociForTheCloudAndRegionsPickedInTheChecklist(t *testing.T) {
 
 func TestUpStartsFlociInOneRegionForAWSWhenNoSubOptionIsPicked(t *testing.T) {
 	call := inProject(t, "")
-	chooseServices = func(io.Writer) ([]string, map[string][]string, error) { return []string{"floci"}, nil, nil }
+	chooseServices = func(io.Writer, map[string]bool) ([]string, map[string][]string, error) {
+		return []string{"floci"}, nil, nil
+	}
 	if code, _, errOut := run("up"); code != 0 {
 		t.Fatalf("code=%d stderr=%q", code, errOut)
 	}

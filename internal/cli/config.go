@@ -97,6 +97,9 @@ func configCreate(args []string, stdout io.Writer) error {
 			sp.Version = st.Version
 			maps.Copy(sp.Values.Port, st.Ports)
 			maps.Copy(sp.Values.Cred, st.Credentials)
+			if _, ok := sp.Service.Database(st.Database); ok {
+				sp.Database = st.Database
+			}
 		}
 		sp.Host = onHost[sp.Service.Name]
 		sp.Replica = sp.Service.Replica != nil && hasContainers(cs, []string{sp.Service.Replica.Reader.Name})

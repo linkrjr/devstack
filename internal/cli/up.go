@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/signal"
 	"slices"
@@ -24,7 +25,10 @@ var startStack = func(ctx context.Context, dir string, specs []config.Resolved, 
 // chooseServices is the seam for `up` with no names and no config file: it
 // returns the services to start and, per sub-option key (e.g. "replica"), the
 // services that ticked it, no services meaning the user chose nothing.
-var chooseServices = func(out io.Writer) ([]string, map[string][]string, error) { return interactiveChoose(os.Stdin, out) }
+// running names the services the project already runs.
+var chooseServices = func(out io.Writer, running map[string]bool) ([]string, map[string][]string, error) {
+	return interactiveChoose(os.Stdin, out, running)
+}
 
 const defaultUpTimeout = 120 * time.Second
 
@@ -60,14 +64,29 @@ func up(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	selected := names
+	if len(names) == 0 && file != nil {
+		for n := range file.Services {
+			selected = append(selected, n)
+		}
+	}
 	if len(specs) == 0 {
 		if file != nil {
 			return errors.New(config.FileName + " lists no services: add some under `services:` or run `devstack up <service>...`")
 		}
-		names, subs, err := chooseServices(stdout)
+		cs, err := containers(context.Background(), dir)
 		if err != nil {
 			return err
 		}
+		running := map[string]bool{}
+		for n, st := range serviceStates(cs) {
+			running[n] = st != "stopped"
+		}
+		names, subs, err := chooseServices(stdout, running)
+		if err != nil {
+			return err
+		}
+		selected = names
 		if len(names) == 0 {
 			fmt.Fprintln(stdout, "No services selected; nothing started.")
 			return nil
@@ -88,7 +107,16 @@ func up(args []string, stdout io.Writer) error {
 				}
 				specs[i].SetFloci(cloud, nil, slices.Contains(subs["multi_region"], name))
 			}
+			for _, d := range specs[i].Service.Databases {
+				if slices.Contains(subs[databaseKey(d.Name)], name) {
+					specs[i].Database = d.Name
+				}
+			}
 		}
+		specs = config.AddDatabases(specs, file)
+	}
+	if err := useRunningDatabases(dir, specs, selected); err != nil {
+		return err
 	}
 	if err := expose(specs, dir); err != nil {
 		return err
@@ -103,6 +131,51 @@ func up(args []string, stdout io.Writer) error {
 		return err
 	}
 	return printConnectionDetails(stdout, specs)
+}
+
+// useRunningDatabases makes each database service that is in specs only
+// because another service keeps its data in it match the containers it
+// already runs, if any: their recorded settings, and replication when its
+// reader runs. Up then leaves it as it is. selected names the services the
+// user asked for.
+func useRunningDatabases(dir string, specs []config.Resolved, selected []string) error {
+	var implied []int
+	for i, sp := range specs {
+		if slices.Contains(selected, sp.Service.Name) {
+			continue
+		}
+		if slices.ContainsFunc(specs, func(o config.Resolved) bool { return o.DatabaseService().Service == sp.Service.Name }) {
+			implied = append(implied, i)
+		}
+	}
+	if len(implied) == 0 {
+		return nil
+	}
+	ctx := context.Background()
+	cs, err := containers(ctx, dir)
+	if err != nil {
+		return err
+	}
+	states := serviceStates(cs)
+	var recorded map[string]stack.Settings
+	for _, i := range implied {
+		sp := &specs[i]
+		if st, ok := states[sp.Service.Name]; !ok || st == "stopped" {
+			continue
+		}
+		if recorded == nil {
+			if recorded, err = settingsOf(ctx, dir); err != nil {
+				return err
+			}
+		}
+		if st, ok := recorded[sp.Service.Name]; ok {
+			sp.Version = st.Version
+			maps.Copy(sp.Values.Port, st.Ports)
+			maps.Copy(sp.Values.Cred, st.Credentials)
+		}
+		sp.Replica = sp.Service.Replica != nil && hasContainers(cs, []string{sp.Service.Replica.Reader.Name})
+	}
+	return nil
 }
 
 func printConnectionDetails(w io.Writer, specs []config.Resolved) error {
