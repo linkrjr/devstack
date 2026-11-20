@@ -241,3 +241,14 @@ func TestConfigRejectsAnythingButCreate(t *testing.T) {
 		}
 	}
 }
+
+func TestConfigCreateRecordsSupersetOnPostgresAndNothingElseForDefaults(t *testing.T) {
+	dir := inProjectWithContainers(t, healthy("superset"))
+	withRecorded(t, map[string]stack.Settings{"superset": {Version: "6.1.0", Database: "postgres"}})
+	if code, _, errOut := run("config", "create"); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	if got, want := readConfig(t, dir), "services:\n  superset:\n    database: postgres\n"; got != want {
+		t.Errorf("file = %q, want %q", got, want)
+	}
+}

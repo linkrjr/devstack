@@ -587,7 +587,7 @@ func TestResolveKeepsServicesNamedOnTheCommandLineInTheirEmbeddedDatabase(t *tes
 
 func TestResolveRejectsInvalidDatabases(t *testing.T) {
 	tests := map[string]string{
-		"services:\n  redis:\n    database: postgres\n": "redis: database is not supported (only keycloak, openfga, nocodb)",
+		"services:\n  redis:\n    database: postgres\n": "redis: database is not supported (only keycloak, openfga, nocodb, superset)",
 		"services:\n  keycloak:\n    database: mysql\n": `keycloak: unknown database "mysql" (valid: h2, postgres)`,
 		"services:\n  openfga:\n    database: \"\"\n":   `openfga: unknown database "" (valid: sqlite, postgres)`,
 	}
@@ -615,4 +615,35 @@ func mustLoad(t *testing.T, body string) *File {
 		t.Fatal(err)
 	}
 	return f
+}
+
+func TestSupersetConnectionNamesItsMetadataStore(t *testing.T) {
+	tests := map[string]string{"": "sqlite", "sqlite": "sqlite", "postgres": "postgres"}
+	for db, want := range tests {
+		got, err := Resolve(nil, mustLoad(t, "services:\n  superset:\n"+map[bool]string{true: "    database: " + db + "\n"}[db != ""]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var store string
+		for _, r := range got {
+			if r.Service.Name != "superset" {
+				continue
+			}
+			for _, d := range r.Connection() {
+				if d.Label == "Metadata store" {
+					store = d.Template
+				}
+			}
+		}
+		if store != want {
+			t.Errorf("database %q: metadata store = %q, want %q", db, store, want)
+		}
+	}
+}
+
+func TestResolveRejectsAnUnknownSupersetDatabase(t *testing.T) {
+	_, err := Resolve(nil, mustLoad(t, "services:\n  superset:\n    database: mysql\n"))
+	if err == nil || !strings.Contains(err.Error(), `superset: unknown database "mysql" (valid: sqlite, postgres)`) {
+		t.Errorf("err = %v", err)
+	}
 }
