@@ -501,3 +501,22 @@ func TestStatusShowsSupersetsURLAndMetadataStore(t *testing.T) {
 		t.Errorf("out = %q", out)
 	}
 }
+
+func TestStatusShowsTheMetadataStoreSupersetWasStartedWith(t *testing.T) {
+	inProjectWithContainers(t, healthy("superset"), healthy("postgres"))
+	withRecorded(t, map[string]stack.Settings{"superset": {Version: "6.1.0", Database: "postgres"}})
+	_, out, _ := run("status")
+	if !strings.Contains(out, "Metadata store: postgres") || strings.Contains(out, "Metadata store: sqlite") {
+		t.Errorf("out = %q", out)
+	}
+}
+
+func TestStatusShowsTheMetadataStoreSupersetWasStartedWithWhenTheConfigFileSaysNothing(t *testing.T) {
+	dir := inProjectWithContainers(t, healthy("superset"), healthy("postgres"))
+	writeConfig(t, dir, "services:\n  superset:\n")
+	withRecorded(t, map[string]stack.Settings{"superset": {Version: "6.1.0", Database: "postgres"}})
+	_, out, _ := run("status")
+	if !strings.Contains(out, "Metadata store: postgres") {
+		t.Errorf("out = %q", out)
+	}
+}

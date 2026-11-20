@@ -337,3 +337,14 @@ func TestUpKeepsAListedPostgresAsTheConfigFileSaysEvenWhenRunning(t *testing.T) 
 		t.Errorf("postgres replicating; the file does not ask for it")
 	}
 }
+
+func TestUpWithoutNamesPrintsPostgresAsTheMetadataStoreWhenTheConfigFileAsksForIt(t *testing.T) {
+	inProject(t, "services:\n  superset:\n    database: postgres\n")
+	code, out, errOut := run("up")
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	if !strings.Contains(out, "Metadata store: postgres") {
+		t.Errorf("out = %q", out)
+	}
+}
