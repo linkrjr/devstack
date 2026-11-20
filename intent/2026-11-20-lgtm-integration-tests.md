@@ -1,12 +1,12 @@
 ---
 title: lgtm integration tests
-status: todo
+status: in-progress
 created-at: 2026-11-20
 ---
 
 # Intent: lgtm integration tests
 
-Author: Ronaldo Gomes. Status: todo
+Author: Ronaldo Gomes. Status: in-progress
 
 ## Problem
 
@@ -26,6 +26,10 @@ The `lgtm` service's real behaviour (OTLP ingest into Loki/Tempo/Mimir, proxy ho
 - AC9: A log record, a trace span and a metric sent over OTLP/HTTP to `127.0.0.1:4318` each become visible in Grafana (Loki, Tempo and Mimir respectively) within 30 seconds.
 - AC10: The same holds for OTLP/gRPC on `127.0.0.1:4317`, and for a container on the stack network sending to `lgtm:4317` and `lgtm:4318`.
 - AC12: Telemetry, dashboards and Grafana users survive `devstack down` and `devstack up`, and are gone after `devstack down --volumes` and `devstack up`.
+
+Also, by user decision (2026-11-21): the image's metrics backend is Prometheus 3.16, not Mimir. AC8 is met by the provisioned Prometheus data source; assert that. Change the lgtm catalog description in internal/catalog/catalog.go to "Grafana LGTM: Grafana, Loki, Tempo, Prometheus and an OpenTelemetry collector" and update its unit test.
+
+T1 review/QA left these for this task to prove against real Docker: the image's `/otel-lgtm/docker/healthcheck.sh` exists in 0.41.0 and the health check passes; `/data` is the right volume path (AC12 persistence); OTLP/gRPC export of logs and metrics (not only spans), both from the host on 127.0.0.1:4317 and from a container to lgtm:4317.
 
 If a test exposes a defect in the T1 catalog entry, fix it in this task.
 

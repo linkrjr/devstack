@@ -1,12 +1,12 @@
 ---
 title: lgtm catalog service with unit tests
-status: in-progress
+status: done
 created-at: 2026-11-20
 ---
 
 # Intent: lgtm catalog service with unit tests
 
-Author: Ronaldo Gomes. Status: in-progress
+Author: Ronaldo Gomes. Status: done
 
 ## Problem
 
