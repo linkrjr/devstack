@@ -16,7 +16,7 @@ func TestAllReturnsEveryV1ServiceInOrder(t *testing.T) {
 	for _, s := range All() {
 		got = append(got, s.Name)
 	}
-	want := []string{"floci", "postgres", "mysql", "mongodb", "redis", "rabbitmq", "mailpit", "elk", "vault", "kafka", "forgejo", "ollama", "keycloak", "openfga", "nocodb"}
+	want := []string{"floci", "postgres", "mysql", "mongodb", "redis", "rabbitmq", "mailpit", "elk", "vault", "kafka", "forgejo", "ollama", "keycloak", "openfga", "nocodb", "superset"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("service names = %v, want %v", got, want)
 	}
@@ -113,7 +113,7 @@ func TestEveryContainerEnvRendersWithDefaultValues(t *testing.T) {
 }
 
 func TestServicesKeepingDataDeclareAVolume(t *testing.T) {
-	for _, name := range []string{"floci", "postgres", "mysql", "mongodb", "redis", "rabbitmq", "mailpit", "kafka", "forgejo", "ollama", "keycloak", "openfga", "nocodb"} {
+	for _, name := range []string{"floci", "postgres", "mysql", "mongodb", "redis", "rabbitmq", "mailpit", "kafka", "forgejo", "ollama", "keycloak", "openfga", "nocodb", "superset"} {
 		if v := byName(t, name).Containers[0].Volume; v == "" {
 			t.Errorf("%s: no volume, data would not survive down/up", name)
 		}
@@ -809,5 +809,115 @@ func TestRenderInNetworkLeavesAnEnvVarWithoutAHostAsRendered(t *testing.T) {
 	got, _ := vault.RenderInNetwork(vault.Env[1], vault.Defaults())
 	if got != "root" {
 		t.Errorf("VAULT_TOKEN = %q, want root", got)
+	}
+}
+
+func TestSupersetIsServedOnlyThroughTheProxyAtTheSupersetHostname(t *testing.T) {
+	s := byName(t, "superset")
+	if s.Version != "6.1.0" || len(s.Ports()) != 0 {
+		t.Errorf("version = %q, ports = %v; want 6.1.0 and none", s.Version, s.Ports())
+	}
+	if r := s.Routes(); len(r) != 1 || r[0].Sub != "superset" || r[0].Port != 8088 {
+		t.Errorf("routes = %+v; want superset on 8088", r)
+	}
+}
+
+func TestSupersetAdminDefaultsToAdminAdminAndTheSecretKeyIsNotACredential(t *testing.T) {
+	d := byName(t, "superset").Defaults()
+	if d.Cred["user"] != "admin" || d.Cred["password"] != "admin" || len(d.Cred) != 2 {
+		t.Errorf("credentials = %v; want only user and password, admin/admin", d.Cred)
+	}
+}
+
+func TestSupersetEnvPrintsItsURLAndAdminLogin(t *testing.T) {
+	s := byName(t, "superset")
+	got := map[string]string{}
+	for _, e := range s.Env {
+		v, err := Render(e.Template, exposed(s))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[e.Key] = v
+	}
+	want := map[string]string{"SUPERSET_URL": "http://superset.app.localhost", "SUPERSET_ADMIN": "admin", "SUPERSET_ADMIN_PASSWORD": "admin"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("env = %v, want %v", got, want)
+	}
+}
+
+func TestSupersetOffersSQLiteFirstThenPostgresWithItsOwnDatabase(t *testing.T) {
+	dbs := byName(t, "superset").Databases
+	if len(dbs) != 2 || dbs[0].Name != "sqlite" || dbs[0].Service != "" || dbs[1].Name != "postgres" || dbs[1].Service != "postgres" {
+		t.Fatalf("databases = %+v", dbs)
+	}
+	if got := dbs[1].Setup[0].Name; got != "superset-db" {
+		t.Errorf("first postgres setup container = %q, want superset-db", got)
+	}
+}
+
+func TestSupersetInitRunsBeforeTheWebAppInBothDatabases(t *testing.T) {
+	for _, db := range byName(t, "superset").Databases {
+		var init *Container
+		for i, c := range db.Setup {
+			if c.Name == "superset-init" {
+				init = &db.Setup[i]
+			}
+		}
+		if init == nil || !init.OneShot || init.VolumeName != "superset-data" {
+			t.Errorf("%s: init = %+v; want a one-shot sharing superset-data", db.Name, init)
+		}
+	}
+}
+
+func TestSupersetWebAppTrustsProxyHeadersWithoutTheForwardedPort(t *testing.T) {
+	// Traefik reports its in-container port 80 as X-Forwarded-Port, which would
+	// hide a proxy on another host port; the Host header already carries it.
+	cfg := strings.Join(byName(t, "superset").Containers[0].Entrypoint, " ")
+	for _, want := range []string{"ENABLE_PROXY_FIX = True", `"x_port": 0`, `"x_host": 1`, `"x_proto": 1`} {
+		if !strings.Contains(cfg, want) {
+			t.Errorf("entrypoint lacks %q", want)
+		}
+	}
+}
+
+func TestSupersetUsesAFixedSecretKeyThatIsNotInTheCredentials(t *testing.T) {
+	for _, e := range byName(t, "superset").Containers[0].Env {
+		if e.Key == "SUPERSET_SECRET_KEY" && !strings.Contains(e.Template, "{{") && e.Template != "" {
+			return
+		}
+	}
+	t.Error("no fixed SUPERSET_SECRET_KEY on the web container")
+}
+
+func TestSupersetRunsALocalImageBuiltFromTheOfficialOneWithTheMySQLAndPostgresDrivers(t *testing.T) {
+	s := byName(t, "superset")
+	web := s.Containers[0]
+	if web.Image != "devstack/superset" || web.Build == nil || web.Build.From != "apache/superset" {
+		t.Fatalf("web = %q, build = %+v; want devstack/superset built from apache/superset", web.Image, web.Build)
+	}
+	steps := strings.Join(web.Build.Steps, "\n")
+	for _, driver := range []string{"pymysql", "psycopg2-binary"} {
+		if !strings.Contains(steps, driver) {
+			t.Errorf("build steps %q do not install %s", steps, driver)
+		}
+	}
+}
+
+func TestSupersetConfigAnswersTheMySQLdbImportItsMySQLEngineMakesWithPymysql(t *testing.T) {
+	web := byName(t, "superset").Containers[0]
+	if script := strings.Join(web.Entrypoint, " "); !strings.Contains(script, "pymysql.install_as_MySQLdb()") {
+		t.Errorf("entrypoint %q does not install pymysql as MySQLdb, which Superset imports to type MySQL columns", script)
+	}
+}
+
+func TestSupersetInitRunsTheSameLocalImageAsTheWebApp(t *testing.T) {
+	s := byName(t, "superset")
+	web := s.Containers[0]
+	for _, db := range s.Databases {
+		for _, c := range db.Setup {
+			if c.Name == "superset-init" && (c.Image != web.Image || !reflect.DeepEqual(c.Build, web.Build)) {
+				t.Errorf("%s: init image = %q, build = %+v; want the web app's", db.Name, c.Image, c.Build)
+			}
+		}
 	}
 }

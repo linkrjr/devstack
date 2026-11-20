@@ -85,7 +85,7 @@ func projectServices() ([]projectService, error) {
 		return nil, err
 	}
 	var recorded map[string]stack.Settings
-	if _, ok := states["floci"]; ok {
+	if needsRecordedSettings(resolved, states) {
 		if recorded, err = settingsOf(context.Background(), dir); err != nil {
 			return nil, err
 		}
@@ -97,6 +97,7 @@ func projectServices() ([]projectService, error) {
 		r.Replica = r.Service.Replica != nil && hasContainers(cs, []string{r.Service.Replica.Reader.Name})
 		r.Host = onHost[r.Service.Name]
 		useRecordedFloci(&r, recorded)
+		useRecordedDatabase(&r, recorded)
 		out = append(out, projectService{r, states[r.Service.Name]})
 	}
 	resolvedOut := make([]config.Resolved, len(out))
@@ -110,6 +111,25 @@ func projectServices() ([]projectService, error) {
 		out[i].Resolved = resolvedOut[i]
 	}
 	return out, nil
+}
+
+// needsRecordedSettings reports whether a running service's startup choices
+// (floci's cloud, a service's database) are only on its containers.
+func needsRecordedSettings(resolved []config.Resolved, states map[string]string) bool {
+	return slices.ContainsFunc(resolved, func(r config.Resolved) bool {
+		_, running := states[r.Service.Name]
+		return running && (r.Service.Name == "floci" || len(r.Service.Databases) > 0)
+	})
+}
+
+// useRecordedDatabase sets the database a service was started with, which
+// the config file may say otherwise about, or nothing.
+func useRecordedDatabase(r *config.Resolved, recorded map[string]stack.Settings) {
+	if st, ok := recorded[r.Service.Name]; ok {
+		if _, known := r.Service.Database(st.Database); known && st.Database != "" {
+			r.Database = st.Database
+		}
+	}
 }
 
 // useRecordedFloci sets a floci selection to the cloud and regions its

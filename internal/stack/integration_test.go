@@ -10,6 +10,9 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -515,4 +518,107 @@ func TestFlociRunsEachCloudInTwoRegionsBehindTheProxy(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSupersetAdminLogsInThroughTheProxyAndKeepsTheSession(t *testing.T) {
+	sp := spec(t, "superset")
+	testSupersetStack(t, "itest-superset", sp)
+}
+
+func TestSupersetWithPostgresMetadataLogsInAndKeepsItsDataAcrossDownAndUp(t *testing.T) {
+	sp := spec(t, "superset")
+	sp.Database = "postgres"
+	testSupersetStack(t, "itest-superset-pg", spec(t, "postgres"), sp)
+}
+
+// testSupersetStack brings specs up as project and checks the superset in them:
+// its local image has both drivers, the admin logs in through the proxy and
+// the data survives down and up.
+func testSupersetStack(t *testing.T, project string, specs ...config.Resolved) {
+	ctx := context.Background()
+	if err := CheckDocker(ctx); err != nil {
+		t.Skip(err)
+	}
+	for i := range specs {
+		specs[i].Expose(project, 80)
+	}
+	s := Stack{Name: "devstack-" + project, Host: project, run: execDocker}
+	t.Cleanup(func() { _ = s.Down(ctx, true, io.Discard, io.Discard) })
+	up := func() {
+		t.Helper()
+		var out bytes.Buffer
+		if err := s.Up(ctx, specs, 5*time.Minute, &out); err != nil {
+			t.Fatalf("%v\n%s", err, out.String())
+		}
+	}
+	up()
+
+	t.Run("imports the MySQL and postgres drivers in the local image", func(t *testing.T) {
+		var out bytes.Buffer
+		const script = "import pymysql, psycopg2; from sqlalchemy import create_engine as e; e('mysql+pymysql://u:p@h/d'); e('postgresql+psycopg2://u:p@h/d')"
+		if err := s.Compose(ctx, nil, &out, &out, "exec", "-T", "superset", "python", "-c", script); err != nil {
+			t.Errorf("%v\n%s", err, out.String())
+		}
+	})
+
+	host := "superset." + project + ".localhost"
+	// Redirects stay unfollowed so their Location can be checked.
+	newClient := func() *http.Client {
+		jar, _ := cookiejar.New(nil)
+		return &http.Client{Jar: jar, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	}
+	// request sends to the proxy as the given Host (which may carry a port).
+	request := func(client *http.Client, host, method, path string, form url.Values) (*http.Response, string) {
+		t.Helper()
+		var body io.Reader
+		if form != nil {
+			body = strings.NewReader(form.Encode())
+		}
+		req, _ := http.NewRequest(method, "http://127.0.0.1"+path, body)
+		req.Host = host
+		if form != nil {
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp, string(b)
+	}
+	login := func(client *http.Client) {
+		t.Helper()
+		resp, page := request(client, host, http.MethodGet, "/login/", nil)
+		token := regexp.MustCompile(`name="csrf_token"[^>]*value="([^"]+)"`).FindStringSubmatch(page)
+		if resp.StatusCode != http.StatusOK || token == nil {
+			t.Fatalf("login page: %d, csrf token found = %v", resp.StatusCode, token != nil)
+		}
+		resp, _ = request(client, host, http.MethodPost, "/login/", url.Values{"username": {"admin"}, "password": {"admin"}, "csrf_token": {token[1]}})
+		if loc := resp.Header.Get("Location"); resp.StatusCode != http.StatusFound || strings.Contains(loc, "8088") || strings.Contains(loc, "/login") {
+			t.Fatalf("login: %d, Location %q", resp.StatusCode, loc)
+		}
+	}
+
+	client := newClient()
+	login(client)
+	if resp, _ := request(client, host, http.MethodGet, "/superset/welcome/", nil); resp.StatusCode != http.StatusOK {
+		t.Errorf("welcome after login: %d (Location %q), want the session kept", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	t.Run("keeps a non-80 proxy port in redirects", func(t *testing.T) {
+		// Werkzeug answers a missing trailing slash with an absolute Location built from the Host it sees.
+		resp, _ := request(newClient(), host+":8080", http.MethodGet, "/login", nil)
+		if loc := resp.Header.Get("Location"); resp.StatusCode/100 != 3 || loc != "http://"+host+":8080/login/" {
+			t.Errorf("status %d, Location %q; want http://%s:8080/login/", resp.StatusCode, loc, host)
+		}
+	})
+
+	t.Run("keeps the admin and its data across down and up without volumes", func(t *testing.T) {
+		if err := s.Down(ctx, false, io.Discard, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		up() // the second superset-init must succeed on the existing metadata
+		login(newClient())
+	})
 }

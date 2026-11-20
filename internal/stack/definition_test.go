@@ -360,3 +360,68 @@ func TestDefinitionKeepsOpenFGAInSQLiteInItsVolumeByDefault(t *testing.T) {
 		t.Errorf("migrate volumes = %v, openfga volumes = %v; want the same one", m.Volumes, fga.Volumes)
 	}
 }
+
+func TestDefinitionTagsTheLocalSupersetImageWithTheConfiguredVersion(t *testing.T) {
+	sp := withDatabase(t, "superset", "")
+	sp.Version = "6.0.0"
+	if img := definition(t, "p", sp).Services["superset"].Image; img != "devstack/superset:6.0.0" {
+		t.Errorf("image = %q, want devstack/superset:6.0.0", img)
+	}
+}
+
+func TestDefinitionRunsSupersetInitInItsVolumeBeforeTheWebAppByDefault(t *testing.T) {
+	f := definition(t, "p", withDatabase(t, "superset", ""))
+	web, init := f.Services["superset"], f.Services["superset-init"]
+	if init.Image != "devstack/superset:6.1.0" || web.Image != init.Image {
+		t.Errorf("images = %q, %q; want the local devstack/superset:6.1.0 for both", web.Image, init.Image)
+	}
+	if web.DependsOn["superset-init"].Condition != "service_completed_successfully" || len(init.DependsOn) != 0 {
+		t.Errorf("web depends_on = %v, init depends_on = %v", web.DependsOn, init.DependsOn)
+	}
+	if !reflect.DeepEqual(init.Volumes, web.Volumes) || len(web.Volumes) != 1 || len(f.Services) != 2 {
+		t.Errorf("init volumes = %v, web volumes = %v; want the same one", init.Volumes, web.Volumes)
+	}
+	if init.Environment["SUPERSET_DATABASE_URI"] != web.Environment["SUPERSET_DATABASE_URI"] || !strings.HasPrefix(web.Environment["SUPERSET_DATABASE_URI"], "sqlite:///") {
+		t.Errorf("uris: init %q, web %q", init.Environment["SUPERSET_DATABASE_URI"], web.Environment["SUPERSET_DATABASE_URI"])
+	}
+}
+
+func TestDefinitionCreatesTheSupersetAdminFromTheCredentials(t *testing.T) {
+	sp := withDatabase(t, "superset", "")
+	sp.Values.Cred["user"], sp.Values.Cred["password"] = "u", "p$1"
+	init := definition(t, "p", sp).Services["superset-init"]
+	if init.Environment["SUPERSET_ADMIN_USER"] != "u" || init.Environment["SUPERSET_ADMIN_PASSWORD"] != "p$$1" { // Compose unescapes $$
+		t.Errorf("init env = %v", init.Environment)
+	}
+}
+
+func TestDefinitionKeepsSupersetsSecretKeyOutOfTheCredentials(t *testing.T) {
+	sp := withDatabase(t, "superset", "")
+	sp.Values.Cred["password"] = "other"
+	if got := definition(t, "p", sp).Services["superset"].Environment["SUPERSET_SECRET_KEY"]; got == "" || got == "other" {
+		t.Errorf("secret key = %q", got)
+	}
+}
+
+func TestDefinitionKeepsSupersetsMetadataInASupersetDatabaseOnPostgres(t *testing.T) {
+	pg := spec(t, "postgres")
+	pg.Values.Cred["password"] = "a&b@c"
+	f := definition(t, "p", pg, withDatabase(t, "superset", "postgres"))
+	web, init := f.Services["superset"], f.Services["superset-init"]
+	want := "postgresql+psycopg2://postgres:a&b%40c@postgres:5432/superset"
+	if web.Environment["SUPERSET_DATABASE_URI"] != want || init.Environment["SUPERSET_DATABASE_URI"] != want {
+		t.Errorf("uris: web %q, init %q; want %q", web.Environment["SUPERSET_DATABASE_URI"], init.Environment["SUPERSET_DATABASE_URI"], want)
+	}
+	if init.DependsOn["superset-db"].Condition != "service_completed_successfully" || len(web.DependsOn) != 2 {
+		t.Errorf("init depends_on = %v, web depends_on = %v", init.DependsOn, web.DependsOn)
+	}
+}
+
+func TestDefinitionLabelsSupersetsInitAndDatabaseContainersWithTheSupersetService(t *testing.T) {
+	f := definition(t, "p", spec(t, "postgres"), withDatabase(t, "superset", "postgres"))
+	for _, name := range []string{"superset", "superset-init", "superset-db"} {
+		if got := f.Services[name].Labels["devstack.service"]; got != "superset" {
+			t.Errorf("%s label devstack.service = %q, want superset", name, got)
+		}
+	}
+}

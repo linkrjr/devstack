@@ -175,7 +175,7 @@ func (r Resolved) Connection() []catalog.Detail {
 	if r.Host {
 		return r.Service.Host.Connection
 	}
-	return r.Service.ConnectionDetails(r.Replica)
+	return append(slices.Clone(r.Service.ConnectionDetails(r.Replica)), r.DatabaseService().Connection...)
 }
 
 // Env are the env vars this selection prints.

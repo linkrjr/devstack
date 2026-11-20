@@ -74,7 +74,9 @@ func portConflicts(specs []config.Resolved, running map[string]bool, inUse func(
 var pollInterval = 2 * time.Second
 
 // Up starts the services in specs and returns once every one is healthy and
-// every model they list is pulled; pulling is not bound by timeout. A
+// every model they list is pulled; pulling is not bound by timeout. Then
+// a running superset gets the connections it lacks to the running postgres
+// and mysql, whether or not specs start them. A
 // service on the host starts nothing: its API must answer, from the host and
 // from a container, within timeout.
 // Containers already running are left alone, and their ports are not
@@ -129,13 +131,19 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 	// Pulling missing images can take far longer than a health check, so it
 	// runs before the health timeout starts.
 	parent := ctx
-	fmt.Fprintln(progress, "  pulling missing images")
-	var pullOut bytes.Buffer
-	if err := s.Compose(parent, file, &pullOut, &pullOut, "pull", "--policy", "missing", "--quiet"); err != nil {
-		if parent.Err() != nil {
-			return parent.Err()
+	if err := s.buildImages(parent, specs, progress); err != nil {
+		return err
+	}
+	if pullable := pullableServices(specs); len(pullable) > 0 {
+		fmt.Fprintln(progress, "  pulling missing images")
+		var pullOut bytes.Buffer
+		args := append([]string{"pull", "--policy", "missing", "--quiet"}, pullable...)
+		if err := s.Compose(parent, file, &pullOut, &pullOut, args...); err != nil {
+			if parent.Err() != nil {
+				return parent.Err()
+			}
+			return fmt.Errorf("docker compose pull failed: %w: %s", err, strings.TrimSpace(pullOut.String()))
 		}
-		return fmt.Errorf("docker compose pull failed: %w: %s", err, strings.TrimSpace(pullOut.String()))
 	}
 
 	ctx, cancel := context.WithTimeout(parent, timeout)
@@ -189,7 +197,10 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 					return err
 				}
 			}
-			return s.pullModels(parent, specs, progress)
+			if err := s.pullModels(parent, specs, progress); err != nil {
+				return err
+			}
+			return s.registerConnections(parent, cs, global.Proxy.Port, progress)
 		}
 		if parent.Err() != nil {
 			return parent.Err()
