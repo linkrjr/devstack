@@ -361,11 +361,19 @@ func TestDefinitionKeepsOpenFGAInSQLiteInItsVolumeByDefault(t *testing.T) {
 	}
 }
 
+func TestDefinitionTagsTheLocalSupersetImageWithTheConfiguredVersion(t *testing.T) {
+	sp := withDatabase(t, "superset", "")
+	sp.Version = "6.0.0"
+	if img := definition(t, "p", sp).Services["superset"].Image; img != "devstack/superset:6.0.0" {
+		t.Errorf("image = %q, want devstack/superset:6.0.0", img)
+	}
+}
+
 func TestDefinitionRunsSupersetInitInItsVolumeBeforeTheWebAppByDefault(t *testing.T) {
 	f := definition(t, "p", withDatabase(t, "superset", ""))
 	web, init := f.Services["superset"], f.Services["superset-init"]
-	if init.Image != "apache/superset:6.1.0" || web.Image != init.Image {
-		t.Errorf("images = %q, %q; want the official 6.1.0 for both", web.Image, init.Image)
+	if init.Image != "devstack/superset:6.1.0" || web.Image != init.Image {
+		t.Errorf("images = %q, %q; want the local devstack/superset:6.1.0 for both", web.Image, init.Image)
 	}
 	if web.DependsOn["superset-init"].Condition != "service_completed_successfully" || len(init.DependsOn) != 0 {
 		t.Errorf("web depends_on = %v, init depends_on = %v", web.DependsOn, init.DependsOn)

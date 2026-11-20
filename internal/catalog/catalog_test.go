@@ -888,3 +888,29 @@ func TestSupersetUsesAFixedSecretKeyThatIsNotInTheCredentials(t *testing.T) {
 	}
 	t.Error("no fixed SUPERSET_SECRET_KEY on the web container")
 }
+
+func TestSupersetRunsALocalImageBuiltFromTheOfficialOneWithTheMySQLAndPostgresDrivers(t *testing.T) {
+	s := byName(t, "superset")
+	web := s.Containers[0]
+	if web.Image != "devstack/superset" || web.Build == nil || web.Build.From != "apache/superset" {
+		t.Fatalf("web = %q, build = %+v; want devstack/superset built from apache/superset", web.Image, web.Build)
+	}
+	steps := strings.Join(web.Build.Steps, "\n")
+	for _, driver := range []string{"pymysql", "psycopg2-binary"} {
+		if !strings.Contains(steps, driver) {
+			t.Errorf("build steps %q do not install %s", steps, driver)
+		}
+	}
+}
+
+func TestSupersetInitRunsTheSameLocalImageAsTheWebApp(t *testing.T) {
+	s := byName(t, "superset")
+	web := s.Containers[0]
+	for _, db := range s.Databases {
+		for _, c := range db.Setup {
+			if c.Name == "superset-init" && (c.Image != web.Image || !reflect.DeepEqual(c.Build, web.Build)) {
+				t.Errorf("%s: init image = %q, build = %+v; want the web app's", db.Name, c.Image, c.Build)
+			}
+		}
+	}
+}
