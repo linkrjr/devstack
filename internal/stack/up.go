@@ -129,13 +129,19 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 	// Pulling missing images can take far longer than a health check, so it
 	// runs before the health timeout starts.
 	parent := ctx
-	fmt.Fprintln(progress, "  pulling missing images")
-	var pullOut bytes.Buffer
-	if err := s.Compose(parent, file, &pullOut, &pullOut, "pull", "--policy", "missing", "--quiet"); err != nil {
-		if parent.Err() != nil {
-			return parent.Err()
+	if err := s.buildImages(parent, specs, progress); err != nil {
+		return err
+	}
+	if pullable := pullableServices(specs); len(pullable) > 0 {
+		fmt.Fprintln(progress, "  pulling missing images")
+		var pullOut bytes.Buffer
+		args := append([]string{"pull", "--policy", "missing", "--quiet"}, pullable...)
+		if err := s.Compose(parent, file, &pullOut, &pullOut, args...); err != nil {
+			if parent.Err() != nil {
+				return parent.Err()
+			}
+			return fmt.Errorf("docker compose pull failed: %w: %s", err, strings.TrimSpace(pullOut.String()))
 		}
-		return fmt.Errorf("docker compose pull failed: %w: %s", err, strings.TrimSpace(pullOut.String()))
 	}
 
 	ctx, cancel := context.WithTimeout(parent, timeout)

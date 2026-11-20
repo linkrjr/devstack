@@ -123,6 +123,13 @@ type fakeDocker struct {
 	// for the context and then fail as a killed process does.
 	runOut    string
 	runBlocks bool
+	// localImages are the image references `docker image inspect` finds;
+	// buildErr is returned by `docker build`, buildTimed records whether its
+	// context carried a deadline and buildStdin the Dockerfile it was given.
+	localImages map[string]bool
+	buildErr    error
+	buildTimed  bool
+	buildStdin  string
 }
 
 func (f *fakeDocker) run(ctx context.Context, _ string, stdin io.Reader, stdout, _ io.Writer, args ...string) error {
@@ -130,6 +137,16 @@ func (f *fakeDocker) run(ctx context.Context, _ string, stdin io.Reader, stdout,
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, args)
 	switch {
+	case args[0] == "image":
+		if !f.localImages[args[len(args)-1]] {
+			return errors.New("exit status 1")
+		}
+		return nil
+	case args[0] == "build":
+		_, f.buildTimed = ctx.Deadline()
+		b, _ := io.ReadAll(stdin)
+		f.buildStdin = string(b)
+		return f.buildErr
 	case args[0] == "run":
 		fmt.Fprint(stdout, f.runOut)
 		if f.runBlocks {
@@ -716,5 +733,100 @@ func TestAOneShotCountsAsHealthyOnceItExitedCleanly(t *testing.T) {
 		if got := serviceStates([]config.Resolved{sp}, []Container{running, c.setup}, true)["keycloak"]; got != c.want {
 			t.Errorf("setup %+v: state %q, want %q", c.setup, got, c.want)
 		}
+	}
+}
+
+// builtRedis is redis with its image built locally from the official one.
+func builtRedis(t *testing.T) config.Resolved {
+	t.Helper()
+	sp := resolved(t, "redis", nil)
+	cs := slices.Clone(sp.Service.Containers)
+	cs[0].Image = "devstack/redis"
+	cs[0].Build = &catalog.Build{From: "redis", Steps: []string{"RUN echo extra"}}
+	sp.Service.Containers = cs
+	return sp
+}
+
+func (f *fakeDocker) callsWith(verb string) (n int) {
+	for _, c := range f.calls {
+		if c[0] == verb {
+			n++
+		}
+	}
+	return n
+}
+
+func TestUpBuildsALocallyBuiltImageThatIsMissingFromTheOfficialBase(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{healthy("redis")}}
+	sp := builtRedis(t)
+	if _, err := up(t, f, time.Second, sp); err != nil {
+		t.Fatal(err)
+	}
+	want := "FROM redis:" + sp.Version + "\nRUN echo extra\n"
+	if f.callsWith("build") != 1 || f.buildStdin != want {
+		t.Errorf("builds = %d, dockerfile = %q, want one build of %q", f.callsWith("build"), f.buildStdin, want)
+	}
+}
+
+func TestUpTagsTheBuiltImageWithTheLocalReference(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{healthy("redis")}}
+	sp := builtRedis(t)
+	if _, err := up(t, f, time.Second, sp); err != nil {
+		t.Fatal(err)
+	}
+	ref := "devstack/redis:" + sp.Version
+	if !slices.ContainsFunc(f.calls, func(c []string) bool { return c[0] == "build" && slices.Contains(c, ref) }) {
+		t.Errorf("no build tagged %s (calls: %v)", ref, f.calls)
+	}
+}
+
+func TestUpDoesNotRebuildALocallyBuiltImageThatIsPresent(t *testing.T) {
+	sp := builtRedis(t)
+	f := &fakeDocker{snapshots: [][]Container{healthy("redis")}, localImages: map[string]bool{"devstack/redis:" + sp.Version: true}}
+	if _, err := up(t, f, time.Second, sp); err != nil {
+		t.Fatal(err)
+	}
+	if f.callsWith("build") != 0 {
+		t.Errorf("build ran for a present image (calls: %v)", f.calls)
+	}
+}
+
+func TestUpBuildsBeforeStartingWithoutTheHealthTimeout(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{healthy("redis")}}
+	if _, err := up(t, f, time.Second, builtRedis(t)); err != nil {
+		t.Fatal(err)
+	}
+	build, start := -1, -1
+	for i, c := range f.calls {
+		switch {
+		case c[0] == "build":
+			build = i
+		case slices.Contains(c, "up"):
+			start = i
+		}
+	}
+	if build < 0 || build > start {
+		t.Errorf("build at call %d, up at %d, want build first", build, start)
+	}
+	if f.buildTimed {
+		t.Error("image build ran under the health timeout")
+	}
+}
+
+func TestUpFailsNamingTheServiceAndReasonWithoutStartingWhenTheBuildFails(t *testing.T) {
+	f := &fakeDocker{buildErr: errors.New("exit status 1"), snapshots: [][]Container{nil}}
+	_, err := up(t, f, time.Second, builtRedis(t))
+	if err == nil || !strings.Contains(err.Error(), "redis") || !strings.Contains(err.Error(), "build") || f.upCalls() != 0 {
+		t.Errorf("error = %v, up calls = %d, want a redis build error and no start", err, f.upCalls())
+	}
+}
+
+func TestUpDoesNotPullAnImageItBuildsLocally(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{healthy("redis")}}
+	if _, err := up(t, f, time.Second, builtRedis(t)); err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(f.calls, func(c []string) bool { return slices.Contains(c, "pull") }) {
+		t.Errorf("pulled a locally built image (calls: %v)", f.calls)
 	}
 }
