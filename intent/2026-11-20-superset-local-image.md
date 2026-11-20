@@ -1,12 +1,12 @@
 ---
 title: Build superset from a local image with the MySQL driver
-status: todo
+status: done
 created-at: 2026-11-20
 ---
 
 # Intent: Build superset from a local image with the MySQL driver
 
-Author: Ronaldo Gomes. Status: todo
+Author: Ronaldo Gomes. Status: done
 
 Spec: docs/specs/superset.md
 
@@ -16,7 +16,7 @@ Superset must reach the project's MySQL, but the official image ships without th
 
 ## Proposed outcome
 
-Superset's web and init containers run `devstack/superset:<version>`, built with T1's mechanism FROM `apache/superset:<version>` plus the MySQL client driver. A changed `version` builds its own image. After this, a SQLAlchemy `mysql://` URL works from inside the superset container.
+Superset's web and init containers run `devstack/superset:<version>`, built with T1's mechanism FROM `apache/superset:<version>` plus the MySQL client driver and the postgres driver (psycopg2-binary; the official 6.1.0 image has neither, and T2's `database: postgres` metadata store needs it). A changed `version` builds its own image. After this, a SQLAlchemy `mysql://` URL works from inside the superset container.
 - AC19: The first `up` of a given superset version prepares a local Superset image that includes the MySQL driver; later `up`s with that version, including from other projects, reuse it and start without network access.
 
 ## Affected users and systems

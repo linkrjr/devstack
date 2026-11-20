@@ -1,12 +1,12 @@
 ---
 title: Local image build support in up
-status: todo
+status: done
 created-at: 2026-11-20
 ---
 
 # Intent: Local image build support in up
 
-Author: Ronaldo Gomes. Status: todo
+Author: Ronaldo Gomes. Status: done
 
 Spec: docs/specs/superset.md
 

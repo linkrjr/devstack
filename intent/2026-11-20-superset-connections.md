@@ -1,12 +1,12 @@
 ---
 title: Auto-register postgres/mysql connections in Superset after up
-status: todo
+status: done
 created-at: 2026-11-20
 ---
 
 # Intent: Auto-register postgres/mysql connections in Superset after up
 
-Author: Ronaldo Gomes. Status: todo
+Author: Ronaldo Gomes. Status: done
 
 Spec: docs/specs/superset.md
 

@@ -1,12 +1,12 @@
 ---
 title: Superset catalog service behind Traefik
-status: todo
+status: done
 created-at: 2026-11-20
 ---
 
 # Intent: Superset catalog service behind Traefik
 
-Author: Ronaldo Gomes. Status: todo
+Author: Ronaldo Gomes. Status: done
 
 Spec: docs/specs/superset.md
 
