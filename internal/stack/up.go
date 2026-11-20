@@ -74,7 +74,9 @@ func portConflicts(specs []config.Resolved, running map[string]bool, inUse func(
 var pollInterval = 2 * time.Second
 
 // Up starts the services in specs and returns once every one is healthy and
-// every model they list is pulled; pulling is not bound by timeout. A
+// every model they list is pulled; pulling is not bound by timeout. Then
+// a running superset gets the connections it lacks to the running postgres
+// and mysql, whether or not specs start them. A
 // service on the host starts nothing: its API must answer, from the host and
 // from a container, within timeout.
 // Containers already running are left alone, and their ports are not
@@ -195,7 +197,10 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 					return err
 				}
 			}
-			return s.pullModels(parent, specs, progress)
+			if err := s.pullModels(parent, specs, progress); err != nil {
+				return err
+			}
+			return s.registerConnections(parent, cs, global.Proxy.Port, progress)
 		}
 		if parent.Err() != nil {
 			return parent.Err()

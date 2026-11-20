@@ -406,7 +406,8 @@ func openfgaMigrate(env []EnvVar, dependsOn ...string) Container {
 // command, since these settings cannot be set by environment variables. It
 // trusts the proxy's forwarded headers, without X-Forwarded-Port: the proxy
 // reports its in-container port 80 there, while the Host header it forwards
-// carries the real port.
+// carries the real port. Superset's MySQL engine imports MySQLdb to type
+// result columns whatever the driver, so pymysql stands in for it.
 const supersetConfig = `cat > /tmp/superset_config.py <<'PY'
 import os
 SECRET_KEY = os.environ["SUPERSET_SECRET_KEY"]
@@ -414,6 +415,8 @@ SQLALCHEMY_DATABASE_URI = os.environ["SUPERSET_DATABASE_URI"]
 ENABLE_PROXY_FIX = True
 PROXY_FIX_CONFIG = {"x_for": 1, "x_proto": 1, "x_host": 1, "x_port": 0, "x_prefix": 0}
 TALISMAN_ENABLED = False
+import pymysql
+pymysql.install_as_MySQLdb()
 PY
 `
 

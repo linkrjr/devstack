@@ -903,6 +903,13 @@ func TestSupersetRunsALocalImageBuiltFromTheOfficialOneWithTheMySQLAndPostgresDr
 	}
 }
 
+func TestSupersetConfigAnswersTheMySQLdbImportItsMySQLEngineMakesWithPymysql(t *testing.T) {
+	web := byName(t, "superset").Containers[0]
+	if script := strings.Join(web.Entrypoint, " "); !strings.Contains(script, "pymysql.install_as_MySQLdb()") {
+		t.Errorf("entrypoint %q does not install pymysql as MySQLdb, which Superset imports to type MySQL columns", script)
+	}
+}
+
 func TestSupersetInitRunsTheSameLocalImageAsTheWebApp(t *testing.T) {
 	s := byName(t, "superset")
 	web := s.Containers[0]
