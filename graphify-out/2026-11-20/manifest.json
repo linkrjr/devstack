@@ -12,15 +12,15 @@
     "semantic_hash": "f95008ee570da72e58e85d6b164259a8"
   },
   "internal/catalog/catalog.go": {
-    "mtime": 1795163609.0792077,
-    "seen": 1795163610.4111412,
-    "ast_hash": "f18c47b450fd35e423eab7224cd9d281",
+    "mtime": 1795165038.6277373,
+    "seen": 1795165039.912226,
+    "ast_hash": "9b3508c358794db948100ab7914cf30c",
     "semantic_hash": ""
   },
   "internal/catalog/catalog_test.go": {
-    "mtime": 1795163609.0794923,
-    "seen": 1795163610.4111419,
-    "ast_hash": "7ac38380ef09c62448d9eb905df883ca",
+    "mtime": 1795165038.6283648,
+    "seen": 1795165039.9122272,
+    "ast_hash": "0d4ccbf4a0e8f44cdccb698cb144dc1a",
     "semantic_hash": ""
   },
   "internal/catalog/floci.go": {
@@ -216,10 +216,10 @@
     "semantic_hash": "0e4da3b2007a570839faba2ab02ebfa5"
   },
   "internal/stack/ollama_models.go": {
-    "mtime": 1795159471.3066685,
-    "seen": 1795160586.035739,
-    "ast_hash": "32a9a55ae017b2b6700880d579891307",
-    "semantic_hash": "32a9a55ae017b2b6700880d579891307"
+    "mtime": 1795165038.6286526,
+    "seen": 1795165039.912252,
+    "ast_hash": "7e3ddf5b9833009698ea68ba8d9b1d77",
+    "semantic_hash": ""
   },
   "internal/stack/ollama_models_test.go": {
     "mtime": 1795159471.3070307,
@@ -282,9 +282,9 @@
     "semantic_hash": "9230ff6adc421e7db76610538a32002b"
   },
   "internal/stack/up.go": {
-    "mtime": 1795162714.0806205,
-    "seen": 1795163008.406036,
-    "ast_hash": "493338e38a990a7948d8648322885f1e",
+    "mtime": 1795165038.6296642,
+    "seen": 1795165039.912261,
+    "ast_hash": "3175528805df44a36ef2a01712ba0dd9",
     "semantic_hash": ""
   },
   "internal/stack/up_test.go": {
@@ -708,21 +708,39 @@
     "semantic_hash": ""
   },
   "intent/2026-11-20-superset-connections.md": {
-    "mtime": 1795160688.7479346,
-    "seen": 1795161573.047754,
-    "ast_hash": "165c224d0c03fa3af9bb878258fe592f",
+    "mtime": 1795164384.375475,
+    "seen": 1795165039.9122949,
+    "ast_hash": "686a92219a7da1c000eeddb8f38b54d0",
     "semantic_hash": ""
   },
   "intent/2026-11-20-superset-local-image.md": {
-    "mtime": 1795163313.4821532,
-    "seen": 1795163610.411208,
-    "ast_hash": "a5639d3976fd31dffc182390dcf334a0",
+    "mtime": 1795163610.501988,
+    "seen": 1795165039.9122949,
+    "ast_hash": "a3453fdd250100ec506f514cd7d6f50d",
     "semantic_hash": ""
   },
   "intent/2026-11-20-superset-service.md": {
     "mtime": 1795163008.490658,
     "seen": 1795163610.4112089,
     "ast_hash": "263a6fd24d6e73cbeb9d5b25abe60996",
+    "semantic_hash": ""
+  },
+  "internal/stack/superset.go": {
+    "mtime": 1795165038.6288633,
+    "seen": 1795165039.912259,
+    "ast_hash": "f16435c69016bff63c178aa6aca47899",
+    "semantic_hash": ""
+  },
+  "internal/stack/superset_integration_test.go": {
+    "mtime": 1795165038.629078,
+    "seen": 1795165039.912259,
+    "ast_hash": "d0caf25117d831c891d72d62db489cff",
+    "semantic_hash": ""
+  },
+  "internal/stack/superset_test.go": {
+    "mtime": 1795165038.6292791,
+    "seen": 1795165039.91226,
+    "ast_hash": "a3896e119f1b8fbccedfb91a8444aa5a",
     "semantic_hash": ""
   }
 }
