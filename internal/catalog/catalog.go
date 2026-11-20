@@ -61,6 +61,8 @@ type Database struct {
 	// Setup are one-shot containers that prepare the database; the first
 	// container starts once all of them have finished.
 	Setup []Container
+	// Connection is added to the service's connection details.
+	Connection []Detail
 }
 
 // HostMode describes a service running on the host: it starts no container,
@@ -387,6 +389,63 @@ func openfgaMigrate(env []EnvVar, dependsOn ...string) Container {
 		Env: env, Entrypoint: []string{"/openfga", "migrate"}, DependsOn: dependsOn,
 		// Shares openfga's volume, where the SQLite file lives.
 		Volume: "/home/nonroot", VolumeName: "openfga-data",
+	}
+}
+
+// supersetConfig is written to superset_config.py before every Superset
+// command, since these settings cannot be set by environment variables. It
+// trusts the proxy's forwarded headers, without X-Forwarded-Port: the proxy
+// reports its in-container port 80 there, while the Host header it forwards
+// carries the real port.
+const supersetConfig = `cat > /tmp/superset_config.py <<'PY'
+import os
+SECRET_KEY = os.environ["SUPERSET_SECRET_KEY"]
+SQLALCHEMY_DATABASE_URI = os.environ["SUPERSET_DATABASE_URI"]
+ENABLE_PROXY_FIX = True
+PROXY_FIX_CONFIG = {"x_for": 1, "x_proto": 1, "x_host": 1, "x_port": 0, "x_prefix": 0}
+TALISMAN_ENABLED = False
+PY
+`
+
+// supersetShell runs script after writing supersetConfig.
+func supersetShell(script string) []string {
+	return []string{"/bin/bash", "-c", supersetConfig + script}
+}
+
+// supersetCommon is the environment every Superset container shares. The
+// secret key is a fixed devstack value, not a credential.
+var supersetCommon = []EnvVar{
+	{"SUPERSET_CONFIG_PATH", "/tmp/superset_config.py"},
+	{"SUPERSET_SECRET_KEY", "devstack-superset-secret-key-not-for-production"},
+}
+
+// supersetSQLite keeps Superset's metadata in a SQLite file in its data volume.
+var supersetSQLite = []EnvVar{
+	{"SUPERSET_DATABASE_URI", "sqlite:////app/superset_home/superset.db"},
+}
+
+// supersetPostgres keeps Superset's metadata in a database on the stack's postgres.
+var supersetPostgres = []EnvVar{
+	{"SUPERSET_DATABASE_URI", "postgresql+psycopg2://{{userinfo .DB.user .DB.password}}@{{.DB.host}}:{{.DB.port}}/superset"},
+}
+
+// supersetInit is a one-shot container that migrates the metadata database,
+// syncs Superset's roles and creates the admin when it does not exist yet
+// (creating an existing one is reported but exits 0).
+func supersetInit(dbEnv []EnvVar, dependsOn ...string) Container {
+	return Container{
+		Name: "superset-init", Image: "apache/superset", OneShot: true,
+		Env: append(append(slices.Clone(supersetCommon), dbEnv...),
+			EnvVar{"SUPERSET_ADMIN_USER", "{{.Cred.user}}"},
+			EnvVar{"SUPERSET_ADMIN_PASSWORD", "{{.Cred.password}}"}),
+		Entrypoint: supersetShell(`set -e
+superset db upgrade
+superset fab create-admin --username "$SUPERSET_ADMIN_USER" --password "$SUPERSET_ADMIN_PASSWORD" --firstname Superset --lastname Admin --email admin@superset.localhost
+superset init
+`),
+		DependsOn: dependsOn,
+		// Shares superset's volume, where the SQLite file lives.
+		Volume: "/app/superset_home", VolumeName: "superset-data",
 	}
 }
 
@@ -915,6 +974,42 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 						{"NC_DB", "pg://{{.DB.host}}:{{.DB.port}}?u={{query .DB.user}}&p={{query .DB.password}}&d=nocodb"},
 					},
 					Setup: []Container{createDatabase("nocodb")},
+				},
+			},
+		},
+		{
+			Name:        "superset",
+			Description: "Apache Superset business intelligence and data exploration web app",
+			Version:     "6.1.0",
+			Credentials: []Credential{{"user", "admin"}, {"password", "admin"}},
+			Containers: []Container{{
+				Name: "superset", Image: "apache/superset",
+				Routes:      []Route{{Key: "web", Sub: "superset", Port: 8088}},
+				HealthCheck: []string{"CMD", "curl", "-fsS", "http://localhost:8088/health"},
+				Env:         supersetCommon,
+				Entrypoint:  supersetShell("exec /usr/bin/run-server.sh\n"),
+				// Holds the SQLite metadata database.
+				Volume: "/app/superset_home", VolumeName: "superset-data",
+			}},
+			Connection: []Detail{
+				{"Web UI", "{{.URL.web}} ({{.Cred.user}} / {{.Cred.password}})"},
+			},
+			Env: []EnvVar{
+				{"SUPERSET_URL", "{{.URL.web}}"},
+				{"SUPERSET_ADMIN", "{{.Cred.user}}"},
+				{"SUPERSET_ADMIN_PASSWORD", "{{.Cred.password}}"},
+			},
+			Databases: []Database{
+				{
+					Name: "sqlite", Label: "use the internal SQLite database",
+					Env: supersetSQLite, Setup: []Container{supersetInit(supersetSQLite)},
+					Connection: []Detail{{"Metadata store", "sqlite"}},
+				},
+				{
+					Name: "postgres", Label: "use the PostgreSQL database", Service: "postgres",
+					Env:        supersetPostgres,
+					Setup:      []Container{createDatabase("superset"), supersetInit(supersetPostgres, "superset-db")},
+					Connection: []Detail{{"Metadata store", "postgres"}},
 				},
 			},
 		},

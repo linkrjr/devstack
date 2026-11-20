@@ -40,6 +40,7 @@ func TestListPrintsNameVersionPortsAndDescriptionForEachService(t *testing.T) {
 		"kafka":    {"4.2.2", "9092", "Kafka"},
 		"forgejo":  {"17", "2222", "forgejo.<project>.localhost", "git forge"},
 		"ollama":   {"0.40.13", "11434 (11434 only on the host)", "ollama.<project>.localhost", "LLM"},
+		"superset": {"6.1.0", "superset.<project>.localhost", "business intelligence"},
 	}
 	for _, line := range lines[1:] {
 		name := strings.Fields(line)[0]
@@ -124,5 +125,17 @@ func TestListWorksWithoutDocker(t *testing.T) {
 	withFakeCommand(t, errors.New("docker is not installed"))
 	if code, _, errOut := run("list"); code != 0 {
 		t.Errorf("code=%d stderr=%q", code, errOut)
+	}
+}
+
+func TestListShowsSupersetWithNoHostPorts(t *testing.T) {
+	_, out, _ := run("list")
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "superset") && !strings.Contains(line, "superset.<project>.localhost") {
+			t.Errorf("superset line = %q, want the proxy hostname", line)
+		}
+		if strings.HasPrefix(line, "superset") && strings.Contains(line, "8088") {
+			t.Errorf("superset line = %q, must not list a host port", line)
+		}
 	}
 }

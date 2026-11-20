@@ -215,3 +215,18 @@ func TestPickingADatabaseServiceThatIsAlreadyRunningDoesNotCheckIt(t *testing.T)
 		t.Errorf("names=%v subs=%v", names, subs)
 	}
 }
+
+func TestCheckingSupersetShowsASQLiteOrPostgresChoice(t *testing.T) {
+	var svcs []catalog.Service
+	for _, s := range catalog.All() {
+		if s.Name == "postgres" || s.Name == "superset" {
+			svcs = append(svcs, s)
+		}
+	}
+	var out strings.Builder
+	runChecklist(&keyReader{keys: []string{arrowDown, " ", "\r"}}, &out, svcs, 80, nil)
+	frame := lastFrame(out.String())
+	if !strings.Contains(frame, "(x) use the internal SQLite database") || !strings.Contains(frame, "( ) use the PostgreSQL database") {
+		t.Errorf("frame = %q", frame)
+	}
+}

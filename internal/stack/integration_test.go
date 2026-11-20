@@ -10,6 +10,9 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -514,5 +517,57 @@ func TestFlociRunsEachCloudInTwoRegionsBehindTheProxy(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSupersetAdminLogsInThroughTheProxyAndKeepsTheSession(t *testing.T) {
+	ctx := context.Background()
+	if err := CheckDocker(ctx); err != nil {
+		t.Skip(err)
+	}
+	const project = "itest-superset"
+	sp := spec(t, "superset")
+	sp.Expose(project, 80)
+	s := Stack{Name: "devstack-" + project, Host: project, run: execDocker}
+	t.Cleanup(func() { _ = s.Down(ctx, true, io.Discard, io.Discard) })
+	var out bytes.Buffer
+	if err := s.Up(ctx, []config.Resolved{sp}, 5*time.Minute, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+
+	host := "superset." + project + ".localhost"
+	jar, _ := cookiejar.New(nil)
+	// Redirects stay unfollowed so their Location can be checked.
+	client := &http.Client{Jar: jar, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	do := func(method, path string, form url.Values) (*http.Response, string) {
+		var body io.Reader
+		if form != nil {
+			body = strings.NewReader(form.Encode())
+		}
+		req, _ := http.NewRequest(method, "http://127.0.0.1"+path, body)
+		req.Host = host
+		if form != nil {
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp, string(b)
+	}
+
+	resp, page := do(http.MethodGet, "/login/", nil)
+	token := regexp.MustCompile(`name="csrf_token"[^>]*value="([^"]+)"`).FindStringSubmatch(page)
+	if resp.StatusCode != http.StatusOK || token == nil {
+		t.Fatalf("login page: %d, csrf token found = %v", resp.StatusCode, token != nil)
+	}
+	resp, _ = do(http.MethodPost, "/login/", url.Values{"username": {"admin"}, "password": {"admin"}, "csrf_token": {token[1]}})
+	if loc := resp.Header.Get("Location"); resp.StatusCode != http.StatusFound || strings.Contains(loc, "8088") || strings.Contains(loc, "/login") {
+		t.Fatalf("login: %d, Location %q", resp.StatusCode, loc)
+	}
+	if resp, _ := do(http.MethodGet, "/superset/welcome/", nil); resp.StatusCode != http.StatusOK {
+		t.Errorf("welcome after login: %d (Location %q), want the session kept", resp.StatusCode, resp.Header.Get("Location"))
 	}
 }

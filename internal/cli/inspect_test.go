@@ -478,3 +478,26 @@ func TestServiceStatesIgnoresAOneShotThatFinishedButNotOneThatFailed(t *testing.
 		t.Errorf("states = %v", got)
 	}
 }
+
+func TestEnvPrintsSupersetURLAndAdminLogin(t *testing.T) {
+	inProjectWithContainers(t, healthy("superset"))
+	want := "SUPERSET_URL=http://superset." + label(t) + ".localhost\nSUPERSET_ADMIN=admin\nSUPERSET_ADMIN_PASSWORD=admin\n"
+	if code, out, _ := run("env"); code != 0 || out != want {
+		t.Errorf("code=%d out=%q, want %q", code, out, want)
+	}
+}
+
+func TestEnvPrintsTheConfiguredSupersetAdmin(t *testing.T) {
+	writeConfig(t, inProjectWithContainers(t, healthy("superset")), "services:\n  superset:\n    credentials:\n      user: u\n      password: p\n")
+	if _, out, _ := run("env"); !strings.Contains(out, "SUPERSET_ADMIN=u\nSUPERSET_ADMIN_PASSWORD=p\n") {
+		t.Errorf("out = %q", out)
+	}
+}
+
+func TestStatusShowsSupersetsURLAndMetadataStore(t *testing.T) {
+	inProjectWithContainers(t, healthy("superset"), stack.Container{Service: "superset-init", State: "exited", ExitCode: 0})
+	_, out, _ := run("status")
+	if !strings.Contains(out, "http://superset."+label(t)+".localhost") || !strings.Contains(out, "sqlite") || strings.Contains(out, "superset-init") {
+		t.Errorf("out = %q", out)
+	}
+}
