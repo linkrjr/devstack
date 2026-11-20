@@ -120,6 +120,16 @@ type Container struct {
 	// VersionOf names the service whose version (in the stack, else its
 	// default) tags the image, when it is not the container's own service.
 	VersionOf string
+	// Build, when set, makes Image a local name that devstack builds from an
+	// official image the first time it is needed, instead of pulling it.
+	Build *Build
+}
+
+// Build derives a local image from an official one: its Dockerfile is
+// FROM <From>:<version> followed by Steps, one Dockerfile instruction each.
+type Build struct {
+	From  string
+	Steps []string
 }
 
 // Route is an HTTP port the shared proxy serves at
