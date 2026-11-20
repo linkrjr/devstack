@@ -521,23 +521,45 @@ func TestFlociRunsEachCloudInTwoRegionsBehindTheProxy(t *testing.T) {
 }
 
 func TestSupersetAdminLogsInThroughTheProxyAndKeepsTheSession(t *testing.T) {
+	sp := spec(t, "superset")
+	testSupersetStack(t, "itest-superset", sp)
+}
+
+func TestSupersetWithPostgresMetadataLogsInAndKeepsItsDataAcrossDownAndUp(t *testing.T) {
+	sp := spec(t, "superset")
+	sp.Database = "postgres"
+	testSupersetStack(t, "itest-superset-pg", spec(t, "postgres"), sp)
+}
+
+// testSupersetStack brings specs up as project and checks the superset in them:
+// its local image has both drivers, the admin logs in through the proxy and
+// the data survives down and up.
+func testSupersetStack(t *testing.T, project string, specs ...config.Resolved) {
 	ctx := context.Background()
 	if err := CheckDocker(ctx); err != nil {
 		t.Skip(err)
 	}
-	const project = "itest-superset"
-	sp := spec(t, "superset")
-	sp.Expose(project, 80)
+	for i := range specs {
+		specs[i].Expose(project, 80)
+	}
 	s := Stack{Name: "devstack-" + project, Host: project, run: execDocker}
 	t.Cleanup(func() { _ = s.Down(ctx, true, io.Discard, io.Discard) })
 	up := func() {
 		t.Helper()
 		var out bytes.Buffer
-		if err := s.Up(ctx, []config.Resolved{sp}, 5*time.Minute, &out); err != nil {
+		if err := s.Up(ctx, specs, 5*time.Minute, &out); err != nil {
 			t.Fatalf("%v\n%s", err, out.String())
 		}
 	}
 	up()
+
+	t.Run("imports the MySQL and postgres drivers in the local image", func(t *testing.T) {
+		var out bytes.Buffer
+		const script = "import pymysql, psycopg2; from sqlalchemy import create_engine as e; e('mysql+pymysql://u:p@h/d'); e('postgresql+psycopg2://u:p@h/d')"
+		if err := s.Compose(ctx, nil, &out, &out, "exec", "-T", "superset", "python", "-c", script); err != nil {
+			t.Errorf("%v\n%s", err, out.String())
+		}
+	})
 
 	host := "superset." + project + ".localhost"
 	// Redirects stay unfollowed so their Location can be checked.

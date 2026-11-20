@@ -422,6 +422,18 @@ func supersetShell(script string) []string {
 	return []string{"/bin/bash", "-c", supersetConfig + script}
 }
 
+// supersetImage is the local image the web and init containers run: the
+// official one plus the MySQL and postgres drivers it ships without, installed
+// into the virtualenv Superset runs from. pymysql is pure Python, so no compiler
+// is needed; its SQLAlchemy URLs use the mysql+pymysql:// scheme.
+const supersetImage = "devstack/superset"
+
+var supersetBuild = &Build{From: "apache/superset", Steps: []string{
+	"USER root",
+	"RUN uv pip install --python /app/.venv/bin/python pymysql psycopg2-binary",
+	"USER superset",
+}}
+
 // supersetCommon is the environment every Superset container shares. The
 // secret key is a fixed devstack value, not a credential.
 var supersetCommon = []EnvVar{
@@ -444,7 +456,7 @@ var supersetPostgres = []EnvVar{
 // (creating an existing one is reported but exits 0).
 func supersetInit(dbEnv []EnvVar, dependsOn ...string) Container {
 	return Container{
-		Name: "superset-init", Image: "apache/superset", OneShot: true,
+		Name: "superset-init", Image: supersetImage, Build: supersetBuild, OneShot: true,
 		Env: append(append(slices.Clone(supersetCommon), dbEnv...),
 			EnvVar{"SUPERSET_ADMIN_USER", "{{.Cred.user}}"},
 			EnvVar{"SUPERSET_ADMIN_PASSWORD", "{{.Cred.password}}"}),
@@ -993,7 +1005,7 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 			Version:     "6.1.0",
 			Credentials: []Credential{{"user", "admin"}, {"password", "admin"}},
 			Containers: []Container{{
-				Name: "superset", Image: "apache/superset",
+				Name: "superset", Image: supersetImage, Build: supersetBuild,
 				Routes:      []Route{{Key: "web", Sub: "superset", Port: 8088}},
 				HealthCheck: []string{"CMD", "curl", "-fsS", "http://localhost:8088/health"},
 				Env:         supersetCommon,
