@@ -530,16 +530,24 @@ func TestSupersetAdminLogsInThroughTheProxyAndKeepsTheSession(t *testing.T) {
 	sp.Expose(project, 80)
 	s := Stack{Name: "devstack-" + project, Host: project, run: execDocker}
 	t.Cleanup(func() { _ = s.Down(ctx, true, io.Discard, io.Discard) })
-	var out bytes.Buffer
-	if err := s.Up(ctx, []config.Resolved{sp}, 5*time.Minute, &out); err != nil {
-		t.Fatalf("%v\n%s", err, out.String())
+	up := func() {
+		t.Helper()
+		var out bytes.Buffer
+		if err := s.Up(ctx, []config.Resolved{sp}, 5*time.Minute, &out); err != nil {
+			t.Fatalf("%v\n%s", err, out.String())
+		}
 	}
+	up()
 
 	host := "superset." + project + ".localhost"
-	jar, _ := cookiejar.New(nil)
 	// Redirects stay unfollowed so their Location can be checked.
-	client := &http.Client{Jar: jar, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	do := func(method, path string, form url.Values) (*http.Response, string) {
+	newClient := func() *http.Client {
+		jar, _ := cookiejar.New(nil)
+		return &http.Client{Jar: jar, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	}
+	// request sends to the proxy as the given Host (which may carry a port).
+	request := func(client *http.Client, host, method, path string, form url.Values) (*http.Response, string) {
+		t.Helper()
 		var body io.Reader
 		if form != nil {
 			body = strings.NewReader(form.Encode())
@@ -557,17 +565,38 @@ func TestSupersetAdminLogsInThroughTheProxyAndKeepsTheSession(t *testing.T) {
 		b, _ := io.ReadAll(resp.Body)
 		return resp, string(b)
 	}
+	login := func(client *http.Client) {
+		t.Helper()
+		resp, page := request(client, host, http.MethodGet, "/login/", nil)
+		token := regexp.MustCompile(`name="csrf_token"[^>]*value="([^"]+)"`).FindStringSubmatch(page)
+		if resp.StatusCode != http.StatusOK || token == nil {
+			t.Fatalf("login page: %d, csrf token found = %v", resp.StatusCode, token != nil)
+		}
+		resp, _ = request(client, host, http.MethodPost, "/login/", url.Values{"username": {"admin"}, "password": {"admin"}, "csrf_token": {token[1]}})
+		if loc := resp.Header.Get("Location"); resp.StatusCode != http.StatusFound || strings.Contains(loc, "8088") || strings.Contains(loc, "/login") {
+			t.Fatalf("login: %d, Location %q", resp.StatusCode, loc)
+		}
+	}
 
-	resp, page := do(http.MethodGet, "/login/", nil)
-	token := regexp.MustCompile(`name="csrf_token"[^>]*value="([^"]+)"`).FindStringSubmatch(page)
-	if resp.StatusCode != http.StatusOK || token == nil {
-		t.Fatalf("login page: %d, csrf token found = %v", resp.StatusCode, token != nil)
-	}
-	resp, _ = do(http.MethodPost, "/login/", url.Values{"username": {"admin"}, "password": {"admin"}, "csrf_token": {token[1]}})
-	if loc := resp.Header.Get("Location"); resp.StatusCode != http.StatusFound || strings.Contains(loc, "8088") || strings.Contains(loc, "/login") {
-		t.Fatalf("login: %d, Location %q", resp.StatusCode, loc)
-	}
-	if resp, _ := do(http.MethodGet, "/superset/welcome/", nil); resp.StatusCode != http.StatusOK {
+	client := newClient()
+	login(client)
+	if resp, _ := request(client, host, http.MethodGet, "/superset/welcome/", nil); resp.StatusCode != http.StatusOK {
 		t.Errorf("welcome after login: %d (Location %q), want the session kept", resp.StatusCode, resp.Header.Get("Location"))
 	}
+
+	t.Run("keeps a non-80 proxy port in redirects", func(t *testing.T) {
+		// Werkzeug answers a missing trailing slash with an absolute Location built from the Host it sees.
+		resp, _ := request(newClient(), host+":8080", http.MethodGet, "/login", nil)
+		if loc := resp.Header.Get("Location"); resp.StatusCode/100 != 3 || loc != "http://"+host+":8080/login/" {
+			t.Errorf("status %d, Location %q; want http://%s:8080/login/", resp.StatusCode, loc, host)
+		}
+	})
+
+	t.Run("keeps the admin and its data across down and up without volumes", func(t *testing.T) {
+		if err := s.Down(ctx, false, io.Discard, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		up() // the second superset-init must succeed on the existing metadata
+		login(newClient())
+	})
 }

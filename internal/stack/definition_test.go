@@ -408,3 +408,12 @@ func TestDefinitionKeepsSupersetsMetadataInASupersetDatabaseOnPostgres(t *testin
 		t.Errorf("init depends_on = %v, web depends_on = %v", init.DependsOn, web.DependsOn)
 	}
 }
+
+func TestDefinitionLabelsSupersetsInitAndDatabaseContainersWithTheSupersetService(t *testing.T) {
+	f := definition(t, "p", spec(t, "postgres"), withDatabase(t, "superset", "postgres"))
+	for _, name := range []string{"superset", "superset-init", "superset-db"} {
+		if got := f.Services[name].Labels["devstack.service"]; got != "superset" {
+			t.Errorf("%s label devstack.service = %q, want superset", name, got)
+		}
+	}
+}
