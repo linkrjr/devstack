@@ -46,13 +46,13 @@ Every error exits with status 1 and a `devstack:` message.
 2. Otherwise, services listed in `devstack.yaml` in the current folder. The file is not searched for in parent folders.
 3. Otherwise, an interactive checklist. Up and down arrows move, space toggles, enter confirms, and Esc or Ctrl-C cancels. Confirming with nothing checked starts nothing. The checklist needs a terminal on stdin.
 
-   Checking `postgres` or `mysql` shows an indented `setup read-write replication` row right under it. The row is a cursor stop, and space ticks it. Checking `ollama` shows `use Ollama running on the host` (see [Ollama on the host](#ollama-on-the-host)). Checking `floci` shows `(x) AWS`, `( ) GCP` and `( ) Azure`, of which exactly one is picked (AWS at first, space picks another), and `[ ] run two regions` (see [Cloud emulator: floci](#cloud-emulator-floci)). Checking `keycloak`, `openfga` or `nocodb` shows a choice between its own store (picked at first) and `( ) use the PostgreSQL database`; picking PostgreSQL also checks `postgres`, without replication, unless it is checked already or the project already runs it (see [Service databases](#service-databases)). Unchecking the service hides the rows and clears the ticks. Ticked rows apply as soon as you confirm, with no further questions.
+   Checking `postgres` or `mysql` shows an indented `setup read-write replication` row right under it. The row is a cursor stop, and space ticks it. Checking `ollama` shows `use Ollama running on the host` (see [Ollama on the host](#ollama-on-the-host)). Checking `floci` shows `(x) AWS`, `( ) GCP` and `( ) Azure`, of which exactly one is picked (AWS at first, space picks another), and `[ ] run two regions` (see [Cloud emulator: floci](#cloud-emulator-floci)). Checking `keycloak`, `openfga`, `nocodb` or `superset` shows a choice between its own store (picked at first) and `( ) use the PostgreSQL database`; picking PostgreSQL also checks `postgres`, without replication, unless it is checked already or the project already runs it (see [Service databases](#service-databases)). Unchecking the service hides the rows and clears the ticks. Ticked rows apply as soon as you confirm, with no further questions.
 
 If `devstack.yaml` exists but lists no services, `up` fails instead of showing the checklist.
 
 Unknown service names fail before anything starts. The error lists the unknown names and the valid ones.
 
-`up` runs in this order: check Docker, validate the config and names, check host ports and the proxy, check the host Ollama (if any), pull missing images, start the services, wait for health, attach the proxy, pull Ollama models, print connection details.
+`up` runs in this order: check Docker, validate the config and names, check host ports and the proxy, check the host Ollama (if any), build local images, pull missing images, start the services, wait for health, attach the proxy, pull Ollama models, add Superset connections, print connection details.
 
 - A host port that is already in use, or that two services both want, fails `up` before anything starts. The error names the port, the service and the `devstack.yaml` key to change. The proxy port is checked too, unless the proxy already has it.
 - `up` only reports success once every started service is healthy and every Ollama model is pulled. Image and model pulls do not count toward the timeout. `--timeout` (a Go duration such as `90s` or `5m`) limits the health wait and the host Ollama checks, and defaults to 120s.
@@ -80,7 +80,7 @@ services:
 
 - `services` names catalog services. A service with no settings can be written as `redis:` with nothing after it.
 - Each service accepts `version`, `ports` and `credentials`. Port and credential keys are the names in the table below. Quote versions so YAML reads them as text.
-- `replica` is accepted only by `postgres` and `mysql`, `models` and `host` only by `ollama`, `cloud`, `multi_region` and `regions` only by `floci`, and `database` only by `keycloak`, `openfga` and `nocodb`. See [Read replicas](#read-replicas), [Ollama models](#ollama-models), [Ollama on the host](#ollama-on-the-host), [Cloud emulator: floci](#cloud-emulator-floci) and [Service databases](#service-databases).
+- `replica` is accepted only by `postgres` and `mysql`, `models` and `host` only by `ollama`, `cloud`, `multi_region` and `regions` only by `floci`, and `database` only by `keycloak`, `openfga`, `nocodb` and `superset`. See [Read replicas](#read-replicas), [Ollama models](#ollama-models), [Ollama on the host](#ollama-on-the-host), [Cloud emulator: floci](#cloud-emulator-floci) and [Service databases](#service-databases).
 - Unknown keys, bad YAML, more than one YAML document, unknown services, unknown port or credential names, empty values, and out-of-range ports (1-65535) fail the command before anything starts.
 - `elk`: the `user` credential cannot be overridden. The `password` must be at least 6 characters and contain no whitespace.
 - `forgejo`: the `password` must be at least 8 characters.
@@ -93,7 +93,7 @@ services:
 
 - `version`, `ports` and `credentials` are listed only where they differ from the catalog defaults. A service that uses only defaults is written as `name:`.
 - `replica: true` is set for a service that runs a reader.
-- `database` is set for `keycloak`, `openfga` and `nocodb` when they were started with a database other than their own.
+- `database` is set for `keycloak`, `openfga`, `nocodb` and `superset` when they were started with a database other than their own.
 - `floci` gets the `cloud`, `regions` and `multi_region` it was started with, each only where it differs from the default.
 - `models` lists the models the project's Ollama has now. While the `ollama` container is still starting or unhealthy it cannot be asked, so `models` stays as the existing `devstack.yaml` (or the default) has it. A config cannot express an empty list, so an Ollama with no models gets no `models` key, and a later `up` pulls the default model.
 - `host: true` is set for `ollama` when the existing `devstack.yaml` already sets it, there is no `ollama` container, and the host Ollama answers on the `api` port. Its `models` come from the host Ollama. A host Ollama that does not answer is left out of the file.
@@ -127,6 +127,7 @@ Default host ports are published on `127.0.0.1` only. HTTP ports publish no host
 | `keycloak` | 26.8 | none | `keycloak` | `user`=admin, `password`=admin | yes (H2 or postgres) |
 | `openfga` | v1.22 | none | `openfga` (HTTP), `openfga-grpc` (gRPC) | none | yes (SQLite or postgres) |
 | `nocodb` | 2026.10.1 | none | `nocodb` | `email`=admin@example.com, `password`=Devstack-admin1 | yes (SQLite or postgres) |
+| `superset` | 6.1.0 | none | `superset` | `user`=admin, `password`=admin | yes (SQLite or postgres) |
 
 - `elk` runs Elasticsearch, Logstash and Kibana as one service. Logstash receives beats on 5044 and sends every event to Elasticsearch (as `elastic`, into the default data stream, for example `logs-generic-default`, which a Kibana data view can find) and to stdout, shown by `devstack logs elk`. A stack started by an older devstack needs `devstack down` and `devstack up` to get the new pipeline.
 - `vault` runs in dev mode with no data volume, so its secrets are lost on `down`.
@@ -138,6 +139,23 @@ Default host ports are published on `127.0.0.1` only. HTTP ports publish no host
 - `keycloak` runs in dev mode (`start-dev`) and creates its admin account in the `master` realm from `user` and `password` on its first start. Tokens name `http://keycloak.<project>.localhost` as issuer, also for containers that reach it through the proxy. `env` prints `KEYCLOAK_URL`, `KEYCLOAK_ADMIN` and `KEYCLOAK_ADMIN_PASSWORD`.
 - `openfga` has no authentication and no playground. `env` prints `FGA_API_URL` and `FGA_GRPC_ADDR`. Its schema migrations run in a one-shot `openfga-migrate` container before it starts, for SQLite and postgres alike.
 - `nocodb` creates its super admin from `email` and `password` on its first start. `env` prints `NOCODB_URL`. Its first start with SQLite takes about a minute and a half while it creates its tables; pass a longer `--timeout` on slow machines.
+- `superset` is served only through the proxy, at `http://superset.<project>.localhost`. A one-shot `superset-init` container migrates its metadata database, syncs its roles and creates the admin from `user` and `password` (only when it does not exist yet) before the web app starts. Its secret key is a fixed devstack value and cannot be changed. The first start may take a minute; pass a longer `--timeout` on slow machines. It is the web app only: no example data, Celery, Redis or alerts. `env` prints `SUPERSET_URL`, `SUPERSET_ADMIN` and `SUPERSET_ADMIN_PASSWORD`. See [Superset connections](#superset-connections).
+
+### Local images
+
+Some services run from an image devstack builds on your machine. For now that is `superset`: the first `up` of a version builds `devstack/superset:<version>` from `apache/superset:<version>`, adding the `pymysql` and `psycopg2-binary` drivers the official image lacks. The build needs network access once. Every project reuses the image, so later `up`s need no network for it. The build does not count toward `--timeout`. If it fails, `up` fails with the service and image name before anything starts.
+
+### Superset connections
+
+Each `up` that ends with `superset` running adds the connections it lacks to the SQL services running in the project, whether or not that `up` started them: `postgres`, `postgres (reader)`, `mysql` and `mysql (reader)`. The readers are added only with `replica`. Connections use the services' stack-network names and ports and their configured credentials and database, with `postgresql+psycopg2://` and `mysql+pymysql://` URLs.
+
+- `up` prints one line per connection it adds, such as `superset: added connection "postgres"`, and nothing when it adds none.
+- Existing connections are never edited or deleted, including when `postgres` or `mysql` is no longer in the stack. Connections you add under other names stay as they are.
+- A connection is matched by its exact name. If you rename one, the next `up` adds it again.
+- Connections you add to MySQL by hand must use `mysql+pymysql://`.
+- If a connection cannot be added, `up` exits with status 1 and names the connection and the reason. The containers keep running, and a later `up` tries again.
+- Superset's own metadata database is not added.
+- A `superset` started by an older devstack needs `devstack down` and `devstack up` to get the image and settings this needs.
 
 ## Proxy hostnames
 
@@ -218,7 +236,7 @@ services:
 
 ## Service databases
 
-`keycloak`, `openfga` and `nocodb` keep their data in their own store by default: H2 (in the `keycloak-data` volume) for `keycloak`, and SQLite (in the `openfga-data` and `nocodb-data` volumes) for `openfga` and `nocodb`. The `database` key keeps it in the project's `postgres` instead:
+`keycloak`, `openfga`, `nocodb` and `superset` keep their data in their own store by default: H2 (in the `keycloak-data` volume) for `keycloak`, and SQLite (in the `openfga-data`, `nocodb-data` and `superset-data` volumes) for the others. The `database` key keeps it in the project's `postgres` instead:
 
 ```yaml
 services:
@@ -228,12 +246,15 @@ services:
     database: postgres   # or sqlite
   nocodb:
     database: postgres   # or sqlite
+  superset:
+    database: postgres   # or sqlite
 ```
 
 - `postgres` is added to the stack when it is not listed. Added this way it runs a single node with the defaults, or, when the project already runs it, as it was started (with its reader if it replicates). A `postgres` you list yourself runs as you configure it.
-- Each service gets its own database (`keycloak`, `openfga`, `nocodb`) on the writer, owned by the postgres `user`. A one-shot `<service>-db` container creates it if missing before the service starts, and then `openfga-migrate` runs its schema migrations. They exit when done; `status` ignores them once they succeed, and `devstack logs <service>` includes them.
+- Each service gets its own database (`keycloak`, `openfga`, `nocodb`, `superset`) on the writer, owned by the postgres `user`. A one-shot `<service>-db` container creates it if missing before the service starts, and then `openfga-migrate` or `superset-init` runs its migrations. They exit when done; `status` ignores them once they succeed, and `devstack logs <service>` includes them.
 - Like `replica`, `database` applies only when `up` runs without names: `devstack up keycloak` uses H2. The checklist offers it as a choice under each service.
 - Changing `database` for a running service takes effect only after `devstack down` and `devstack up`. Data is not moved between stores.
+- `status` and `env` show the database a running service was started with, read from its containers' recorded settings, even when `devstack.yaml` says otherwise.
 - Changing the postgres credentials after the service's database was created needs `devstack down --volumes`, as for any credential change.
 
 ## Ollama models
