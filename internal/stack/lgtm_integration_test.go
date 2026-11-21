@@ -12,6 +12,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +24,7 @@ import (
 
 const (
 	busyboxImage    = "busybox:1.37"
+	curlImage       = "curlimages/curl:8.11.1"
 	telemetrygenRef = "ghcr.io/open-telemetry/opentelemetry-collector-contrib/telemetrygen:v0.120.0"
 )
 
@@ -126,20 +129,38 @@ func sendOTLPGRPC(t *testing.T, port int, service string) {
 	}
 }
 
-// sendFromContainer sends a log, a trace and a metric with telemetrygen from a
-// container on the stack network to endpoint (lgtm:4317 or lgtm:4318).
+// sendFromContainer sends a log and a metric with telemetrygen, and a span with
+// curl, from containers on the stack network to endpoint (lgtm:4317 or
+// lgtm:4318). telemetrygen cannot set a trace id, so curl posts the span that
+// otlpSignals builds and the test finds it by id.
 func sendFromContainer(t *testing.T, s Stack, endpoint, service string, useHTTP bool) {
 	t.Helper()
-	for _, sig := range []string{"logs", "traces", "metrics"} {
+	for _, sig := range []string{"logs", "metrics"} {
 		args := []string{"run", "--rm", "--network", s.Network(), telemetrygenRef, sig,
 			"--otlp-insecure", "--otlp-endpoint", endpoint, "--otlp-attributes", `service.name="` + service + `"`}
 		if useHTTP {
 			args = append(args, "--otlp-http")
 		}
-		args = append(args, map[string]string{"logs": "--logs", "traces": "--traces", "metrics": "--metrics"}[sig], "1")
+		args = append(args, "--"+sig, "1")
 		if out, err := dockerRun(args...); err != nil {
 			t.Fatalf("telemetrygen %s to %s: %v\n%s", sig, endpoint, err, out)
 		}
+	}
+	dir := t.TempDir()
+	span := otlpSignals(service)[1]
+	body, url, headers := span.request, "http://"+endpoint+"/v1/traces", []string{"-H", "Content-Type: application/x-protobuf"}
+	if !useHTTP {
+		body = append(append([]byte{0}, binary.BigEndian.AppendUint32(nil, uint32(len(body)))...), body...)
+		url = "http://" + endpoint + "/" + span.service + "/Export"
+		headers = []string{"--http2-prior-knowledge", "-H", "Content-Type: application/grpc", "-H", "TE: trailers"}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "span.bin"), body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	args := append([]string{"run", "--rm", "--network", s.Network(), "-v", dir + ":/d:ro", curlImage, "-sS", "-D", "-", "-o", "/dev/null", "--data-binary", "@/d/span.bin"}, headers...)
+	out, err := dockerRun(append(args, url)...)
+	if err != nil || !strings.Contains(out, " 200") || (!useHTTP && !strings.Contains(strings.ToLower(out), "grpc-status: 0")) {
+		t.Fatalf("curl span to %s: %v\n%s", url, err, out)
 	}
 }
 
@@ -233,28 +254,8 @@ func (g grafana) queryCount(dsType, query string) int {
 
 // seen waits up to 30 seconds for the log, span and metric of service to be
 // visible in Loki, Tempo and Prometheus. The span is looked up by the trace id
-// that sendOTLPHTTP and sendOTLPGRPC give it.
+// that every sender in this file gives it.
 func (g grafana) seen(service string) {
-	g.t.Helper()
-	g.seenWith(service, 30*time.Second, func() bool { return g.traceStored(service) })
-}
-
-// seenSearched is seen for a trace whose id is not known (telemetrygen's): Tempo's
-// search only finds a trace about 30s after it arrived, so it waits up to 90 seconds
-// for that, while Loki and Prometheus still get 30.
-func (g grafana) seenSearched(service string) {
-	g.t.Helper()
-	g.seenWith(service, 30*time.Second, func() bool {
-		for began := time.Now(); time.Since(began) < 90*time.Second; time.Sleep(time.Second) {
-			if g.queryCount("tempo", `{resource.service.name="`+service+`"}`) > 0 {
-				return true
-			}
-		}
-		return false
-	})
-}
-
-func (g grafana) seenWith(service string, limit time.Duration, spanSeen func() bool) {
 	g.t.Helper()
 	for ds, q := range map[string]string{
 		"loki":       `{service_name="` + service + `"}`,
@@ -262,14 +263,14 @@ func (g grafana) seenWith(service string, limit time.Duration, spanSeen func() b
 	} {
 		began := time.Now()
 		for g.queryCount(ds, q) == 0 {
-			if time.Since(began) > limit {
-				g.t.Errorf("%s has nothing for service %q after %s (query %s)", ds, service, limit, q)
+			if time.Since(began) > 30*time.Second {
+				g.t.Errorf("%s has nothing for service %q after 30s (query %s)", ds, service, q)
 				break
 			}
 			time.Sleep(time.Second)
 		}
 	}
-	if !spanSeen() {
+	if !g.traceStored(service) {
 		g.t.Errorf("tempo has no span for service %q", service)
 	}
 }
@@ -286,16 +287,30 @@ func (g grafana) traceStored(service string) bool {
 	return false
 }
 
-// ready waits for the proxy to route to Grafana, which it starts doing a few seconds after up.
+// ready waits for the proxy to route g.host to Grafana. Right after up starts a
+// fresh shared proxy, its first requests fail with a connection error (EOF,
+// refused) or 404/502 until it has picked the container up. That cold-start delay
+// belongs to the generic proxy: mailpit behaves the same. It is a few seconds,
+// and the wait is bounded at 60 seconds. It logs the delay it saw.
 func (g grafana) ready() {
 	g.t.Helper()
-	for i := 0; i < 30; i++ {
-		if resp, _ := g.do(http.MethodGet, "/login", "", "", nil); resp.StatusCode == http.StatusOK {
-			return
+	req, _ := http.NewRequest(http.MethodGet, "http://127.0.0.1/login", nil)
+	req.Host = g.host
+	client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
+	began := time.Now()
+	for time.Since(began) < 60*time.Second {
+		resp, err := client.Do(req)
+		if err == nil {
+			_, _ = io.Copy(io.Discard, resp.Body)
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				g.t.Logf("proxy routed %s to Grafana after %s", g.host, time.Since(began).Round(time.Second))
+				return
+			}
 		}
 		time.Sleep(time.Second)
 	}
-	g.t.Fatalf("the proxy does not route %s to Grafana", g.host)
+	g.t.Fatalf("the proxy does not route %s to Grafana after 60s", g.host)
 }
 
 // gone reports whether none of Loki, Tempo and Prometheus has anything for service.
@@ -324,9 +339,14 @@ func TestLGTMStackServesGrafanaAndStoresOTLPTelemetry(t *testing.T) {
 	out := upProject(t, s, specs...)
 	host := "grafana." + project + ".localhost"
 	g := grafana{t: t, host: host, user: "admin", password: "admin"}
+
+	t.Run("accepts OTLP over HTTP and gRPC from the host as soon as up returns", func(t *testing.T) {
+		sendOTLPHTTP(t, 4318, "itest-early-http")
+		sendOTLPGRPC(t, 4317, "itest-early-grpc")
+	})
 	g.ready()
 
-	t.Run("up leaves lgtm healthy and prints the connection details", func(t *testing.T) {
+	t.Run("up leaves lgtm healthy", func(t *testing.T) {
 		cs, err := s.Containers(ctx)
 		if err != nil || len(cs) != 1 || cs[0].Service != "lgtm" || cs[0].Health != "healthy" {
 			t.Errorf("containers = %+v, %v; want lgtm healthy", cs, err)
@@ -423,12 +443,12 @@ func TestLGTMStackServesGrafanaAndStoresOTLPTelemetry(t *testing.T) {
 
 	t.Run("shows a log, span and metric sent over OTLP/gRPC from a container to lgtm:4317", func(t *testing.T) {
 		sendFromContainer(t, s, "lgtm:4317", "itest-net-grpc", false)
-		g.seenSearched("itest-net-grpc")
+		g.seen("itest-net-grpc")
 	})
 
 	t.Run("shows a log, span and metric sent over OTLP/HTTP from a container to lgtm:4318", func(t *testing.T) {
 		sendFromContainer(t, s, "lgtm:4318", "itest-net-http", true)
-		g.seenSearched("itest-net-http")
+		g.seen("itest-net-http")
 	})
 
 	// Persistence: what exists now must survive down and up, and go with the volume.
@@ -437,6 +457,16 @@ func TestLGTMStackServesGrafanaAndStoresOTLPTelemetry(t *testing.T) {
 	}
 	if resp, b := g.admin(http.MethodPost, "/api/dashboards/db", map[string]any{"overwrite": true, "dashboard": map[string]any{"uid": "itest-dash", "title": "itest dashboard"}}); resp.StatusCode != http.StatusOK {
 		t.Fatalf("create dashboard: %d %s", resp.StatusCode, b)
+	}
+	// Tempo keeps a new span in memory and writes it to disk about a minute after it
+	// arrived, and down does not flush it: a span younger than that is lost with the
+	// container (checked by hand: gone after 10s, kept after 100s). Wait until the
+	// search finds itest-http, which only happens once it is on disk, so that the
+	// persistence check below is about the volume.
+	for began := time.Now(); g.queryCount("tempo", `{resource.service.name="itest-http"}`) == 0; time.Sleep(time.Second) {
+		if time.Since(began) > 120*time.Second {
+			t.Fatal("tempo never wrote the span of itest-http to disk")
+		}
 	}
 	restart := func(volumes bool) {
 		t.Helper()
@@ -525,7 +555,7 @@ func TestLGTMWithCustomCredentialsPortsAndProxyPortKeepsGrafanaLinksOnTheProxyAd
 
 	t.Run("receives OTLP from the stack network on the container ports whatever the host ports", func(t *testing.T) {
 		sendFromContainer(t, s, "lgtm:4317", "itest-moved-net", false)
-		g.seenSearched("itest-moved-net")
+		g.seen("itest-moved-net")
 	})
 }
 
