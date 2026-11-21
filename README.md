@@ -128,6 +128,7 @@ Default host ports are published on `127.0.0.1` only. HTTP ports publish no host
 | `openfga` | v1.22 | none | `openfga` (HTTP), `openfga-grpc` (gRPC) | none | yes (SQLite or postgres) |
 | `nocodb` | 2026.10.1 | none | `nocodb` | `email`=admin@example.com, `password`=Devstack-admin1 | yes (SQLite or postgres) |
 | `superset` | 6.1.0 | none | `superset` | `user`=admin, `password`=admin | yes (SQLite or postgres) |
+| `lgtm` | 0.41.0 | otlp_grpc: 4317, otlp_http: 4318 | `grafana` | `user`=admin, `password`=admin | yes (traces from the last minute or two before `down` can be lost) |
 
 - `elk` runs Elasticsearch, Logstash and Kibana as one service. Logstash receives beats on 5044 and sends every event to Elasticsearch (as `elastic`, into the default data stream, for example `logs-generic-default`, which a Kibana data view can find) and to stdout, shown by `devstack logs elk`. A stack started by an older devstack needs `devstack down` and `devstack up` to get the new pipeline.
 - `vault` runs in dev mode with no data volume, so its secrets are lost on `down`.
@@ -140,6 +141,11 @@ Default host ports are published on `127.0.0.1` only. HTTP ports publish no host
 - `openfga` has no authentication and no playground. `env` prints `FGA_API_URL` and `FGA_GRPC_ADDR`. Its schema migrations run in a one-shot `openfga-migrate` container before it starts, for SQLite and postgres alike.
 - `nocodb` creates its super admin from `email` and `password` on its first start. `env` prints `NOCODB_URL`. Its first start with SQLite takes about a minute and a half while it creates its tables; pass a longer `--timeout` on slow machines.
 - `superset` is served only through the proxy, at `http://superset.<project>.localhost`. A one-shot `superset-init` container migrates its metadata database, syncs its roles and creates the admin from `user` and `password` (only when it does not exist yet) before the web app starts. Its secret key is a fixed devstack value and cannot be changed. The first start may take a minute; pass a longer `--timeout` on slow machines. It is the web app only: no example data, Celery, Redis or alerts. `env` prints `SUPERSET_URL`, `SUPERSET_ADMIN` and `SUPERSET_ADMIN_PASSWORD`. See [Superset connections](#superset-connections).
+- `lgtm` runs Grafana's all-in-one `grafana/otel-lgtm` image as one container: Grafana, Loki (logs), Tempo (traces), Prometheus (metrics) and an OpenTelemetry collector. Grafana is served only through the proxy, at `http://grafana.<project>.localhost` (plus the proxy port when it is not 80), with no host port. Its root URL is that address, so its redirects and links stay on it. Log in with `user` and `password`; anonymous access is off. Those credentials apply only when the `lgtm-data` volume is first created, so after changing them run `devstack down --volumes` and `devstack up`. The Loki, Tempo and Prometheus data sources are provisioned. `up` waits until Grafana and both OTLP receivers answer.
+  - Apps send OTLP to `127.0.0.1:4317` (gRPC) and `127.0.0.1:4318` (HTTP), or from a container on the stack network to `lgtm:4317` and `lgtm:4318`. The `otlp_grpc` and `otlp_http` port keys move the host ports. These ports are not proxied.
+  - Only telemetry your apps send over OTLP is collected. Logs, metrics and state of the other stack services are not.
+  - `env` prints `GRAFANA_URL`, `GRAFANA_ADMIN`, `GRAFANA_ADMIN_PASSWORD`, `OTEL_EXPORTER_OTLP_ENDPOINT` (`http://localhost:<otlp_http>`) and `OTEL_EXPORTER_OTLP_PROTOCOL` (`http/protobuf`).
+  - Telemetry, dashboards and Grafana users live in the `lgtm-data` volume: they survive `down` and are removed by `down --volumes`. Traces sent within roughly the last minute or two before `devstack down` can be lost, because Tempo does not flush recent traces when it stops. Logs, metrics, dashboards and users survive.
 
 ### Local images
 
