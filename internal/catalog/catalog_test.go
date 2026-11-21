@@ -927,7 +927,7 @@ func TestLGTMRunsOneContainerAtVersion0410WithDescriptionAndHostOTLPPorts(t *tes
 	if s.Version != "0.41.0" || len(s.Containers) != 1 || s.Containers[0].Name != "lgtm" || s.Containers[0].Image != "grafana/otel-lgtm" {
 		t.Errorf("version = %q, containers = %+v; want one lgtm container of grafana/otel-lgtm 0.41.0", s.Version, s.Containers)
 	}
-	if want := "Grafana LGTM: Grafana, Loki, Tempo, Mimir and an OpenTelemetry collector"; s.Description != want {
+	if want := "Grafana LGTM: Grafana, Loki, Tempo, Prometheus and an OpenTelemetry collector"; s.Description != want {
 		t.Errorf("description = %q, want %q", s.Description, want)
 	}
 	want := []Port{{"otlp_grpc", 4317, 4317}, {"otlp_http", 4318, 4318}}
