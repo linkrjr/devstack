@@ -12,15 +12,15 @@
     "semantic_hash": "f95008ee570da72e58e85d6b164259a8"
   },
   "internal/catalog/catalog.go": {
-    "mtime": 1795175840.7202988,
-    "seen": 1795176263.874225,
-    "ast_hash": "9b3508c358794db948100ab7914cf30c",
+    "mtime": 1795232376.6265328,
+    "seen": 1795232379.090081,
+    "ast_hash": "7cc9ccff87a3c629f1af3fd1b00fb720",
     "semantic_hash": ""
   },
   "internal/catalog/catalog_test.go": {
-    "mtime": 1795175840.7205267,
-    "seen": 1795176263.8742259,
-    "ast_hash": "0d4ccbf4a0e8f44cdccb698cb144dc1a",
+    "mtime": 1795232376.6269963,
+    "seen": 1795232379.0900831,
+    "ast_hash": "b6e9936a36782785cbce6c8e7d5bc660",
     "semantic_hash": ""
   },
   "internal/catalog/floci.go": {
@@ -54,9 +54,9 @@
     "semantic_hash": ""
   },
   "internal/cli/cli_test.go": {
-    "mtime": 1795175840.720889,
-    "seen": 1795176263.874232,
-    "ast_hash": "4161c8db0a818a131a9265bc4a73f3e9",
+    "mtime": 1795177070.3364265,
+    "seen": 1795177072.8207319,
+    "ast_hash": "173792a1d0c6f101ed25502ae2a97776",
     "semantic_hash": ""
   },
   "internal/cli/config.go": {
@@ -741,6 +741,24 @@
     "mtime": 1795175840.723226,
     "seen": 1795176263.874279,
     "ast_hash": "a3896e119f1b8fbccedfb91a8444aa5a",
+    "semantic_hash": ""
+  },
+  "intent/2026-11-20-lgtm-catalog-service.md": {
+    "mtime": 1795177077.0175362,
+    "seen": 1795232379.0902069,
+    "ast_hash": "1ffee1f7d4d56d90c0a343987a3fb386",
+    "semantic_hash": ""
+  },
+  "intent/2026-11-20-lgtm-integration-tests.md": {
+    "mtime": 1795216711.0281448,
+    "seen": 1795232379.090208,
+    "ast_hash": "932fee0162968eaa9b2eb5dc6c8ebb20",
+    "semantic_hash": ""
+  },
+  "internal/stack/lgtm_integration_test.go": {
+    "mtime": 1795232376.6273344,
+    "seen": 1795232379.090126,
+    "ast_hash": "4e42e3d43eddd8c8bdde3a7b7f7239ab",
     "semantic_hash": ""
   }
 }
