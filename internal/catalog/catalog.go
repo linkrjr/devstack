@@ -1038,5 +1038,42 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 				},
 			},
 		},
+		{
+			Name:        "lgtm",
+			Description: "Grafana LGTM: Grafana, Loki, Tempo, Prometheus and an OpenTelemetry collector",
+			Version:     "0.41.0",
+			Credentials: []Credential{{"user", "admin"}, {"password", "admin"}},
+			Containers: []Container{{
+				Name: "lgtm", Image: "grafana/otel-lgtm",
+				Ports:  []Port{{"otlp_grpc", 4317, 4317}, {"otlp_http", 4318, 4318}},
+				Routes: []Route{{Key: "web", Sub: "grafana", Port: 3000}},
+				// The image's own check covers Grafana, Loki, Tempo, Prometheus and the collector;
+				// it skips components that are not listening, so also require both OTLP ports.
+				HealthCheck: []string{"CMD", "bash", "-c",
+					"/otel-lgtm/docker/healthcheck.sh >/dev/null && exec 3<>/dev/tcp/127.0.0.1/4317 && exec 4<>/dev/tcp/127.0.0.1/4318"},
+				Env: []EnvVar{
+					// Grafana builds its redirects and links from the root URL, so it must be the proxy URL.
+					{"GF_SERVER_ROOT_URL", "{{.URL.web}}"},
+					{"GF_SECURITY_ADMIN_USER", "{{.Cred.user}}"},
+					{"GF_SECURITY_ADMIN_PASSWORD", "{{.Cred.password}}"},
+					// The image turns anonymous admin access on unless told otherwise.
+					{"GF_AUTH_ANONYMOUS_ENABLED", "false"},
+				},
+				// Telemetry, dashboards and Grafana users.
+				Volume: "/data", VolumeName: "lgtm-data",
+			}},
+			Connection: []Detail{
+				{"Grafana", "{{.URL.web}} ({{.Cred.user}} / {{.Cred.password}})"},
+				{"OTLP gRPC", "{{.Host}}:{{.Port.otlp_grpc}}"},
+				{"OTLP HTTP", "http://{{.Host}}:{{.Port.otlp_http}}"},
+			},
+			Env: []EnvVar{
+				{"GRAFANA_URL", "{{.URL.web}}"},
+				{"GRAFANA_ADMIN", "{{.Cred.user}}"},
+				{"GRAFANA_ADMIN_PASSWORD", "{{.Cred.password}}"},
+				{"OTEL_EXPORTER_OTLP_ENDPOINT", "http://{{.Host}}:{{.Port.otlp_http}}"},
+				{"OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf"},
+			},
+		},
 	}
 }

@@ -16,7 +16,7 @@ func TestAllReturnsEveryV1ServiceInOrder(t *testing.T) {
 	for _, s := range All() {
 		got = append(got, s.Name)
 	}
-	want := []string{"floci", "postgres", "mysql", "mongodb", "redis", "rabbitmq", "mailpit", "elk", "vault", "kafka", "forgejo", "ollama", "keycloak", "openfga", "nocodb", "superset"}
+	want := []string{"floci", "postgres", "mysql", "mongodb", "redis", "rabbitmq", "mailpit", "elk", "vault", "kafka", "forgejo", "ollama", "keycloak", "openfga", "nocodb", "superset", "lgtm"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("service names = %v, want %v", got, want)
 	}
@@ -113,7 +113,7 @@ func TestEveryContainerEnvRendersWithDefaultValues(t *testing.T) {
 }
 
 func TestServicesKeepingDataDeclareAVolume(t *testing.T) {
-	for _, name := range []string{"floci", "postgres", "mysql", "mongodb", "redis", "rabbitmq", "mailpit", "kafka", "forgejo", "ollama", "keycloak", "openfga", "nocodb", "superset"} {
+	for _, name := range []string{"floci", "postgres", "mysql", "mongodb", "redis", "rabbitmq", "mailpit", "kafka", "forgejo", "ollama", "keycloak", "openfga", "nocodb", "superset", "lgtm"} {
 		if v := byName(t, name).Containers[0].Volume; v == "" {
 			t.Errorf("%s: no volume, data would not survive down/up", name)
 		}
@@ -920,4 +920,137 @@ func TestSupersetInitRunsTheSameLocalImageAsTheWebApp(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestLGTMRunsOneContainerAtVersion0410WithDescriptionAndHostOTLPPorts(t *testing.T) {
+	s := byName(t, "lgtm")
+	if s.Version != "0.41.0" || len(s.Containers) != 1 || s.Containers[0].Name != "lgtm" || s.Containers[0].Image != "grafana/otel-lgtm" {
+		t.Errorf("version = %q, containers = %+v; want one lgtm container of grafana/otel-lgtm 0.41.0", s.Version, s.Containers)
+	}
+	if want := "Grafana LGTM: Grafana, Loki, Tempo, Prometheus and an OpenTelemetry collector"; s.Description != want {
+		t.Errorf("description = %q, want %q", s.Description, want)
+	}
+	want := []Port{{"otlp_grpc", 4317, 4317}, {"otlp_http", 4318, 4318}}
+	if !reflect.DeepEqual(s.Ports(), want) {
+		t.Errorf("ports = %+v, want %+v", s.Ports(), want)
+	}
+}
+
+func TestLGTMServesGrafanaOnlyThroughTheProxyAtTheGrafanaHostname(t *testing.T) {
+	r := byName(t, "lgtm").Routes()
+	if len(r) != 1 || r[0].Sub != "grafana" || r[0].Port != 3000 || r[0].Key != "web" {
+		t.Errorf("routes = %+v; want web at grafana on 3000", r)
+	}
+}
+
+func TestLGTMGrafanaRootURLIsTheProxyURLIncludingANonDefaultProxyPort(t *testing.T) {
+	s := byName(t, "lgtm")
+	for port, want := range map[int]string{80: "http://grafana.app.localhost", 8080: "http://grafana.app.localhost:8080"} {
+		v := s.Defaults()
+		v.Expose(s.Routes(), "app", port)
+		if got := containerEnv(t, s, v)["GF_SERVER_ROOT_URL"]; got != want {
+			t.Errorf("proxy port %d: GF_SERVER_ROOT_URL = %q, want %q", port, got, want)
+		}
+	}
+}
+
+func TestLGTMDisablesAnonymousAccessAndTakesTheAdminLoginFromCredentials(t *testing.T) {
+	s := byName(t, "lgtm")
+	v := exposed(s)
+	v.Cred = map[string]string{"user": "u", "password": "p"}
+	got := containerEnv(t, s, v)
+	if got["GF_AUTH_ANONYMOUS_ENABLED"] != "false" || got["GF_SECURITY_ADMIN_USER"] != "u" || got["GF_SECURITY_ADMIN_PASSWORD"] != "p" {
+		t.Errorf("env = %v; want anonymous off and admin u/p", got)
+	}
+}
+
+func TestLGTMCredentialsDefaultToAdminAdmin(t *testing.T) {
+	d := byName(t, "lgtm").Defaults()
+	if d.Cred["user"] != "admin" || d.Cred["password"] != "admin" || len(d.Cred) != 2 {
+		t.Errorf("credentials = %v; want only user and password, admin/admin", d.Cred)
+	}
+}
+
+func TestLGTMKeepsItsDataInTheLgtmDataVolume(t *testing.T) {
+	c := byName(t, "lgtm").Containers[0]
+	if c.Volume != "/data" || c.VolumeName != "lgtm-data" {
+		t.Errorf("volume = %q named %q; want /data named lgtm-data", c.Volume, c.VolumeName)
+	}
+}
+
+func TestLGTMHealthCheckWaitsForTheImageChecksAndBothOTLPReceivers(t *testing.T) {
+	check := strings.Join(byName(t, "lgtm").Containers[0].HealthCheck, " ")
+	for _, want := range []string{"/otel-lgtm/docker/healthcheck.sh", "/dev/tcp/127.0.0.1/4317", "/dev/tcp/127.0.0.1/4318"} {
+		if !strings.Contains(check, want) {
+			t.Errorf("health check %q lacks %q", check, want)
+		}
+	}
+}
+
+func TestLGTMConnectionShowsGrafanaWithLoginAndBothOTLPEndpoints(t *testing.T) {
+	s := byName(t, "lgtm")
+	var got []string
+	for _, d := range s.Connection {
+		v, err := Render(d.Template, exposed(s))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, d.Label+": "+v)
+	}
+	want := []string{
+		"Grafana: http://grafana.app.localhost (admin / admin)",
+		"OTLP gRPC: localhost:4317",
+		"OTLP HTTP: http://localhost:4318",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("connection = %v, want %v", got, want)
+	}
+}
+
+func TestLGTMEnvPrintsGrafanaLoginAndTheOTLPHTTPEndpoint(t *testing.T) {
+	s := byName(t, "lgtm")
+	v := exposed(s)
+	v.Port = map[string]int{"otlp_grpc": 4317, "otlp_http": 4999}
+	got := map[string]string{}
+	for _, e := range s.Env {
+		r, err := Render(e.Template, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[e.Key] = r
+	}
+	want := map[string]string{
+		"GRAFANA_URL": "http://grafana.app.localhost", "GRAFANA_ADMIN": "admin", "GRAFANA_ADMIN_PASSWORD": "admin",
+		"OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4999", "OTEL_EXPORTER_OTLP_PROTOCOL": "http/protobuf",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("env = %v, want %v", got, want)
+	}
+}
+
+func TestLGTMOTLPIsReachableOnTheNetworkAtContainerPortsAndGrafanaAtItsHostname(t *testing.T) {
+	s := byName(t, "lgtm")
+	v := s.Defaults()
+	v.Project = "app"
+	got, err := s.RenderInNetwork(EnvVar{"E", "{{.Host}}:{{.Port.otlp_http}} {{index .URL \"web\"}}"}, v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "lgtm:4318 http://grafana.app.localhost"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// containerEnv renders the first container's environment with v.
+func containerEnv(t *testing.T, s Service, v Values) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	for _, e := range s.Containers[0].Env {
+		r, err := Render(e.Template, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[e.Key] = r
+	}
+	return out
 }

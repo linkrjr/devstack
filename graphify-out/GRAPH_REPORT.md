@@ -1,17 +1,17 @@
-# Graph Report - setup-superset  (2026-11-20)
+# Graph Report - grafana-lgtm  (2026-11-21)
 
 ## Corpus Check
-- 124 files · ~114,860 words
+- 127 files · ~119,743 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 2 file(s) not represented in the graph (top: (none) 2)
 
 ## Summary
-- 1733 nodes · 6916 edges · 61 communities (59 shown, 2 thin omitted)
-- Extraction: 84% EXTRACTED · 16% INFERRED · 0% AMBIGUOUS · INFERRED: 1124 edges (avg confidence: 0.85)
+- 1787 nodes · 7128 edges · 59 communities (58 shown, 1 thin omitted)
+- Extraction: 84% EXTRACTED · 16% INFERRED · 0% AMBIGUOUS · INFERRED: 1161 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `a8f3fd01`
+- Built from commit: `44d92d32`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -24,9 +24,9 @@
 - Service Additions Intents
 - Catalog Tests
 - definition_test.go
-- checklist_test.go
-- CLI Dispatch
-- ollamaAPI
+- catalog.go
+- Cluster
+- hostOllama
 - devstack: Arcane on the local Swarm cluster
 - Floci And Hostnames
 - Options
@@ -40,26 +40,26 @@
 - arcane_repair_test.go
 - create_test.go
 - time.Duration
-- Cluster
+- .Routes
 - Module Root
 - startstop_test.go
 - withRecorded
-- Service
+- Intent: `devstack swarm` command, Lima checks, status and delete
 - projectServices
 - context.Context
 - swarm_vm_test.go
-- env
-- fakeArcane
+- envLine
+- .AgentIDs
 - Stack
-- runner
-- label
+- ProjectName
+- withFakeDown
 - route_test.go
 - down
 - Detailed behaviour
 - Intent: Local image build support in up
-- .Routes
-- withFakeOllama
-- Intent: `devstack swarm` command, Lima checks, status and delete
+- Render
+- composeFor
+- status
 - supersetConnections
 - Intent: Arcane agents with automatic enrollment
 - Intent: Arcane manager on create, password and --no-arcane
@@ -68,15 +68,13 @@
 - Intent: Arcane in swarm status
 - Intent: Superset catalog service behind Traefik
 - Intent: Auto-register postgres/mysql connections in Superset after up
-- .Compose
+- withFakeCommand
 - Intent: Build superset from a local image with the MySQL driver
-- All
 - Intent: Arcane route on the devstack proxy
 - .Down
-- runMySQLReaderEntrypoint
-- swarmCommand
-- Intent: `devstack swarm create` builds a new cluster
-- httpArcane
+- check
+- io.Writer
+- Intent: Keycloak, OpenFGA and NocoDB services with a database choice
 
 ## God Nodes (most connected - your core abstractions)
 1. `run()` - 166 edges
@@ -85,22 +83,22 @@
 4. `newSim()` - 91 edges
 5. `healthy()` - 71 edges
 6. `Resolve()` - 66 edges
-7. `Resolved` - 59 edges
-8. `createWithArcane()` - 53 edges
-9. `byName()` - 50 edges
-10. `defaults()` - 50 edges
+7. `byName()` - 60 edges
+8. `Resolved` - 59 edges
+9. `createWithArcane()` - 53 edges
+10. `spec()` - 50 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Affected users and systems` --references--> `down()`  [INFERRED]
   intent/2026-11-16-arcane-proxy-route.md → internal/cli/down.go
 - `Affected users and systems` --references--> `status()`  [INFERRED]
   intent/2026-11-12-swarm-command-status-delete.md → internal/cli/inspect.go
-- `Acceptance criteria` --references--> `env()`  [INFERRED]
-  docs/specs/grafana-lgtm.md → internal/cli/inspect.go
+- `Business rules` --references--> `grafana`  [INFERRED]
+  docs/specs/grafana-lgtm.md → internal/stack/lgtm_integration_test.go
+- `list` --references--> `grafana`  [INFERRED]
+  docs/specs/grafana-lgtm.md → internal/stack/lgtm_integration_test.go
 - `Acceptance criteria` --references--> `down()`  [INFERRED]
   docs/specs/devstack-swarm-arcane.md → internal/cli/down.go
-- `Data` --references--> `down()`  [INFERRED]
-  docs/specs/grafana-lgtm.md → internal/cli/down.go
 
 ## Import Cycles
 - None detected.
@@ -113,19 +111,19 @@
 - **Ollama model management** — intent_2026_11_02_add_ollama_service_and_models_key_models_config_key, intent_2026_11_02_pull_ollama_models_during_up_model_pull_during_up, intent_2026_11_03_ollama_ls_and_pull_ollama_command, intent_2026_11_03_ollama_ls_and_pull_ollama_go_client [INFERRED 0.85]
 - **Hostname routing through shared Traefik proxy** — readme_devstack_proxy, docs_specs_floci_clouds_and_proxy_traefik_proxy, docs_specs_floci_clouds_and_proxy_localhost_hostnames, readme_project_compose, readme_global_config [INFERRED 0.85]
 
-## Communities (61 total, 2 thin omitted)
+## Communities (59 total, 1 thin omitted)
 
 ### Community 0 - "inProjectWithContainers"
-Cohesion: 0.09
-Nodes (54): inProjectWithContainers(), TestEnvAddsTheReaderURLWhenTheProjectRunsAReader(), TestEnvPrintsKeyValueLinesOfEachRunningService(), TestEnvPrintsNothingAndSucceedsWhenNothingIsRunning(), TestEnvPrintsNothingWhenTheConfigIsBrokenAndTheProjectHasNoContainers(), TestEnvPrintsNothingWhenTheProjectHasNoContainers(), TestEnvPrintsOllamaHostForHostOllamaEvenWhenTheHostDoesNotAnswer(), TestEnvPrintsOllamaHostForHostOllamaOnItsAPIPort() (+46 more)
+Cohesion: 0.10
+Nodes (51): TestLogsFollowsEveryFlociRegionContainer(), TestStatusShowsFlociOnceForBothRegionContainers(), healthy(), inProjectWithContainers(), TestEnvAddsTheReaderURLWhenTheProjectRunsAReader(), TestEnvPrintsKeyValueLinesOfEachRunningService(), TestEnvPrintsNothingAndSucceedsWhenNothingIsRunning(), TestEnvPrintsNothingWhenTheConfigIsBrokenAndTheProjectHasNoContainers() (+43 more)
 
 ### Community 1 - "Package Imports And Entry"
-Cohesion: 0.15
-Nodes (21): command, written, RegionEnvKey(), TestRegionEnvKey(), TestMain(), arcaneRouteLeftover(), TestLeftoverRouteErrorNamesTheContainerAndTheRetry(), TestLeftoverRouteErrorSaysHowToPointDockerAtTheMacsContext() (+13 more)
+Cohesion: 0.17
+Nodes (17): command, written, TestMain(), arcaneRouteDefinition(), arcaneRouteLeftover(), TestArcaneRouteDefinitionServesTheArcaneHostnameFromTheHostPort(), TestLeftoverRouteErrorNamesTheContainerAndTheRetry(), TestLeftoverRouteErrorSaysHowToPointDockerAtTheMacsContext() (+9 more)
 
 ### Community 2 - "config/config_test.go"
-Cohesion: 0.05
-Nodes (87): File, Override, Affected users and systems, Constraints, Intent: Keycloak, OpenFGA and NocoDB services with a database choice, Open questions, Out of scope, Problem (+79 more)
+Cohesion: 0.06
+Nodes (82): File, Override, CloudByName(), CloudNames(), Clouds(), routeAddr(), routeURL(), up() (+74 more)
 
 ### Community 3 - "HTTP And Ollama Host Tests"
 Cohesion: 0.08
@@ -141,35 +139,35 @@ Nodes (48): Intent: Add mongodb catalog service, mongodb catalog service, MONGOD
 
 ### Community 6 - "Catalog Tests"
 Cohesion: 0.08
-Nodes (56): Render(), byName(), containerByName(), dataDirWith(), exposed(), logstashEnv(), runReaderEntrypoint(), TestActiveContainersAreAWriterAndAReaderWhenReplicating() (+48 more)
+Nodes (66): byName(), containerByName(), dataDirWith(), logstashEnv(), replicationPassword(), runMySQLReaderEntrypoint(), runReaderEntrypoint(), TestActiveContainersAreAWriterAndAReaderWhenReplicating() (+58 more)
 
 ### Community 7 - "definition_test.go"
-Cohesion: 0.11
-Nodes (48): definition(), replicating(), spec(), TestDefinitionAddsAReaderWithItsOwnVolumeAndPortWhenReplicating(), TestDefinitionAdvertisesKafkaToTheHostAndToTheStackNetwork(), TestDefinitionContainsOnlyTheRequestedServices(), TestDefinitionCreatesOneComposeServiceForEveryContainerOfAService(), TestDefinitionCreatesTheSupersetAdminFromTheCredentials() (+40 more)
+Cohesion: 0.06
+Nodes (84): TestAppContainerFromProjectComposeReachesEveryRunningService(), Definition(), linkDatabase(), definition(), replicating(), spec(), TestDefinitionAddsAReaderWithItsOwnVolumeAndPortWhenReplicating(), TestDefinitionAdvertisesKafkaToTheHostAndToTheStackNetwork() (+76 more)
 
-### Community 8 - "checklist_test.go"
-Cohesion: 0.14
-Nodes (23): keyReader, fit(), interactiveChoose(), runChecklist(), lastFrame(), TestCheckingSupersetShowsASQLiteOrPostgresChoice(), TestDatabaseSubOptionsAreRadioButtonsDefaultingToTheEmbeddedStore(), TestHostSubOptionComesFromTheCatalog() (+15 more)
+### Community 8 - "catalog.go"
+Cohesion: 0.06
+Nodes (58): Build, Cloud, Credential, HostMode, Port, Replica, keyReader, row (+50 more)
 
-### Community 9 - "CLI Dispatch"
-Cohesion: 0.11
-Nodes (20): countingCluster, main(), Run(), usage(), realSettings(), realDown(), listContainers(), streamLogs() (+12 more)
+### Community 9 - "Cluster"
+Cohesion: 0.15
+Nodes (10): realSwarm(), Cluster, execRunner(), execStdinRunner(), Cluster, New(), Prober, record (+2 more)
 
-### Community 10 - "ollamaAPI"
-Cohesion: 0.22
-Nodes (7): realListModels(), Model, humanAge(), humanBytes(), HostModels(), pullFailed(), ollamaAPI
+### Community 10 - "hostOllama"
+Cohesion: 0.13
+Nodes (14): lastLine(), hostOllama(), HostOllamaReachable(), humanAge(), humanBytes(), pullFailed(), TestOllamaAPIHasReportsWhetherTheModelIsDownloaded(), TestOllamaAPIPullStreamsTheLastErrorAsTheFinalLineAndFails() (+6 more)
 
 ### Community 11 - "devstack: Arcane on the local Swarm cluster"
 Cohesion: 0.11
 Nodes (16): Access and permissions, Business rules, Detailed behaviour, devstack: Arcane on the local Swarm cluster, Problem, Scope, User stories, Constraints (+8 more)
 
 ### Community 12 - "Floci And Hostnames"
-Cohesion: 0.18
-Nodes (14): CloudByName(), Clouds(), Floci(), routeAddr(), routeURL(), renderEnv(), TestFlociAWSEnvPointsAtTheFirstRegionAndListsEachRegion(), TestFlociAzureEnvBuildsAConnectionString() (+6 more)
+Cohesion: 0.23
+Nodes (15): TestFlociWritesItsStateToDiskInsteadOfMemory(), Floci(), IsFlociContainer(), RegionEnvKey(), renderEnv(), TestFlociAWSEnvPointsAtTheFirstRegionAndListsEachRegion(), TestFlociAzureEnvBuildsAConnectionString(), TestFlociContainerEnvNamespacesAndPointsBackThroughTheProxy() (+7 more)
 
 ### Community 13 - "Options"
-Cohesion: 0.14
-Nodes (12): Options, nodesOf(), arcaneChoice(), Cluster, plural(), Cluster, vmsByName(), formatMemory() (+4 more)
+Cohesion: 0.18
+Nodes (9): Options, arcaneChoice(), Cluster, plural(), formatMemory(), Cluster, arcaneView, node (+1 more)
 
 ### Community 14 - "testing.T"
 Cohesion: 0.12
@@ -177,19 +175,19 @@ Nodes (30): startCall, TestUpStartsFlociInOneRegionForAWSWhenNoSubOptionIsPicked
 
 ### Community 15 - "run"
 Cohesion: 0.07
-Nodes (42): run(), TestCommandFailsBeforeRunningWhenDockerIsUnavailable(), TestCommandRunsWhenDockerIsAvailable(), TestHelpFlagsPrintUsageToStdoutAndExitZero(), TestListNotesThatTheMySQLReaderPortIsUsedOnlyWithReplication(), TestListNotesThatTheReaderPortIsUsedOnlyWithReplication(), TestListShowsSupersetWithNoHostPorts(), TestListWorksWithoutDocker() (+34 more)
+Nodes (44): run(), TestHelpFlagsPrintUsageToStdoutAndExitZero(), TestListNotesThatTheMySQLReaderPortIsUsedOnlyWithReplication(), TestListNotesThatTheReaderPortIsUsedOnlyWithReplication(), TestListShowsSupersetWithNoHostPorts(), TestNoArgumentsPrintsUsageAndExitsZero(), TestUnknownCommandFailsNamingItAndShowingUsage(), TestConfigRejectsAnythingButCreate() (+36 more)
 
 ### Community 16 - "createCluster"
 Cohesion: 0.09
-Nodes (61): simLima, TestCreateAsksArcaneForOneEnrollmentTokenPerOtherNodeUsingTheSavedAPIKey(), TestCreateBindsAgainUntilArcaneHasBoundEverySwarmNode(), TestCreateBindsTheAgentsToTheirSwarmNodesOnceEveryAgentIsConnected(), TestCreateEndsTheAgentWaitWithTheLastArcaneErrorWhenTheAgentListFailsForTheWholeWait(), TestCreateFailsNamingEveryNodeWhoseAgentNeverConnects(), TestCreateFailsNamingTheFirstManagerWhenTheAgentsCannotBeBoundToTheirNodes(), TestCreateFailsNamingTheNodeAndThePullWhenTheAgentImageCannotBePulled() (+53 more)
+Nodes (67): simLima, TestCreateAsksArcaneForOneEnrollmentTokenPerOtherNodeUsingTheSavedAPIKey(), TestCreateBindsAgainUntilArcaneHasBoundEverySwarmNode(), TestCreateBindsTheAgentsToTheirSwarmNodesOnceEveryAgentIsConnected(), TestCreateEndsTheAgentWaitWithTheLastArcaneErrorWhenTheAgentListFailsForTheWholeWait(), TestCreateFailsNamingEveryNodeWhoseAgentNeverConnects(), TestCreateFailsNamingTheFirstManagerWhenTheAgentsCannotBeBoundToTheirNodes(), TestCreateFailsNamingTheNodeAndThePullWhenTheAgentImageCannotBePulled() (+59 more)
 
 ### Community 17 - "Resolved"
 Cohesion: 0.09
-Nodes (26): printConnectionDetails(), Resolved, pullableServices(), imageVersion(), lastLine(), hostOllama(), HostOllamaReachable(), TestPullModelsPullsOnlyTheRequestedModelsIntoTheSpecsOllama() (+18 more)
+Nodes (27): expose(), realSettings(), realDown(), listContainers(), streamLogs(), realListModels(), realPullModels(), printConnectionDetails() (+19 more)
 
 ### Community 18 - "status_arcane_test.go"
 Cohesion: 0.09
-Nodes (52): arcaneCell(), arcaneCluster(), arcaneStatus(), statusOf(), TestStatusAddsAnArcaneColumnWhenTheClusterHasArcane(), TestStatusAddsNoNoteWhenTheAgentListIsRead(), TestStatusAsksArcaneForTheAgentsWithTheSavedAPIKey(), TestStatusAsksNoAgentListOfAClusterWithoutAgentNodes() (+44 more)
+Nodes (54): arcaneCell(), arcaneCluster(), arcaneStatus(), statusOf(), TestStatusAddsAnArcaneColumnWhenTheClusterHasArcane(), TestStatusAddsNoNoteWhenTheAgentListIsRead(), TestStatusAsksArcaneForTheAgentsWithTheSavedAPIKey(), TestStatusAsksNoAgentListOfAClusterWithoutAgentNodes() (+46 more)
 
 ### Community 19 - "Intent: `devstack swarm start` and `swarm stop`"
 Cohesion: 0.25
@@ -200,96 +198,96 @@ Cohesion: 0.16
 Nodes (33): agentStates(), startWith(), stoppedArcaneCluster(), stuckAgents(), TestStartAddsTheArcaneRoute(), TestStartAddsTheRouteEvenWhenArcaneDoesNotAnswer(), TestStartAddsTheRouteOnTheRecordedLocalContextWhileTheSwarmContextIsCurrent(), TestStartBindsTheSwarmNodesAgainAfterEnrollingAnAgentAgain() (+25 more)
 
 ### Community 21 - "arcane_repair_test.go"
-Cohesion: 0.11
-Nodes (52): TestSwarmShared(), TestDefaultSwarmClusterPrintsTheProxyURLOnTheConfiguredPort(), TestDefaultSwarmClusterRoutesArcaneThroughTheDevstackProxy(), TestArcaneRouteDoesNotExistWhenDockerFails(), TestArcaneRouteExistsWhenTheRouteContainerIsListed(), TestOllamaAPIPullFailsWithOllamasMessageOnAnHTTPError(), finishedArcaneCluster(), rerun() (+44 more)
+Cohesion: 0.10
+Nodes (45): finishedArcaneCluster(), rerun(), rerunErr(), TestCreateRerunAfterRepairingANodeAddsTheRoute(), TestCreateRerunBindsTheNodesAgainAfterEnrollingTheRecreatedNodesAgent(), TestCreateRerunDeletesEveryStaleAgentEntryOfANodeWhoseAgentContainerIsGone(), TestCreateRerunDeletesTheStaleAgentEntriesBeforeEnrollingTheNodesAgentAgain(), TestCreateRerunDoesNotEnrollARunningAgentAgainWhileItIsConnected() (+37 more)
 
 ### Community 22 - "create_test.go"
-Cohesion: 0.10
-Nodes (48): TestCreateRerunSetsUpArcaneAgainWithTheSavedLoginWhenTheFirstManagerVMIsRecreated(), noArcane(), parseSize(), template(), defaults(), defaults3(), simLima, healthyCluster() (+40 more)
+Cohesion: 0.09
+Nodes (48): noArcane(), parseSize(), template(), defaults(), defaults3(), simLima, healthyCluster(), shellNode() (+40 more)
 
 ### Community 23 - "time.Duration"
-Cohesion: 0.18
-Nodes (9): Cluster, arcaneError(), Cluster, newArcaneLogin(), randomHex(), nodeName(), modelEntry, ArcaneLogin (+1 more)
+Cohesion: 0.13
+Nodes (16): Cluster, arcaneError(), Cluster, newArcaneLogin(), newPassword(), pick(), randomHex(), Cluster (+8 more)
 
-### Community 24 - "Cluster"
-Cohesion: 0.14
-Nodes (12): realSwarm(), Cluster, CheckLima(), execRunner(), execStdinRunner(), Cluster, New(), Prober (+4 more)
+### Community 24 - ".Routes"
+Cohesion: 0.33
+Nodes (5): TestDefaultHostPortsDoNotCollideAcrossServices(), TestEveryServiceHasTheDataLaterCommandsNeed(), TestLGTMRunsOneContainerAtVersion0410WithDescriptionAndHostOTLPPorts(), TestPortNamesAreUniquePerService(), TestSupersetIsServedOnlyThroughTheProxyAtTheSupersetHostname()
 
 ### Community 26 - "startstop_test.go"
 Cohesion: 0.19
 Nodes (18): allStopped(), clusterWith(), TestStartErrorNamesTheNodeAndTheLimactlMessage(), TestStartFailsNamingNodesNotReadyWithinTheTimeoutAndLeavesVMsRunning(), TestStartFailsSuggestingCreateWhenNoVMExists(), TestStartOnARunningClusterPrintsTheStatusAndStartsNothing(), TestStartPrintsTheStatusTableWhenEveryNodeIsReady(), TestStartSkipsVMsThatAreAlreadyRunning() (+10 more)
 
 ### Community 27 - "withRecorded"
-Cohesion: 0.15
-Nodes (30): appCompose, readConfig(), TestConfigCreateFailsAndWritesNoFileWhenNoServiceHasAContainer(), TestConfigCreateFailsNamingTheFileAndLeavesItUnchangedWhenItExists(), TestConfigCreateKeepsTheConfiguredModelsWithoutListingThemWhenOllamaIsNotRunningYet(), TestConfigCreateLeavesOutHostOllamaWhenItDoesNotAnswer(), TestConfigCreateListsTheModelsCurrentlyInOllama(), TestConfigCreateListsTheRecordedSettingsThatDifferFromTheDefaults() (+22 more)
-
-### Community 28 - "Service"
 Cohesion: 0.14
-Nodes (17): Cloud, Credential, HostMode, Replica, projectService, row, subOption, Database (+9 more)
+Nodes (32): readConfig(), TestConfigCreateFailsAndWritesNoFileWhenNoServiceHasAContainer(), TestConfigCreateFailsNamingTheFileAndLeavesItUnchangedWhenItExists(), TestConfigCreateKeepsTheConfiguredModelsWithoutListingThemWhenOllamaIsNotRunningYet(), TestConfigCreateLeavesOutHostOllamaWhenItDoesNotAnswer(), TestConfigCreateListsTheModelsCurrentlyInOllama(), TestConfigCreateListsTheRecordedSettingsThatDifferFromTheDefaults(), TestConfigCreateOverwritesAFileThatFailsValidationWithForce() (+24 more)
+
+### Community 28 - "Intent: `devstack swarm` command, Lima checks, status and delete"
+Cohesion: 0.33
+Nodes (5): Affected users and systems, Intent: `devstack swarm` command, Lima checks, status and delete, Open questions, Out of scope, Problem
 
 ### Community 29 - "projectServices"
-Cohesion: 0.14
-Nodes (18): IsFlociContainer(), TestIsFlociContainer(), expose(), configCommand(), configCreate(), containerOwners(), hasContainers(), hostState() (+10 more)
+Cohesion: 0.15
+Nodes (19): projectService, configCommand(), configCreate(), containerOwners(), hasContainers(), hostState(), needsRecordedSettings(), noContainersOr() (+11 more)
 
 ### Community 30 - "context.Context"
-Cohesion: 0.11
-Nodes (7): execDocker(), httpProbe(), Cluster, Cluster, ArcaneAPI, delayedArcane, fakeRoute
+Cohesion: 0.10
+Nodes (10): TestHTTPArcaneBindsTheSwarmNodesToTheirAgentsWithAnEmptyBody(), TestHTTPArcaneReportsTheSwarmNodesTheReconcileLeftWithoutAConnectedAgent(), httpProbe(), Cluster, Cluster, ArcaneAPI, delayedArcane, fakeRoute (+2 more)
 
 ### Community 31 - "swarm_vm_test.go"
-Cohesion: 0.10
-Nodes (43): swarmInfo, Global, deleteSwarm(), dropSharedSwarm(), requireNoSwarm(), sharedSwarm(), testSwarmCreateDefaultBuildsAWorkingThreeNodeCluster(), testSwarmCreateEnrollsAnAgentOnEveryOtherNodeAndArcaneListsEveryNodeAndItsContainers() (+35 more)
+Cohesion: 0.11
+Nodes (40): swarmInfo, Global, deleteSwarm(), dropSharedSwarm(), requireNoSwarm(), sharedSwarm(), testSwarmCreateDefaultBuildsAWorkingThreeNodeCluster(), testSwarmCreateEnrollsAnAgentOnEveryOtherNodeAndArcaneListsEveryNodeAndItsContainers() (+32 more)
 
-### Community 32 - "env"
-Cohesion: 0.33
-Nodes (11): Acceptance criteria, Scope, Scope, Proposed outcome, Proposed outcome, TestEnvLineQuotesValuesWithSemicolons(), env(), envLine() (+3 more)
+### Community 32 - "envLine"
+Cohesion: 0.67
+Nodes (3): TestEnvLineQuotesValuesWithSemicolons(), envLine(), TestEnvQuotesValuesThatContainASingleQuoteWithDoubleQuotes()
 
-### Community 33 - "fakeArcane"
-Cohesion: 0.12
-Nodes (11): TestHTTPArcaneBindsTheSwarmNodesToTheirAgentsWithAnEmptyBody(), TestHTTPArcaneCreatesAnEnrollmentTokenNamedAfterTheNodeWithTheAPIKey(), TestHTTPArcaneDeletesAnAgentEntryByID(), TestHTTPArcaneFailsWithTheStatusWhenAnAgentEntryCannotBeDeleted(), TestHTTPArcaneFailsWithTheStatusWhenTheTokenRequestIsRefused(), TestHTTPArcaneListsAgentsByNameWithTheirConnectedFlag(), TestHTTPArcaneListsTheIDsOfTheAgentEntriesNamedAfterANode(), TestHTTPArcaneNeverListsTheLocalEnvironmentAsAnAgentEntry() (+3 more)
+### Community 33 - ".AgentIDs"
+Cohesion: 0.17
+Nodes (6): TestHTTPArcaneCreatesAnEnrollmentTokenNamedAfterTheNodeWithTheAPIKey(), TestHTTPArcaneDeletesAnAgentEntryByID(), TestHTTPArcaneFailsWithTheStatusWhenAnAgentEntryCannotBeDeleted(), TestHTTPArcaneFailsWithTheStatusWhenTheTokenRequestIsRefused(), TestHTTPArcaneListsTheIDsOfTheAgentEntriesNamedAfterANode(), TestHTTPArcaneNeverListsTheLocalEnvironmentAsAnAgentEntry()
 
 ### Community 34 - "Stack"
-Cohesion: 0.12
-Nodes (20): arcaneRouteDefinition(), composeDown(), composeUp(), routeRunner(), TestAddArcaneRouteFailsNamingTheBusyProxyPort(), TestAddArcaneRouteStartsTheRouteThenTheProxy(), TestArcaneRouteDefinitionServesTheArcaneHostnameFromTheHostPort(), TestArcaneRouteDoesNotExistWhenNoContainerIsListed() (+12 more)
+Cohesion: 0.09
+Nodes (32): AddArcaneRoute(), ArcaneRouteExists(), local(), localDocker(), pinned(), RemoveArcaneRoute(), composeDown(), composeUp() (+24 more)
 
-### Community 35 - "runner"
-Cohesion: 0.15
-Nodes (17): ArcaneRouteExists(), localDocker(), pinned(), contextRunner(), TestArcaneRouteLookupAsksDockerOnlyOnceOnTheGivenContext(), TestLocalDockerLeavesCallsAloneWhenTheCurrentContextCannotBeRead(), TestLocalDockerPinsTheCurrentContextWhenItIsNotTheSwarmOne(), TestLocalDockerPinsTheGivenContextWithoutReadingTheCurrentOne() (+9 more)
+### Community 35 - "ProjectName"
+Cohesion: 0.33
+Nodes (6): ProjectName(), TestProjectNameDiffersForSameFolderNameInDifferentParents(), TestProjectNameIsAValidComposeName(), TestProjectNameIsNamedAfterTheFolder(), TestProjectNameIsStableForTheSameFolder(), TestProjectNameIsTheSameWhenTheFolderIsReachedThroughASymlink()
 
-### Community 36 - "label"
+### Community 36 - "withFakeDown"
 Cohesion: 0.40
-Nodes (5): TestUpStartsFlociForTheCloudAndRegionsPickedInTheChecklist(), TestEnvPrintsOllamaHostForOllama(), TestEnvPrintsSupersetURLAndAdminLogin(), TestStatusShowsSupersetsURLAndMetadataStore(), label()
+Nodes (5): TestDownFailsBeforeRunningWhenDockerIsUnavailable(), TestDownKeepsVolumesByDefault(), TestDownRejectsUnexpectedArgumentsWithoutTouchingTheStack(), TestDownVolumesFlagDeletesVolumes(), withFakeDown()
 
 ### Community 37 - "route_test.go"
-Cohesion: 0.15
-Nodes (20): routedCluster(), swarmCurrent(), TestCreateAddsNoRouteWhenArcaneFailsToStart(), TestCreateAddsTheArcaneRouteAndPrintsItsURL(), TestCreateRecordsNoLocalContextWhenTheRouteCannotBeAdded(), TestCreateRoutesOnTheCurrentLocalContextAndRecordsIt(), TestCreateRoutesTheMacPortArcaneAnswersOn(), TestCreateWarnsNamingTheDirectURLAndSucceedsWhenTheRouteCannotBeAdded() (+12 more)
+Cohesion: 0.20
+Nodes (16): routedCluster(), swarmCurrent(), TestCreateAddsTheArcaneRouteAndPrintsItsURL(), TestCreateRoutesTheMacPortArcaneAnswersOn(), TestCreateWarnsNamingTheDirectURLAndSucceedsWhenTheRouteCannotBeAdded(), TestCreateWithoutArcaneAddsNoRoute(), TestDeleteDoesNotLookForALeftoverRouteOnAClusterWithoutArcane(), TestDeleteFallsBackToDefaultWhenTheRecordedContextCannotBeUsed() (+8 more)
 
 ### Community 38 - "down"
 Cohesion: 0.11
 Nodes (19): Data, Acceptance criteria, Access and permissions, Business rules, config create, Connection details (up and status), Detailed behaviour, env (+11 more)
 
 ### Community 39 - "Detailed behaviour"
-Cohesion: 0.12
-Nodes (15): Acceptance criteria, Access and permissions, Business rules, config create, Connection details (up and status), Detailed behaviour, env, Error states (+7 more)
+Cohesion: 0.13
+Nodes (14): Access and permissions, Business rules, config create, Connection details (up and status), Detailed behaviour, env, Error states, Grafana LGTM observability service (+6 more)
 
 ### Community 40 - "Intent: Local image build support in up"
 Cohesion: 0.25
 Nodes (7): Affected users and systems, Constraints, Intent: Local image build support in up, Open questions, Out of scope, Problem, Proposed outcome
 
-### Community 41 - ".Routes"
-Cohesion: 0.21
-Nodes (9): Port, Route, Values, TestDefaultHostPortsDoNotCollideAcrossServices(), TestEveryServiceHasTheDataLaterCommandsNeed(), TestPortNamesAreUniquePerService(), TestSupersetIsServedOnlyThroughTheProxyAtTheSupersetHostname(), TestExposeLeavesPort80OutOfURLsButNotAddrs() (+1 more)
+### Community 41 - "Render"
+Cohesion: 0.14
+Nodes (25): Values, Render(), containerEnv(), exposed(), TestEveryContainerEnvRendersWithDefaultValues(), TestEveryTemplateRendersWithDefaultValues(), TestLGTMConnectionShowsGrafanaWithLoginAndBothOTLPEndpoints(), TestLGTMDisablesAnonymousAccessAndTakesTheAdminLoginFromCredentials() (+17 more)
 
-### Community 42 - "withFakeOllama"
-Cohesion: 0.17
-Nodes (12): TestOllamaLsFailsSuggestingUpOllamaWhenTheOllamaContainerIsStopped(), TestOllamaLsFailsSuggestingUpOllamaWhenThereIsNoOllamaContainer(), TestOllamaLsFailsWithTheListingErrorWhenOllamaCannotBeListed(), TestOllamaLsPrintsAModelTableWithNameSizeAndModified(), TestOllamaLsPrintsNoModelsAndExitsZeroWhenThereAreNone(), TestOllamaPullFailsSuggestingUpOllamaAndPullsNothingWhenOllamaIsNotRunning(), TestOllamaPullFailsWithThePullError(), TestOllamaPullIgnoresTheModelsInDevstackYaml() (+4 more)
+### Community 42 - "composeFor"
+Cohesion: 0.29
+Nodes (7): appCompose, composeFor(), TestProjectComposeDefinesOneAppServiceBuiltFromHereOnTheStackNetwork(), TestProjectComposeEnvironmentReachesServicesByContainerNameAndPort(), TestProjectComposeHasTheSameKeysAsEnv(), TestProjectComposeLeavesOutStoppedServices(), TestProjectComposeUsesTheReaderHostnameWhenTheServiceReplicates()
 
-### Community 43 - "Intent: `devstack swarm` command, Lima checks, status and delete"
-Cohesion: 0.33
-Nodes (5): Affected users and systems, Intent: `devstack swarm` command, Lima checks, status and delete, Open questions, Out of scope, Problem
+### Community 43 - "status"
+Cohesion: 0.31
+Nodes (13): Acceptance criteria, Scope, Scope, Proposed outcome, Proposed outcome, Affected users and systems, env(), logs() (+5 more)
 
 ### Community 44 - "supersetConnections"
-Cohesion: 0.07
-Nodes (30): proxyEndpoint(), Settings, scripted(), TestSettingsIsEmptyWithoutInspectingWhenTheProjectHasNoContainers(), TestSettingsReadsTheRecordedSettingsOfEachServiceFromItsContainerLabels(), catalogService(), isRunning(), supersetConnections() (+22 more)
+Cohesion: 0.08
+Nodes (29): proxyEndpoint(), Settings, scripted(), TestSettingsIsEmptyWithoutInspectingWhenTheProjectHasNoContainers(), TestSettingsReadsTheRecordedSettingsOfEachServiceFromItsContainerLabels(), isRunning(), supersetConnections(), supersetMessage() (+21 more)
 
 ### Community 45 - "Intent: Arcane agents with automatic enrollment"
 Cohesion: 0.25
@@ -319,57 +317,53 @@ Nodes (7): Affected users and systems, Constraints, Intent: Superset catalog ser
 Cohesion: 0.25
 Nodes (7): Affected users and systems, Constraints, Intent: Auto-register postgres/mysql connections in Superset after up, Open questions, Out of scope, Problem, Proposed outcome
 
-### Community 52 - ".Compose"
-Cohesion: 0.10
-Nodes (34): TestAppContainerFromProjectComposeReachesEveryRunningService(), Definition(), linkDatabase(), eventually(), mysqlStack(), sendBeatsEvent(), startMySQLReplica(), TestContainersAndLogsSeeARunningService() (+26 more)
+### Community 52 - "withFakeCommand"
+Cohesion: 0.50
+Nodes (4): TestCommandFailsBeforeRunningWhenDockerIsUnavailable(), TestCommandRunsWhenDockerIsAvailable(), TestListWorksWithoutDocker(), withFakeCommand()
 
 ### Community 53 - "Intent: Build superset from a local image with the MySQL driver"
 Cohesion: 0.25
 Nodes (7): Affected users and systems, Constraints, Intent: Build superset from a local image with the MySQL driver, Open questions, Out of scope, Problem, Proposed outcome
-
-### Community 54 - "All"
-Cohesion: 0.12
-Nodes (22): Build, All(), createDatabase(), Container, HostName(), openfgaMigrate(), supersetInit(), supersetShell() (+14 more)
 
 ### Community 55 - "Intent: Arcane route on the devstack proxy"
 Cohesion: 0.29
 Nodes (6): Affected users and systems, Constraints, Intent: Arcane route on the devstack proxy, Open questions, Out of scope, Problem
 
 ### Community 56 - ".Down"
-Cohesion: 0.18
-Nodes (16): downRunner(), TestDownRemovesTheProjectContainersButKeepsItsVolumes(), TestDownReportsWhatItRemovedAndWhetherDataWasKept(), TestDownReturnsTheComposeError(), TestDownSaysNothingIsRunningAndSkipsComposeDownWhenThereAreNoContainers(), TestDownStopsBeforeDownWhenListingContainersFails(), TestDownWithVolumesAlsoDeletesTheProjectVolumes(), TestDownWithVolumesStillDeletesVolumesWhenNoContainersExist() (+8 more)
+Cohesion: 0.05
+Nodes (53): Acceptance criteria, Constraints, Intent: `swarm create` on an existing cluster, Open questions, Out of scope, Problem, Proposed outcome, Affected users and systems (+45 more)
 
-### Community 57 - "runMySQLReaderEntrypoint"
-Cohesion: 0.14
-Nodes (14): replicationPassword(), runMySQLReaderEntrypoint(), TestMySQLReaderCopiesTheWritersDataBeforeReplicatingWhenNotYetConfigured(), TestMySQLReaderCopyDoesNotExpandGlobsInADatabaseName(), TestMySQLReaderCopyDoesNotReadADatabaseNameStartingWithADashAsAnOption(), TestMySQLReaderCopyKeepsADatabaseNameWithASpaceInOneArgument(), TestMySQLReaderCopyListsDatabaseNamesRaw(), TestMySQLReaderCopyReportsEachFailedAttemptSoTheLogsShowWhy() (+6 more)
-
-### Community 58 - "swarmCommand"
+### Community 57 - "check"
 Cohesion: 0.33
-Nodes (4): swarmCluster, parseCreateFlags(), parseStartFlags(), swarmCommand()
+Nodes (6): check(), TestCheckDockerFailsNamingNotInstalledWhenBinaryIsMissing(), TestCheckDockerFailsNamingNotRunningWhenDaemonDoesNotAnswer(), TestCheckDockerFailsNamingTheComposePluginWhenItIsMissing(), TestCheckDockerGivesTheDaemonProbeATimeoutSoAStuckDaemonStillGetsAMessage(), TestCheckDockerPassesWhenDaemonAnswers()
 
-### Community 59 - "Intent: `devstack swarm create` builds a new cluster"
+### Community 58 - "io.Writer"
+Cohesion: 0.15
+Nodes (10): countingCluster, swarmCluster, main(), Run(), usage(), parseCreateFlags(), parseStartFlags(), swarmCommand() (+2 more)
+
+### Community 61 - "Intent: Keycloak, OpenFGA and NocoDB services with a database choice"
 Cohesion: 0.29
-Nodes (6): Constraints, Intent: `devstack swarm create` builds a new cluster, Open questions, Out of scope, Problem, Proposed outcome
+Nodes (6): Constraints, Intent: Keycloak, OpenFGA and NocoDB services with a database choice, Open questions, Out of scope, Problem, Proposed outcome
 
 ## Knowledge Gaps
 - **15 isolated node(s):** `github.com/linkrjr/infrastructure`, `Cluster`, `Pinned Docker Engine on Ubuntu 24.04 nodes`, `Port forwarding from manager-1 via routing mesh`, `Path-style S3 Host: localhost rewrite` (+10 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 167 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **2 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 174 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **1 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `down()` connect `down` to `env`, `Package Imports And Entry`, `CLI Dispatch`, `devstack: Arcane on the local Swarm cluster`, `Intent: Superset catalog service behind Traefik`, `Intent: Arcane route on the devstack proxy`?**
-  _High betweenness centrality (0.040) - this node is a cross-community bridge._
+- **Why does `Resolve()` connect `config/config_test.go` to `Package Imports And Entry`, `HTTP And Ollama Host Tests`, `catalog.go`, `status`, `supersetConnections`, `Resolved`, `projectServices`?**
+  _High betweenness centrality (0.023) - this node is a cross-community bridge._
 - **Are the 155 inferred relationships involving `run()` (e.g. with `Run()` and `TestConfigCreateFailsAndWritesNoFileWhenNoServiceHasAContainer()`) actually correct?**
   _`run()` has 155 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `github.com/linkrjr/infrastructure`, `Cluster`, `Pinned Docker Engine on Ubuntu 24.04 nodes` to the rest of the system?**
   _15 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `inProjectWithContainers` be split into smaller, more focused modules?**
-  _Cohesion score 0.08831168831168831 - nodes in this community are weakly interconnected._
-- **Why does `Resolved` connect `Resolved` to `Package Imports And Entry`, `config/config_test.go`, `HTTP And Ollama Host Tests`, `Stack`, `definition_test.go`, `CLI Dispatch`, `ollamaAPI`, `.Routes`, `Floci And Hostnames`, `testing.T`, `run`, `.Compose`, `All`, `.Down`, `Service`, `projectServices`?**
-  _High betweenness centrality (0.026) - this node is a cross-community bridge._
+  _Cohesion score 0.09579100145137881 - nodes in this community are weakly interconnected._
+- **Why does `Stack` connect `Stack` to `Package Imports And Entry`, `definition_test.go`, `hostOllama`, `devstack: Arcane on the local Swarm cluster`, `supersetConnections`, `Resolved`, `.Down`?**
+  _High betweenness centrality (0.017) - this node is a cross-community bridge._
 - **Are the 42 inferred relationships involving `inProjectWithContainers()` (e.g. with `TestConfigCreateFailsAndWritesNoFileWhenNoServiceHasAContainer()` and `TestConfigCreateFailsNamingTheFileAndLeavesItUnchangedWhenItExists()`) actually correct?**
   _`inProjectWithContainers()` has 42 INFERRED edges - model-reasoned connections that need verification._
-- **Should `Package Imports And Entry` be split into smaller, more focused modules?**
-  _Cohesion score 0.1494490358126722 - nodes in this community are weakly interconnected._
+- **Should `config/config_test.go` be split into smaller, more focused modules?**
+  _Cohesion score 0.05960729312762973 - nodes in this community are weakly interconnected._
