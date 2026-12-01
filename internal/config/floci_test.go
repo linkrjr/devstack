@@ -26,7 +26,8 @@ func TestResolveRunsFlociForAWSInOneRegionByDefault(t *testing.T) {
 	if r.Service.Cloud != "aws" || r.MultiRegion || !reflect.DeepEqual(r.Regions, []string{"us-east-1", "eu-west-1"}) {
 		t.Errorf("resolved = cloud %s, multi %v, regions %v", r.Service.Cloud, r.MultiRegion, r.Regions)
 	}
-	if len(r.Containers()) != 1 || r.Version != "2.4.0" {
+	// The emulator, its dashboard and the console.
+	if len(r.Containers()) != 3 || r.Version != "2.4.0" {
 		t.Errorf("containers = %d, version %s", len(r.Containers()), r.Version)
 	}
 }
@@ -44,7 +45,7 @@ func TestResolveRunsFlociForTheConfiguredCloudInTwoRegions(t *testing.T) {
 	for _, c := range r.Containers() {
 		names = append(names, c.Name)
 	}
-	if want := []string{"floci-northeurope", "floci-westus2"}; !reflect.DeepEqual(names, want) {
+	if want := []string{"floci-northeurope", "floci-westus2", "floci-ui"}; !reflect.DeepEqual(names, want) {
 		t.Errorf("containers = %v, want %v", names, want)
 	}
 }
@@ -54,7 +55,7 @@ func TestResolveKeepsTheCloudButRunsOneRegionForFlociNamedOnTheCommandLine(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got[0].Service.Cloud != "gcp" || got[0].MultiRegion || len(got[0].Containers()) != 1 {
+	if got[0].Service.Cloud != "gcp" || got[0].MultiRegion || len(got[0].Containers()) != 2 {
 		t.Errorf("resolved = cloud %s, multi %v", got[0].Service.Cloud, got[0].MultiRegion)
 	}
 }
@@ -90,7 +91,7 @@ func TestResolveRejectsTheRemovedHTTPPortKeys(t *testing.T) {
 func TestSetFlociRebuildsForTheChosenCloud(t *testing.T) {
 	r := resolved(t, "floci")
 	r.SetFloci("gcp", nil, true)
-	if r.Service.Cloud != "gcp" || !r.MultiRegion || r.Values.Cred["project_id"] != "floci-local" || len(r.Containers()) != 2 {
+	if r.Service.Cloud != "gcp" || !r.MultiRegion || r.Values.Cred["project_id"] != "floci-local" || len(r.Containers()) != 3 {
 		t.Errorf("resolved = %+v", r)
 	}
 }

@@ -2,6 +2,8 @@ package catalog
 
 import (
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -25,6 +27,14 @@ type Cloud struct {
 	credentials []Credential
 	// containerEnv is added to the emulator's environment.
 	containerEnv []EnvVar
+	// accessControl turns on the emulator's own access-control checks. The
+	// default credentials stay all-powerful (AWS's root key, GCP's anonymous
+	// caller), so only principals an app creates are restricted.
+	accessControl []EnvVar
+	// uiCloud is the cloud's FLOCI_CLOUD name in floci-ui, and uiEnv the
+	// console's settings for it, given the first region.
+	uiCloud string
+	uiEnv   func(region string) []EnvVar
 	// details and env are the connection lines and env vars, given the
 	// route key and region of the first (default) region.
 	details func(key, region string) []Detail
@@ -45,6 +55,25 @@ func Clouds() []Cloud {
 			Name: "aws", Label: "AWS", Regions: [2]string{"us-east-1", "eu-west-1"},
 			image: "floci/floci", version: "2.4.0", port: 4566, envPrefix: "FLOCI_", localHost: true,
 			credentials: []Credential{{"access_key_id", "test"}, {"secret_access_key", "test"}},
+			accessControl: []EnvVar{
+				// Identity and role trust policies, permission boundaries
+				// and session policies on every API call.
+				{"FLOCI_SERVICES_IAM_ENFORCEMENT_ENABLED", "true"},
+				// Service control policies attached to the organization's root,
+				// OUs and accounts limit what IAM allows.
+				{"FLOCI_SERVICES_ORGANIZATIONS_SCP_ENFORCEMENT_ENABLED", "true"},
+				// FLOCI_SERVICES_S3_ENFORCE_AUTH (bucket policies and ACLs) stays
+				// off: it verifies S3 signatures, and path-style requests reach
+				// floci as Host: localhost (see localHost), so every one fails.
+			},
+			uiCloud: "aws",
+			uiEnv: func(region string) []EnvVar {
+				return []EnvVar{
+					{"AWS_REGION", region},
+					{"AWS_ACCESS_KEY_ID", "{{.Cred.access_key_id}}"},
+					{"AWS_SECRET_ACCESS_KEY", "{{.Cred.secret_access_key}}"},
+				}
+			},
 			details: func(key, region string) []Detail {
 				return []Detail{{"Credentials", "{{.Cred.access_key_id}} / {{.Cred.secret_access_key}} (region " + region + ")"}}
 			},
@@ -64,6 +93,13 @@ func Clouds() []Cloud {
 			h2c:          true,
 			credentials:  []Credential{{"project_id", "floci-local"}},
 			containerEnv: []EnvVar{{"FLOCI_GCP_DEFAULT_PROJECT_ID", "{{.Cred.project_id}}"}},
+			// Allow policies and custom roles for callers holding a
+			// floci-issued service-account or federated token.
+			accessControl: []EnvVar{{"FLOCI_GCP_SERVICES_IAM_AUTHORIZATION_MODE", "enforce"}},
+			uiCloud:       "gcp",
+			uiEnv: func(region string) []EnvVar {
+				return []EnvVar{{"FLOCI_GCP_PROJECT", "{{.Cred.project_id}}"}, {"FLOCI_GCP_LOCATION", region}}
+			},
 			details: func(key, region string) []Detail {
 				return []Detail{{"Project", "{{.Cred.project_id}} (region " + region + ")"}}
 			},
@@ -83,6 +119,13 @@ func Clouds() []Cloud {
 			Name: "azure", Label: "Azure", Regions: [2]string{"eastus", "westeurope"},
 			image: "floci/floci-az", version: "0.16.0", port: 4577, envPrefix: "FLOCI_AZ_",
 			credentials: []Credential{{"account_name", "devstoreaccount1"}, {"account_key", azuriteKey}},
+			// Azure Policy deny, append and audit rules on resource writes.
+			// floci-az stores RBAC role assignments but does not enforce them.
+			accessControl: []EnvVar{{"FLOCI_AZ_SERVICES_POLICY_ENFORCEMENT", "true"}},
+			uiCloud:       "az",
+			uiEnv: func(region string) []EnvVar {
+				return []EnvVar{{"FLOCI_AZURE_ACCOUNT_NAME", "{{.Cred.account_name}}"}, {"FLOCI_AZURE_LOCATION", region}}
+			},
 			details: func(key, region string) []Detail {
 				return []Detail{{"Account", "{{.Cred.account_name}} (location " + region + ")"}}
 			},
@@ -171,7 +214,7 @@ func Floci(cloud string, regions []string, multi bool) Service {
 			Name: name, Image: c.image,
 			Routes:       []Route{{Key: key, Sub: sub, Port: c.port, H2C: c.h2c, LocalHost: c.localHost}},
 			HealthCheck:  []string{"CMD", "/usr/local/bin/healthcheck.sh"},
-			Env:          append(env, c.containerEnv...),
+			Env:          slices.Concat(env, c.containerEnv, c.accessControl),
 			Volume:       "/app/data",
 			VolumeName:   "floci-" + c.Name + "-" + region + "-data",
 			DockerSocket: true,
@@ -182,6 +225,12 @@ func Floci(cloud string, regions []string, multi bool) Service {
 		}
 		s.Connection = append(s.Connection, Detail{label, routeURL(key)})
 	}
+	if c.Name == "aws" {
+		s.Containers = append(s.Containers, flociDash(s.Containers[0].Name, active[0]))
+		s.Connection = append(s.Connection, Detail{"Dashboard", routeURL(flociDashName)})
+	}
+	s.Containers = append(s.Containers, flociUI(c, s.Containers[0].Name, active[0]))
+	s.Connection = append(s.Connection, Detail{"Console", routeURL(flociUIName)})
 	firstKey := s.Containers[0].Routes[0].Key
 	s.Connection = append(s.Connection, c.details(firstKey, active[0])...)
 	s.Env = c.env(firstKey, active[0])
@@ -191,6 +240,51 @@ func Floci(cloud string, regions []string, multi bool) Service {
 		}
 	}
 	return s
+}
+
+// flociDashName names the AWS dashboard's container, route and hostname.
+const flociDashName = "floci-dash"
+
+// flociDash is floci-dash (github.com/ofsazib/floci-dash), an AWS
+// console-style web UI, pointed at the floci container named emulator. It
+// signs with the AWS credentials, which are the account root, so IAM
+// enforcement does not limit it.
+func flociDash(emulator, region string) Container {
+	return Container{
+		Name: flociDashName, Image: "ghcr.io/ofsazib/floci-dash", Tag: "0.5.0",
+		Routes:      []Route{{Key: flociDashName, Sub: flociDashName, Port: 3000}},
+		HealthCheck: []string{"CMD", "node", "-e", "require('http').get('http://localhost:3000/api/healthz', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"},
+		Env: []EnvVar{
+			{"FLOCI_URL", "http://" + emulator + ":4566"},
+			{"AWS_REGION", region},
+			{"AWS_ACCESS_KEY_ID", "{{.Cred.access_key_id}}"},
+			{"AWS_SECRET_ACCESS_KEY", "{{.Cred.secret_access_key}}"},
+		},
+		DependsOn: []string{emulator},
+		// The EC2 page's web terminal execs into the instances' containers.
+		DockerSocket: true,
+	}
+}
+
+// flociUIName names the console's container, route and hostname.
+const flociUIName = "floci-ui"
+
+// flociUI is floci-ui (github.com/floci-io/floci-ui), floci's own web
+// console, serving only c's cloud from the floci container named emulator.
+func flociUI(c Cloud, emulator, region string) Container {
+	env := []EnvVar{
+		{"FLOCI_CLOUD", c.uiCloud},
+		{"FLOCI_ENDPOINT", "http://" + emulator + ":" + strconv.Itoa(c.port)},
+		// The Secrets Manager and KMS routes refuse other browser origins.
+		{"CORS_ALLOWED_ORIGINS", routeURL(flociUIName)},
+	}
+	return Container{
+		Name: flociUIName, Image: "floci/floci-ui", Tag: "0.9.0",
+		Routes:      []Route{{Key: flociUIName, Sub: flociUIName, Port: 4500}},
+		HealthCheck: []string{"CMD", "wget", "-qO", "/dev/null", "http://localhost:4500/api/health"},
+		Env:         append(env, c.uiEnv(region)...),
+		DependsOn:   []string{emulator},
+	}
 }
 
 // RegionEnvKey is the env var holding one region's endpoint, e.g.

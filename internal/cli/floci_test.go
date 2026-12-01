@@ -55,7 +55,7 @@ func TestUpStartsFlociForTheCloudAndRegionsPickedInTheChecklist(t *testing.T) {
 		t.Fatalf("code=%d stderr=%q", code, errOut)
 	}
 	sp := call.specs[0]
-	if sp.Service.Cloud != "azure" || !sp.MultiRegion || len(sp.Containers()) != 2 {
+	if sp.Service.Cloud != "azure" || !sp.MultiRegion || len(sp.Containers()) != 3 {
 		t.Errorf("spec = cloud %s, multi %v", sp.Service.Cloud, sp.MultiRegion)
 	}
 	if want := "Endpoint (westeurope): http://westeurope.floci." + label(t) + ".localhost"; !strings.Contains(out, want) {

@@ -104,7 +104,7 @@ services:
 
 Editing `devstack.yaml` does not change containers that are already running, and `up` does not recreate them. After changing ports, version or credentials, run `devstack down` and then `devstack up`.
 
-Credential overrides take effect only when a service's data volume is first created. For a service that already has data, run `devstack down --volumes` and then `devstack up`, or the old credentials stay in the volume. `floci` credentials are only printed for your app to use; the emulators do not check them.
+Credential overrides take effect only when a service's data volume is first created. For a service that already has data, run `devstack down --volumes` and then `devstack up`, or the old credentials stay in the volume. `floci` credentials are only printed for your app to use; the emulators do not check their secrets (see [access control](#cloud-emulator-floci) for what they do check).
 
 ## Services
 
@@ -112,7 +112,7 @@ Default host ports are published on `127.0.0.1` only. HTTP ports publish no host
 
 | Service | Version | Host ports (name: default) | Proxy hostnames | Default credentials | Data kept across `down` |
 |---|---|---|---|---|---|
-| `floci` | AWS 2.4.0, GCP 0.12.0, Azure 0.16.0 | none | `floci`, or `<region>.floci` per region | depends on the cloud, see [floci](#cloud-emulator-floci) | yes |
+| `floci` | AWS 2.4.0, GCP 0.12.0, Azure 0.16.0; console floci-ui 0.9.0; AWS dashboard floci-dash 0.5.0 | none | `floci`, or `<region>.floci` per region; `floci-ui`; `floci-dash` (AWS only) | depends on the cloud, see [floci](#cloud-emulator-floci) | yes |
 | `postgres` | 18 | postgres: 5432, reader: 5433 (with `replica` only) | none | `user`=postgres, `password`=postgres, `database`=postgres | yes |
 | `mysql` | 8.4 | mysql: 3306, reader: 3307 (with `replica` only) | none | `user`=root (fixed), `password`=mysql, `database`=devstack | yes |
 | `mongodb` | 8 | mongodb: 27017 | none | `user`=root, `password`=mongo | yes |
@@ -200,7 +200,13 @@ services:
 - Each emulator mounts the Docker socket, so services that start containers of their own (Lambda, Cloud Run, Azure Functions) work. The containers it starts are named after the project and region so the two regions do not collide.
 - Data is kept per cloud and region, in the volume `floci-<cloud>-<region>-data`. The single emulator uses the first region's volume, so turning `multi_region` on keeps it. Changing `cloud`, `regions` or `multi_region` takes effect after `devstack down` and `devstack up`.
 - Azure's Event Hubs, Service Bus and Kafka endpoints are not HTTP and are not published. Containers on the stack network can reach them at `floci:<port>` or `floci-<region>:<port>`.
+- `floci-ui` ([floci-ui](https://github.com/floci-io/floci-ui)), floci's own web console, runs next to the emulator for every cloud at `http://floci-ui.<project>.localhost`. It serves only the chosen cloud, from the first region, and uses the project's credentials (for AWS the account root, so IAM enforcement does not limit it).
+- With AWS, `floci-dash` ([floci-dash](https://github.com/ofsazib/floci-dash)) runs next to the emulator: an AWS console-style web UI at `http://floci-dash.<project>.localhost`, for browsing and managing resources. It uses the AWS credentials, which are the account root, so IAM enforcement does not limit it. With two regions it shows the first. To see the second, set the Floci URL in its Settings to `http://floci-<region>:4566`. It mounts the Docker socket for its EC2 web terminal. GCP and Azure have no dashboard.
 - AWS path-style S3 requests to the hostname itself reach floci as plain `localhost`, because floci would otherwise read the hostname as a bucket name. Bucket names under the hostname (virtual-hosted style) keep their name.
+- Each emulator enforces access control. The default credentials stay all-powerful, so apps that use them see no difference. Only identities you create are restricted:
+  - AWS: IAM identity policies, role trust policies (`sts:AssumeRole`), permission boundaries, session policies, and service control policies attached through Organizations. The `access_key_id` credential (`test`) is the account root and is always allowed. Use the access key of an IAM user you created, or credentials from `AssumeRole`, to be checked. S3 bucket policies and ACLs are not checked, because floci's S3 check also verifies request signatures, which the proxy's `localhost` rewrite breaks.
+  - GCP: IAM allow policies and custom roles on Pub/Sub, Secret Manager, Cloud Storage, Cloud Run services, Cloud Scheduler, Resource Manager and IAM. Only requests that carry a floci-issued token (for example from `generateAccessToken` for a service account) are checked. Anonymous requests, the default for the emulator env vars, are always allowed.
+  - Azure: Azure Policy `deny`, `append` and `audit` rules on resource writes. floci-az stores RBAC role assignments but does not enforce them, and it accepts any storage credentials.
 
 `env` prints the standard variables for the cloud, pointing at the first region, and with `multi_region` a `FLOCI_ENDPOINT_<REGION>` line per region (for example `FLOCI_ENDPOINT_EU_WEST_1`):
 
