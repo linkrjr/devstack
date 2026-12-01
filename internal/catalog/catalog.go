@@ -92,7 +92,10 @@ type Container struct {
 	Name      string
 	Image     string
 	TagSuffix string
-	Ports     []Port
+	// Tag pins the image tag, for a companion container whose version is not
+	// the service's own; it replaces the version and TagSuffix.
+	Tag   string
+	Ports []Port
 	// HealthCheck is a compose-style test, e.g. {"CMD", "redis-cli", "ping"}.
 	HealthCheck []string
 	// Env is the container environment; templates use the Values placeholders.
@@ -182,6 +185,9 @@ type EnvVar struct {
 
 // Ref is the image reference for the given service version.
 func (c Container) Ref(version string) string {
+	if c.Tag != "" {
+		return c.Image + ":" + c.Tag
+	}
 	return c.Image + ":" + version + c.TagSuffix
 }
 
