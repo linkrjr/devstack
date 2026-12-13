@@ -67,15 +67,21 @@ func checkLiteLLMKeys(specs []config.Resolved, existing map[string]bool) error {
 	return nil
 }
 
+// ollamaBase is where containers reach o's Ollama: a container one at its
+// stack-network name and port, a host one through host.docker.internal.
+func ollamaBase(o config.Resolved) string {
+	if o.Host {
+		return fmt.Sprintf("http://host.docker.internal:%d", o.Values.Port["api"])
+	}
+	return fmt.Sprintf("http://%s:%d", o.Service.Containers[0].Name, o.Service.Containers[0].Routes[0].Port)
+}
+
 // ollamaRoutes route every `ollama/<model>` to o's Ollama through a wildcard
 // (so models pulled later work), and each model in o's list under its bare
 // name. A container Ollama is reached at its stack-network name and port, a
 // host one through host.docker.internal.
 func ollamaRoutes(o config.Resolved) []liteLLMModel {
-	base := fmt.Sprintf("http://host.docker.internal:%d", o.Values.Port["api"])
-	if !o.Host {
-		base = fmt.Sprintf("http://%s:%d", o.Service.Containers[0].Name, o.Service.Containers[0].Routes[0].Port)
-	}
+	base := ollamaBase(o)
 	route := func(name, model string) liteLLMModel {
 		return liteLLMModel{Name: name, Params: map[string]string{"model": model, "api_base": base}}
 	}

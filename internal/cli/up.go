@@ -133,6 +133,10 @@ func up(args []string, stdout io.Writer) error {
 		}
 		return err
 	}
+	// After the Ollama models are pulled, whether or not this up started litellm or ollama.
+	if err := syncLiteLLM(ctx, dir, specs, stdout); err != nil {
+		return err
+	}
 	setRouted(specs, specs)
 	return printConnectionDetails(stdout, specs)
 }

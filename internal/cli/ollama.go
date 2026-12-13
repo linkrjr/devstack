@@ -76,12 +76,18 @@ func ollamaTarget(ctx context.Context, dir string) (config.Resolved, error) {
 			continue
 		}
 		if !hostOllamaReachable(ctx, sp.Values.Port["api"]) {
-			return config.Resolved{}, fmt.Errorf("the host Ollama does not answer on port %d: start it, or run `devstack up ollama`", sp.Values.Port["api"])
+			return config.Resolved{}, notRunning(fmt.Sprintf("the host Ollama does not answer on port %d: start it, or run `devstack up ollama`", sp.Values.Port["api"]))
 		}
 		return sp, nil
 	}
-	return config.Resolved{}, errors.New("ollama is not running in this project: start it with `devstack up ollama`")
+	return config.Resolved{}, notRunning("ollama is not running in this project: start it with `devstack up ollama`")
 }
+
+// notRunning is ollamaTarget's error for an Ollama that is not there, as
+// opposed to one it cannot ask.
+type notRunning string
+
+func (e notRunning) Error() string { return string(e) }
 
 func ollamaLs(stdout io.Writer) error {
 	dir, err := os.Getwd()
@@ -137,5 +143,9 @@ func ollamaPull(args []string, stdout io.Writer) error {
 	if errors.Is(err, context.Canceled) {
 		return errors.New("interrupted: a download already started continues in Ollama")
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	// A litellm on postgres learns the models that were just pulled.
+	return syncLiteLLM(ctx, dir, []config.Resolved{sp}, stdout)
 }
