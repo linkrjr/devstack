@@ -62,6 +62,11 @@ func Definition(project string, specs []config.Resolved) ([]byte, error) {
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", sp.Service.Name, err)
 			}
+			if c.Name == "litellm" {
+				if err := addLiteLLMConfig(&svc, sp, specs); err != nil {
+					return nil, err
+				}
+			}
 			f.Services[c.Name] = svc
 			if c.Volume != "" {
 				if f.Volumes == nil {

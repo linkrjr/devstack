@@ -413,6 +413,9 @@ func (o Override) validate(s catalog.Service) error {
 		if name == "elk" && k == "password" && strings.ContainsFunc(v, unicode.IsSpace) {
 			return fmt.Errorf("%s: credential %q must not contain whitespace", name, k)
 		}
+		if name == "litellm" && k == "master_key" && !strings.HasPrefix(v, "sk-") {
+			return fmt.Errorf(`litellm: credential "master_key" must start with "sk-"`)
+		}
 		if name == "elk" && k == "user" {
 			return fmt.Errorf(`elk: credential "user" cannot be overridden (Elasticsearch's built-in superuser is always %q); only "password" can be changed`, d.Cred[k])
 		}

@@ -120,6 +120,7 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 	if err != nil {
 		return err
 	}
+	noModels := liteLLMNoModels(specs, running)
 	// Whatever happens, containers that were created get their routes.
 	synced := !proxied
 	defer func() {
@@ -196,6 +197,9 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 				if err := s.SyncProxy(parent, global.Proxy.Port); err != nil {
 					return err
 				}
+			}
+			if noModels {
+				printNoModelsNote(progress)
 			}
 			if err := s.pullModels(parent, specs, progress); err != nil {
 				return err

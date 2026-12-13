@@ -480,6 +480,14 @@ superset init
 	}
 }
 
+// LiteLLMConfigEnv is the environment variable that carries the LiteLLM proxy
+// config devstack generates when it creates the container (see
+// stack.liteLLMConfig); the container's entrypoint writes it to a file.
+const LiteLLMConfigEnv = "DEVSTACK_LITELLM_CONFIG"
+
+// liteLLMConfigPath is where the entrypoint writes that config.
+const liteLLMConfigPath = "/tmp/devstack-litellm.yaml"
+
 // All returns the built-in services in display order. Health checks are
 // the literal commands run inside the container, so the compose writer
 // must escape any "$".
@@ -1079,6 +1087,40 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 				{"GRAFANA_ADMIN_PASSWORD", "{{.Cred.password}}"},
 				{"OTEL_EXPORTER_OTLP_ENDPOINT", "http://{{.Host}}:{{.Port.otlp_http}}"},
 				{"OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf"},
+			},
+		},
+		{
+			Name:        "litellm",
+			Description: "LiteLLM AI gateway: one OpenAI-compatible API for Ollama and cloud models",
+			Version:     "v1.113.4",
+			Credentials: []Credential{{"master_key", "sk-devstack"}, {"user", "admin"}, {"password", "admin"}},
+			Containers: []Container{{
+				Name: "litellm", Image: "ghcr.io/berriai/litellm",
+				Routes: []Route{{Key: "api", Sub: "litellm", Port: 4000}},
+				// The image has no curl or wget, but python. The endpoint needs no key.
+				HealthCheck: []string{"CMD", "python3", "-c",
+					"import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/health/readiness', timeout=4)"},
+				Env: []EnvVar{
+					{"LITELLM_MASTER_KEY", "{{.Cred.master_key}}"},
+					// Without this the proxy fetches its model price list from GitHub on every start.
+					{"LITELLM_LOCAL_MODEL_COST_MAP", "True"},
+				},
+				// The proxy config is generated per stack when the container is
+				// created; the image's own entrypoint then starts the proxy with it.
+				Entrypoint: []string{"/bin/sh", "-c", `printf '%s' "$` + LiteLLMConfigEnv + `" > ` + liteLLMConfigPath +
+					` && exec /app/docker-entrypoint.sh --config ` + liteLLMConfigPath + ` --port 4000`},
+			}},
+			Connection: []Detail{
+				{"API", "{{.URL.api}}"},
+				{"OpenAI base URL", "{{.URL.api}}/v1"},
+				{"Master key", "{{.Cred.master_key}}"},
+				// Values.Models holds the routed model names, which depend on the stack.
+				{"Models", `{{if .Models}}{{join .Models ", "}}{{else}}none{{end}}`},
+			},
+			Env: []EnvVar{
+				{"LITELLM_URL", "{{.URL.api}}"},
+				{"OPENAI_BASE_URL", "{{.URL.api}}/v1"},
+				{"OPENAI_API_KEY", "{{.Cred.master_key}}"},
 			},
 		},
 	}
