@@ -118,6 +118,9 @@ func up(args []string, stdout io.Writer) error {
 	if err := useRunningDatabases(dir, specs, selected); err != nil {
 		return err
 	}
+	if err := useRunningOllama(dir, file, specs); err != nil {
+		return err
+	}
 	if err := expose(specs, dir); err != nil {
 		return err
 	}
@@ -132,6 +135,41 @@ func up(args []string, stdout io.Writer) error {
 	}
 	setRouted(specs, specs)
 	return printConnectionDetails(stdout, specs)
+}
+
+// useRunningOllama tells the litellm of specs about the project's Ollama when
+// none is among the services being started but one already runs, so that litellm
+// routes to it. The running Ollama is the project's container (not stopped), or
+// else the host one that devstack.yaml names and that answers. Its models are
+// devstack.yaml's, or the default; it is not started or pulled into again.
+func useRunningOllama(dir string, file *config.File, specs []config.Resolved) error {
+	li := slices.IndexFunc(specs, func(r config.Resolved) bool { return r.Service.Name == "litellm" })
+	if li < 0 || slices.ContainsFunc(specs, func(r config.Resolved) bool { return r.Service.Name == "ollama" }) {
+		return nil
+	}
+	ctx := context.Background()
+	cs, err := containers(ctx, dir)
+	if err != nil {
+		return err
+	}
+	if st, ok := serviceStates(cs)["ollama"]; ok && st != "stopped" {
+		found, err := config.Resolve([]string{"ollama"}, file)
+		if err != nil {
+			return err
+		}
+		specs[li].Ollama = &found[0]
+		return nil
+	}
+	fromFile, err := config.Resolve(nil, file)
+	if err != nil {
+		return err
+	}
+	for _, r := range fromFile {
+		if r.Service.Name == "ollama" && r.Host && hostState(r) == "running" {
+			specs[li].Ollama = &r
+		}
+	}
+	return nil
 }
 
 // setRouted gives each litellm of specs the model names it routes given the

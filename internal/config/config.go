@@ -104,6 +104,10 @@ type Resolved struct {
 	Service catalog.Service
 	Version string
 	Values  catalog.Values
+	// Ollama is, for litellm, the Ollama that is already running in the
+	// project when none is among the services being started; litellm routes to
+	// it as if it were. Callers that start services set it.
+	Ollama *Resolved
 	// Replica runs the service as writer and reader (see catalog.Service.Replica).
 	// Resolve sets it only for services selected by the config file, never for
 	// names given in args; callers that ask the user may set it.

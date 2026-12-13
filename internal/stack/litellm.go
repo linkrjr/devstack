@@ -19,10 +19,14 @@ type liteLLMModel struct {
 // it creates the container, given the stack specs.
 func liteLLMModels(sp config.Resolved, specs []config.Resolved) []liteLLMModel {
 	models := []liteLLMModel{}
+	started := false
 	for _, o := range specs {
 		if o.Service.Name == "ollama" {
-			models = append(models, ollamaRoutes(o)...)
+			models, started = append(models, ollamaRoutes(o)...), true
 		}
+	}
+	if !started && sp.Ollama != nil {
+		models = append(models, ollamaRoutes(*sp.Ollama)...)
 	}
 	return models
 }

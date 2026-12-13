@@ -107,10 +107,10 @@ func projectServices() ([]projectService, error) {
 	if err := expose(resolvedOut, dir); err != nil {
 		return nil, err
 	}
-	// Services that are down route nothing.
+	// Services that are down or do not answer route nothing.
 	var active []config.Resolved
 	for i, r := range resolvedOut {
-		if out[i].State != "stopped" {
+		if out[i].State != "stopped" && out[i].State != "unreachable" {
 			active = append(active, r)
 		}
 	}

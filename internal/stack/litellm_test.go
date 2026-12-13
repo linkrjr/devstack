@@ -87,6 +87,58 @@ func TestLiteLLMModelNamesAreTheWildcardThenTheBareOllamaModels(t *testing.T) {
 	}
 }
 
+func TestLiteLLMRoutesToTheAlreadyRunningOllamaGivenWithItWhenOllamaIsNotBeingStarted(t *testing.T) {
+	ol := spec(t, "ollama")
+	ol.Values.Models = []string{"qwen3"}
+	ll := spec(t, "litellm")
+	ll.Ollama = &ol
+	got := liteLLMRoutes(t, ll)
+	want := []liteLLMModel{route("ollama/*", "ollama/*", "http://ollama:11434"), route("qwen3", "ollama/qwen3", "http://ollama:11434")}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("model_list = %+v, want %+v", got, want)
+	}
+	if names := LiteLLMModelNames([]config.Resolved{ll}); !slices.Equal(names, []string{"ollama/*", "qwen3"}) {
+		t.Errorf("names = %v", names)
+	}
+}
+
+func TestLiteLLMRoutesToTheHostOllamaThatIsAlreadyRunning(t *testing.T) {
+	ol := spec(t, "ollama")
+	ol.Host = true
+	ll := spec(t, "litellm")
+	ll.Ollama = &ol
+	got := liteLLMRoutes(t, ll)
+	if len(got) == 0 || got[0].Params["api_base"] != "http://host.docker.internal:11434" {
+		t.Errorf("model_list = %+v, want routes to the host Ollama", got)
+	}
+}
+
+func TestLiteLLMRoutesToTheOllamaBeingStartedRatherThanTheRunningOneGivenWithIt(t *testing.T) {
+	running := spec(t, "ollama")
+	running.Values.Models = []string{"old"}
+	starting := spec(t, "ollama")
+	starting.Values.Models = []string{"new"}
+	ll := spec(t, "litellm")
+	ll.Ollama = &running
+	if names := LiteLLMModelNames([]config.Resolved{ll, starting}); !slices.Equal(names, []string{"ollama/*", "new"}) {
+		t.Errorf("names = %v, want the ones of the Ollama being started", names)
+	}
+}
+
+func TestUpDoesNotNoteNoModelsWhenAnAlreadyRunningOllamaIsRouted(t *testing.T) {
+	ol := spec(t, "ollama")
+	ll := spec(t, "litellm")
+	ll.Ollama = &ol
+	f := &fakeDocker{snapshots: [][]Container{healthy("ollama"), healthy("ollama", "litellm")}}
+	progress, err := up(t, f, time.Second, ll)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(progress, "no models") {
+		t.Errorf("progress notes no models:\n%s", progress)
+	}
+}
+
 func TestUpDoesNotNoteNoModelsWhenOllamaIsInTheStack(t *testing.T) {
 	f := &fakeDocker{snapshots: [][]Container{nil, healthy("litellm", "ollama")}, present: map[string]bool{"llama3.2": true}}
 	progress, err := up(t, f, time.Second, spec(t, "litellm"), resolved(t, "ollama", nil))
