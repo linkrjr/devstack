@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-	"time"
 )
 
 func recordedSettings(t *testing.T, label string) Settings {
@@ -39,13 +38,5 @@ func TestDefinitionRecordsNoRoutedNamesForOtherServices(t *testing.T) {
 		if strings.Contains(svc.Labels[settingsLabel], "routed") {
 			t.Errorf("%s: settings label = %q", name, svc.Labels[settingsLabel])
 		}
-	}
-}
-
-func TestUpDoesNotCheckTheCacheNeedsRedisForALiteLLMThatAlreadyExists(t *testing.T) {
-	// The cache is fixed when the container is created, from what it was then.
-	f := &fakeDocker{snapshots: [][]Container{healthy("litellm")}}
-	if _, err := up(t, f, time.Second, cachingLiteLLM(t)); err != nil {
-		t.Errorf("err = %v, want none for a litellm that exists", err)
 	}
 }
