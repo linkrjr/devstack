@@ -135,12 +135,13 @@ func liteLLMConfig(sp config.Resolved, specs []config.Resolved) (string, error) 
 	return string(b), err
 }
 
-// checkLiteLLMCache fails when a litellm of specs caches in redis but redis
-// is neither among specs nor running (existing has the project's containers
-// by name, true when running).
+// checkLiteLLMCache fails when Up creates a litellm of specs that caches in
+// redis but redis is neither among specs nor running (existing has the
+// project's containers by name, true when running).
 func checkLiteLLMCache(specs []config.Resolved, existing map[string]bool) error {
 	for _, sp := range specs {
-		if sp.Service.Name != "litellm" || !sp.Cache {
+		// A litellm that exists keeps the cache setting it was created with.
+		if _, exists := existing["litellm"]; sp.Service.Name != "litellm" || !sp.Cache || exists {
 			continue
 		}
 		if !existing["redis"] && !slices.ContainsFunc(specs, func(o config.Resolved) bool { return o.Service.Name == "redis" }) {

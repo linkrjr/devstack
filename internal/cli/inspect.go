@@ -115,7 +115,7 @@ func projectServices() ([]projectService, error) {
 			active = append(active, r)
 		}
 	}
-	setRouted(resolvedOut, active)
+	setRouted(resolvedOut, active, recorded)
 	for i := range out {
 		out[i].Resolved = resolvedOut[i]
 	}
@@ -151,6 +151,9 @@ func useRecordedOptions(r *config.Resolved, recorded map[string]stack.Settings) 
 		}
 		if r.Service.Traces != nil {
 			r.Traces = st.Traces
+		}
+		if r.Service.Name == "litellm" {
+			r.Values.Routed = st.Routed
 		}
 	}
 }

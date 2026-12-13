@@ -62,6 +62,10 @@ func Definition(project string, specs []config.Resolved) ([]byte, error) {
 		if t := sp.Service.Traces; t != nil && slices.ContainsFunc(specs, func(o config.Resolved) bool { return o.Service.Name == t.Service }) {
 			sp.Traces = true
 		}
+		if sp.Service.Name == "litellm" {
+			// What litellm is created routing, for up and status to print later.
+			sp.Values.Routed = LiteLLMModelNames(specs)
+		}
 		for _, c := range sp.Containers() {
 			svc, err := containerService(project, sp, c, imageVersion(c, sp, specs), oneShot)
 			if err != nil {
@@ -129,7 +133,7 @@ func volumeName(c catalog.Container) string {
 }
 
 func containerService(project string, sp config.Resolved, c catalog.Container, version string, oneShot map[string]bool) (composeService, error) {
-	st := Settings{Version: sp.Version, Ports: sp.Values.Port, Credentials: sp.Values.Cred, Database: sp.Database, Cache: sp.Cache, Traces: sp.Traces}
+	st := Settings{Version: sp.Version, Ports: sp.Values.Port, Credentials: sp.Values.Cred, Database: sp.Database, Cache: sp.Cache, Traces: sp.Traces, Routed: sp.Values.Routed}
 	if sp.Service.Cloud != "" {
 		st.Cloud, st.Regions, st.MultiRegion = sp.Service.Cloud, sp.Regions, sp.MultiRegion
 	}

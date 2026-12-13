@@ -29,6 +29,9 @@ type Settings struct {
 	Cache bool `json:"cache,omitempty"`
 	// Traces is config.Resolved.Traces.
 	Traces bool `json:"traces,omitempty"`
+	// Routed is the model names litellm was created routing (Values.Routed);
+	// names only, never a key.
+	Routed []string `json:"routed,omitempty"`
 }
 
 // Settings returns the settings recorded on the project's containers, keyed

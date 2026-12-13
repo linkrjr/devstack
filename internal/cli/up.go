@@ -131,6 +131,10 @@ func up(args []string, stdout io.Writer) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	existed, err := liteLLMExists(ctx, dir)
+	if err != nil {
+		return err
+	}
 	if err := startStack(ctx, dir, specs, *timeout, stdout); err != nil {
 		if errors.Is(err, context.Canceled) {
 			return errors.New("interrupted: containers already created keep running (a later `devstack up` picks them up); `devstack down` stops them")
@@ -141,7 +145,18 @@ func up(args []string, stdout io.Writer) error {
 	if err := syncLiteLLM(ctx, dir, specs, stdout); err != nil {
 		return err
 	}
-	setRouted(specs, specs)
+	// A litellm that existed before this up is what it was created as; one this up
+	// creates is what the stack and file say.
+	var recorded map[string]stack.Settings
+	if existed {
+		if recorded, err = settingsOf(ctx, dir); err != nil {
+			return err
+		}
+		for i := range specs {
+			useRecordedOptions(&specs[i], recorded)
+		}
+	}
+	setRouted(specs, specs, recorded)
 	return printConnectionDetails(stdout, specs)
 }
 
@@ -223,14 +238,26 @@ func useLGTM(dir string, specs []config.Resolved) error {
 }
 
 // setRouted gives each litellm of specs the model names it routes given the
-// services in stack, which depend on those services.
-func setRouted(specs, stackSpecs []config.Resolved) {
+// services in stack, which depend on those services. A litellm that has
+// recorded settings keeps the names it was created with.
+func setRouted(specs, stackSpecs []config.Resolved, recorded map[string]stack.Settings) {
 	names := stack.LiteLLMModelNames(stackSpecs)
 	for i := range specs {
-		if specs[i].Service.Name == "litellm" {
+		if _, created := recorded[specs[i].Service.Name]; specs[i].Service.Name == "litellm" && !created {
 			specs[i].Values.Routed = names
 		}
 	}
+}
+
+// liteLLMExists reports whether the project has a litellm container, in any
+// state: up starts it as it was created, not as the stack and file say now.
+func liteLLMExists(ctx context.Context, dir string) (bool, error) {
+	cs, err := containers(ctx, dir)
+	if err != nil {
+		return false, err
+	}
+	_, exists := serviceStates(cs)["litellm"]
+	return exists, nil
 }
 
 // useRunningDatabases makes each database service that is in specs only
