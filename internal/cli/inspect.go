@@ -98,7 +98,7 @@ func projectServices() ([]projectService, error) {
 		r.Host = onHost[r.Service.Name]
 		useRecordedFloci(&r, recorded)
 		useRecordedDatabase(&r, recorded)
-		useRecordedCache(&r, recorded)
+		useRecordedOptions(&r, recorded)
 		out = append(out, projectService{r, states[r.Service.Name]})
 	}
 	resolvedOut := make([]config.Resolved, len(out))
@@ -141,11 +141,17 @@ func useRecordedDatabase(r *config.Resolved, recorded map[string]stack.Settings)
 	}
 }
 
-// useRecordedCache sets whether a running service caches its responses to what
-// it was started with, which the config file may say otherwise about.
-func useRecordedCache(r *config.Resolved, recorded map[string]stack.Settings) {
-	if st, ok := recorded[r.Service.Name]; ok && r.Service.Cache != nil {
-		r.Cache = st.Cache
+// useRecordedOptions sets whether a running service caches its responses and
+// sends traces to what it was started with: the config file may say otherwise
+// about the cache, and traces follow from the stack at the time.
+func useRecordedOptions(r *config.Resolved, recorded map[string]stack.Settings) {
+	if st, ok := recorded[r.Service.Name]; ok {
+		if r.Service.Cache != nil {
+			r.Cache = st.Cache
+		}
+		if r.Service.Traces != nil {
+			r.Traces = st.Traces
+		}
 	}
 }
 

@@ -116,15 +116,20 @@ func liteLLMConfig(sp config.Resolved, specs []config.Resolved) (string, error) 
 		ModelList []liteLLMModel `json:"model_list"`
 		Settings  map[string]any `json:"litellm_settings,omitempty"`
 	}{ModelList: liteLLMModels(sp, specs)}
+	settings := map[string]any{}
 	if sp.Cache {
 		// Redis is reached at its stack-network name and port, like Ollama.
 		redis, _ := catalogService("redis")
-		cfg.Settings = map[string]any{
-			"cache": true,
-			"cache_params": map[string]any{
-				"type": "redis", "host": redis.Containers[0].Name, "port": redis.Containers[0].Ports[0].Container,
-			},
+		settings["cache"] = true
+		settings["cache_params"] = map[string]any{
+			"type": "redis", "host": redis.Containers[0].Name, "port": redis.Containers[0].Ports[0].Container,
 		}
+	}
+	if sp.Traces {
+		settings["callbacks"] = []string{"otel"}
+	}
+	if len(settings) > 0 {
+		cfg.Settings = settings
 	}
 	b, err := json.MarshalIndent(cfg, "", "  ")
 	return string(b), err
@@ -156,6 +161,19 @@ func addLiteLLMConfig(svc *composeService, sp config.Resolved, specs []config.Re
 		svc.Environment = map[string]string{}
 	}
 	svc.Environment[catalog.LiteLLMConfigEnv] = escape(cfg)
+	if sp.Traces {
+		// lgtm's OTLP/HTTP receiver, at its stack-network name and container port.
+		lgtm, _ := catalogService("lgtm")
+		var port int
+		for _, p := range lgtm.Ports() {
+			if p.Name == "otlp_http" {
+				port = p.Container
+			}
+		}
+		svc.Environment["OTEL_EXPORTER"] = "otlp_http"
+		svc.Environment["OTEL_ENDPOINT"] = fmt.Sprintf("http://%s:%d/v1/traces", lgtm.Containers[0].Name, port)
+		svc.Environment["OTEL_SERVICE_NAME"] = "litellm"
+	}
 	// The keys are the only place their values go to: not the config, not a label.
 	for _, e := range sp.ModelList {
 		if v, _ := lookupEnv(e.APIKeyEnv); e.APIKeyEnv != "" && v != "" {

@@ -122,6 +122,11 @@ type Resolved struct {
 	// Cache caches the service's responses (see catalog.Service.Cache). Unlike
 	// Replica, Resolve sets it from the config file for names given in args too.
 	Cache bool
+	// Traces sends the service's traces to another service (see
+	// catalog.Service.Traces). Not a config key: it follows from that service
+	// being in the stack. Callers that start services set it; the stack also
+	// sets it when that service is among those it starts.
+	Traces bool
 	// Replica runs the service as writer and reader (see catalog.Service.Replica).
 	// Resolve sets it only for services selected by the config file, never for
 	// names given in args; callers that ask the user may set it.
@@ -196,6 +201,9 @@ func (r Resolved) Connection() []catalog.Detail {
 	details := append(slices.Clone(r.Service.ConnectionDetails(r.Replica)), r.DatabaseService().Connection...)
 	if r.Cache && r.Service.Cache != nil {
 		details = append(details, r.Service.Cache.Connection...)
+	}
+	if r.Traces && r.Service.Traces != nil {
+		details = append(details, r.Service.Traces.Connection...)
 	}
 	return details
 }

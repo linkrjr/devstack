@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -56,6 +57,10 @@ func Definition(project string, specs []config.Resolved) ([]byte, error) {
 	for _, sp := range specs {
 		if err := linkDatabase(&sp, specs); err != nil {
 			return nil, err
+		}
+		// A service that sends traces does so when the receiving service is in the stack.
+		if t := sp.Service.Traces; t != nil && slices.ContainsFunc(specs, func(o config.Resolved) bool { return o.Service.Name == t.Service }) {
+			sp.Traces = true
 		}
 		for _, c := range sp.Containers() {
 			svc, err := containerService(project, sp, c, imageVersion(c, sp, specs), oneShot)
@@ -124,7 +129,7 @@ func volumeName(c catalog.Container) string {
 }
 
 func containerService(project string, sp config.Resolved, c catalog.Container, version string, oneShot map[string]bool) (composeService, error) {
-	st := Settings{Version: sp.Version, Ports: sp.Values.Port, Credentials: sp.Values.Cred, Database: sp.Database, Cache: sp.Cache}
+	st := Settings{Version: sp.Version, Ports: sp.Values.Port, Credentials: sp.Values.Cred, Database: sp.Database, Cache: sp.Cache, Traces: sp.Traces}
 	if sp.Service.Cloud != "" {
 		st.Cloud, st.Regions, st.MultiRegion = sp.Service.Cloud, sp.Regions, sp.MultiRegion
 	}

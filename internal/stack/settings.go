@@ -27,6 +27,8 @@ type Settings struct {
 	Database string `json:"database,omitempty"`
 	// Cache is config.Resolved.Cache.
 	Cache bool `json:"cache,omitempty"`
+	// Traces is config.Resolved.Traces.
+	Traces bool `json:"traces,omitempty"`
 }
 
 // Settings returns the settings recorded on the project's containers, keyed

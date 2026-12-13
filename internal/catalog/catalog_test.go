@@ -1262,6 +1262,21 @@ func TestLiteLLMEnvInTheNetworkUsesTheProxyHostnameOnPort80(t *testing.T) {
 	}
 }
 
+func TestOnlyLiteLLMSendsTracesAndItSendsThemToLGTM(t *testing.T) {
+	for _, s := range All() {
+		if s.Name != "litellm" {
+			if s.Traces != nil {
+				t.Errorf("%s sends traces", s.Name)
+			}
+			continue
+		}
+		if s.Traces == nil || s.Traces.Service != "lgtm" || len(s.Traces.Connection) != 1 ||
+			s.Traces.Connection[0].Label != "Traces" || s.Traces.Connection[0].Template != "sent to lgtm" {
+			t.Errorf("litellm traces = %+v, want lgtm and the line \"Traces: sent to lgtm\"", s.Traces)
+		}
+	}
+}
+
 func TestOnlyLiteLLMCanCacheResponsesAndItDoesSoInRedis(t *testing.T) {
 	for _, s := range All() {
 		if s.Name != "litellm" {

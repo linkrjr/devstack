@@ -122,6 +122,9 @@ func up(args []string, stdout io.Writer) error {
 	if err := useRunningOllama(dir, file, specs); err != nil {
 		return err
 	}
+	if err := useLGTM(dir, specs); err != nil {
+		return err
+	}
 	if err := expose(specs, dir); err != nil {
 		return err
 	}
@@ -183,6 +186,39 @@ func useRunningOllama(dir string, file *config.File, specs []config.Resolved) er
 		return err
 	}
 	specs[li].Ollama = running
+	return nil
+}
+
+// useLGTM makes each service of specs that sends traces (litellm) send them
+// when the service they go to (lgtm) is among specs or already runs.
+func useLGTM(dir string, specs []config.Resolved) error {
+	var sending []int
+	for i, sp := range specs {
+		if sp.Service.Traces != nil {
+			sending = append(sending, i)
+		}
+	}
+	if len(sending) == 0 {
+		return nil
+	}
+	var running map[string]string
+	for _, i := range sending {
+		to := specs[i].Service.Traces.Service
+		if slices.ContainsFunc(specs, func(o config.Resolved) bool { return o.Service.Name == to }) {
+			specs[i].Traces = true
+			continue
+		}
+		if running == nil {
+			cs, err := containers(context.Background(), dir)
+			if err != nil {
+				return err
+			}
+			running = serviceStates(cs)
+		}
+		if st, ok := running[to]; ok && st != "stopped" {
+			specs[i].Traces = true
+		}
+	}
 	return nil
 }
 

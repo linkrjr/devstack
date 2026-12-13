@@ -47,6 +47,18 @@ type Service struct {
 	// Cache is non-nil when the service can optionally cache its responses in
 	// another service (litellm in redis).
 	Cache *CacheMode
+	// Traces is non-nil when the service sends OpenTelemetry traces to another
+	// service whenever that one is in the stack (litellm to lgtm).
+	Traces *TraceMode
+}
+
+// TraceMode describes where a service sends its traces.
+type TraceMode struct {
+	// Service names the catalog service that receives them; the service sends
+	// them when it is created while that one is being started or running.
+	Service string
+	// Connection is added to the service's connection details while tracing.
+	Connection []Detail
 }
 
 // CacheMode describes a service's optional response cache.
@@ -1143,6 +1155,7 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 				Service:    "redis",
 				Connection: []Detail{{"Cache", "responses are cached in Redis"}},
 			},
+			Traces: &TraceMode{Service: "lgtm", Connection: []Detail{{"Traces", "sent to lgtm"}}},
 			Databases: []Database{
 				// No database: no admin UI and nothing kept across down.
 				{Name: "none", Label: "no database"},
