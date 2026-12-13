@@ -107,6 +107,14 @@ func projectServices() ([]projectService, error) {
 	if err := expose(resolvedOut, dir); err != nil {
 		return nil, err
 	}
+	// Services that are down route nothing.
+	var active []config.Resolved
+	for i, r := range resolvedOut {
+		if out[i].State != "stopped" {
+			active = append(active, r)
+		}
+	}
+	setRouted(resolvedOut, active)
 	for i := range out {
 		out[i].Resolved = resolvedOut[i]
 	}

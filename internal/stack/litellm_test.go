@@ -2,12 +2,101 @@ package stack
 
 import (
 	"encoding/json"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/linkrjr/infrastructure/internal/catalog"
+	"github.com/linkrjr/infrastructure/internal/config"
 )
+
+// liteLLMRoutes is the model_list of the config the litellm service of specs is created with.
+func liteLLMRoutes(t *testing.T, specs ...config.Resolved) []liteLLMModel {
+	t.Helper()
+	var cfg struct {
+		ModelList []liteLLMModel `json:"model_list"`
+	}
+	raw := definition(t, "p", specs...).Services["litellm"].Environment[catalog.LiteLLMConfigEnv]
+	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+		t.Fatalf("config %q: %v", raw, err)
+	}
+	return cfg.ModelList
+}
+
+func route(name, model, base string) liteLLMModel {
+	return liteLLMModel{Name: name, Params: map[string]string{"model": model, "api_base": base}}
+}
+
+func TestLiteLLMRoutesTheWildcardAndEachConfiguredModelBareToTheContainerOllamaAtItsNetworkName(t *testing.T) {
+	ol := spec(t, "ollama")
+	ol.Values.Models = []string{"llama3.2", "qwen3:4b"}
+	got := liteLLMRoutes(t, spec(t, "litellm"), ol)
+	want := []liteLLMModel{
+		route("ollama/*", "ollama/*", "http://ollama:11434"),
+		route("llama3.2", "ollama/llama3.2", "http://ollama:11434"),
+		route("qwen3:4b", "ollama/qwen3:4b", "http://ollama:11434"),
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("model_list = %+v, want %+v", got, want)
+	}
+}
+
+func TestLiteLLMRoutesToTheHostOllamaAtHostDockerInternalOnItsAPIPort(t *testing.T) {
+	ol := spec(t, "ollama")
+	ol.Host = true
+	ol.Values.Port["api"] = 11500
+	ol.Values.Models = []string{"llama3.2"}
+	got := liteLLMRoutes(t, spec(t, "litellm"), ol)
+	want := []liteLLMModel{
+		route("ollama/*", "ollama/*", "http://host.docker.internal:11500"),
+		route("llama3.2", "ollama/llama3.2", "http://host.docker.internal:11500"),
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("model_list = %+v, want %+v", got, want)
+	}
+}
+
+func TestLiteLLMRoutesNothingWithoutOllamaInTheStack(t *testing.T) {
+	if got := liteLLMRoutes(t, spec(t, "litellm"), spec(t, "redis")); len(got) != 0 {
+		t.Errorf("model_list = %+v, want none", got)
+	}
+}
+
+func TestLiteLLMWithOllamaStillRoutesTheWildcardWhenOllamaListsNoModels(t *testing.T) {
+	ol := spec(t, "ollama")
+	ol.Values.Models = nil
+	got := liteLLMRoutes(t, spec(t, "litellm"), ol)
+	if want := []liteLLMModel{route("ollama/*", "ollama/*", "http://ollama:11434")}; !reflect.DeepEqual(got, want) {
+		t.Errorf("model_list = %+v, want %+v", got, want)
+	}
+}
+
+func TestLiteLLMModelNamesAreTheWildcardThenTheBareOllamaModels(t *testing.T) {
+	ol := spec(t, "ollama")
+	ol.Values.Models = []string{"llama3.2", "qwen3"}
+	if got, want := LiteLLMModelNames([]config.Resolved{spec(t, "litellm"), ol}), []string{"ollama/*", "llama3.2", "qwen3"}; !slices.Equal(got, want) {
+		t.Errorf("names = %v, want %v", got, want)
+	}
+	if got := LiteLLMModelNames([]config.Resolved{spec(t, "litellm")}); len(got) != 0 {
+		t.Errorf("names without ollama = %v, want none", got)
+	}
+	if got := LiteLLMModelNames([]config.Resolved{ol}); len(got) != 0 {
+		t.Errorf("names without litellm = %v, want none", got)
+	}
+}
+
+func TestUpDoesNotNoteNoModelsWhenOllamaIsInTheStack(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{nil, healthy("litellm", "ollama")}, present: map[string]bool{"llama3.2": true}}
+	progress, err := up(t, f, time.Second, spec(t, "litellm"), resolved(t, "ollama", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(progress, "no models") {
+		t.Errorf("progress notes no models although ollama is in the stack:\n%s", progress)
+	}
+}
 
 func TestDefinitionGivesLiteLLMTheMasterKeyAndAGeneratedConfigWithNoModels(t *testing.T) {
 	sp := spec(t, "litellm")

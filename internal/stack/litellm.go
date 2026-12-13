@@ -18,7 +18,47 @@ type liteLLMModel struct {
 // liteLLMModels are the routes devstack puts in the proxy config of sp when
 // it creates the container, given the stack specs.
 func liteLLMModels(sp config.Resolved, specs []config.Resolved) []liteLLMModel {
-	return []liteLLMModel{}
+	models := []liteLLMModel{}
+	for _, o := range specs {
+		if o.Service.Name == "ollama" {
+			models = append(models, ollamaRoutes(o)...)
+		}
+	}
+	return models
+}
+
+// ollamaRoutes route every `ollama/<model>` to o's Ollama through a wildcard
+// (so models pulled later work), and each model in o's list under its bare
+// name. A container Ollama is reached at its stack-network name and port, a
+// host one through host.docker.internal.
+func ollamaRoutes(o config.Resolved) []liteLLMModel {
+	base := fmt.Sprintf("http://host.docker.internal:%d", o.Values.Port["api"])
+	if !o.Host {
+		base = fmt.Sprintf("http://%s:%d", o.Service.Containers[0].Name, o.Service.Containers[0].Routes[0].Port)
+	}
+	route := func(name, model string) liteLLMModel {
+		return liteLLMModel{Name: name, Params: map[string]string{"model": model, "api_base": base}}
+	}
+	out := []liteLLMModel{route("ollama/*", "ollama/*")}
+	for _, m := range o.Values.Models {
+		out = append(out, route(m, "ollama/"+m))
+	}
+	return out
+}
+
+// LiteLLMModelNames are the model names the litellm of specs routes when it is
+// created with them (see liteLLMModels), for up and status to print. It is nil
+// without litellm in specs.
+func LiteLLMModelNames(specs []config.Resolved) []string {
+	var names []string
+	for _, sp := range specs {
+		if sp.Service.Name == "litellm" {
+			for _, m := range liteLLMModels(sp, specs) {
+				names = append(names, m.Name)
+			}
+		}
+	}
+	return names
 }
 
 // liteLLMConfig is the proxy config devstack generates when it creates the

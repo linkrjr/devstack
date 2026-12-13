@@ -200,6 +200,9 @@ type Values struct {
 	Port   map[string]int
 	Cred   map[string]string
 	Models []string
+	// Routed are the model names an AI gateway (litellm) routes, which depend
+	// on the other services of the stack; unlike Models nothing pulls them.
+	Routed []string
 	// Project names the project in proxy hostnames.
 	Project string
 	// URL and Addr are each route's base URL and host:port through the proxy.
@@ -1114,8 +1117,7 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 				{"API", "{{.URL.api}}"},
 				{"OpenAI base URL", "{{.URL.api}}/v1"},
 				{"Master key", "{{.Cred.master_key}}"},
-				// Values.Models holds the routed model names, which depend on the stack.
-				{"Models", `{{if .Models}}{{join .Models ", "}}{{else}}none{{end}}`},
+				{"Models", `{{if .Routed}}{{join .Routed ", "}}{{else}}none{{end}}`},
 			},
 			Env: []EnvVar{
 				{"LITELLM_URL", "{{.URL.api}}"},

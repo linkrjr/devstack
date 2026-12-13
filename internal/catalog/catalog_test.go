@@ -1146,15 +1146,15 @@ func TestLiteLLMConnectionShowsTheAPIURLOpenAIBaseURLMasterKeyAndNoModelsYet(t *
 func TestLiteLLMConnectionListsTheRoutedModelNames(t *testing.T) {
 	s := byName(t, "litellm")
 	v := exposed(s)
-	v.Models = []string{"llama3.2", "claude"}
+	v.Routed = []string{"ollama/*", "llama3.2", "claude"}
 	var models string
 	for _, d := range s.Connection {
 		if d.Label == "Models" {
 			models, _ = Render(d.Template, v)
 		}
 	}
-	if models != "llama3.2, claude" {
-		t.Errorf("models = %q, want %q", models, "llama3.2, claude")
+	if models != "ollama/*, llama3.2, claude" {
+		t.Errorf("models = %q, want %q", models, "ollama/*, llama3.2, claude")
 	}
 }
 

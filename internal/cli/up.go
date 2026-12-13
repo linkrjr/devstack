@@ -130,7 +130,19 @@ func up(args []string, stdout io.Writer) error {
 		}
 		return err
 	}
+	setRouted(specs, specs)
 	return printConnectionDetails(stdout, specs)
+}
+
+// setRouted gives each litellm of specs the model names it routes given the
+// services in stack, which depend on those services.
+func setRouted(specs, stackSpecs []config.Resolved) {
+	names := stack.LiteLLMModelNames(stackSpecs)
+	for i := range specs {
+		if specs[i].Service.Name == "litellm" {
+			specs[i].Values.Routed = names
+		}
+	}
 }
 
 // useRunningDatabases makes each database service that is in specs only

@@ -16,7 +16,8 @@ import (
 
 // Run with: go test -tags integration -run LiteLLM ./internal/stack
 // Needs a running Docker and the shared proxy's port 80 (free, or the devstack proxy).
-// No model is called: the stack has no Ollama and no cloud model.
+// Only a local Ollama is called, with small models pulled from the Ollama registry
+// (needs network access to it); no cloud model.
 
 // liteLLMCall sends a request to the litellm of project through the proxy on
 // the loopback address, as its hostname, with key as the bearer token when not
@@ -36,7 +37,7 @@ func liteLLMCall(t *testing.T, project, method, path, key, body string) (int, st
 		if key != "" {
 			req.Header.Set("Authorization", "Bearer "+key)
 		}
-		resp, err := (&http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}).Do(req)
+		resp, err := (&http.Client{Timeout: 3 * time.Minute, Transport: &http.Transport{DisableKeepAlives: true}}).Do(req)
 		if err == nil {
 			got, _ = io.ReadAll(resp.Body)
 			resp.Body.Close()
