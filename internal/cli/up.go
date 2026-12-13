@@ -98,6 +98,7 @@ func up(args []string, stdout io.Writer) error {
 			name := specs[i].Service.Name
 			specs[i].Replica = slices.Contains(subs["replica"], name)
 			specs[i].Host = slices.Contains(subs["host"], name)
+			specs[i].Cache = slices.Contains(subs["cache"], name)
 			if specs[i].Service.Cloud != "" {
 				cloud := catalog.CloudNames()[0]
 				for _, c := range catalog.CloudNames() {

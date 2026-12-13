@@ -58,6 +58,9 @@ type Override struct {
 	// ModelList is litellm's cloud models, kept as a node so that an
 	// explicit null or empty list is told apart from no key; see modelList.
 	ModelList yaml.Node `yaml:"model_list"`
+	// Cache caches the service's responses in another service; only services
+	// with catalog.Service.Cache support it. A node for the same reason as Replica.
+	Cache yaml.Node `yaml:"cache"`
 }
 
 // models returns the configured model names and whether the key was written.
@@ -78,6 +81,9 @@ func (o Override) replica() (on, set bool, err error) { return boolValue(o.Repli
 
 // host is replica for the host key.
 func (o Override) host() (on, set bool, err error) { return boolValue(o.Host) }
+
+// cache is replica for the cache key.
+func (o Override) cache() (on, set bool, err error) { return boolValue(o.Cache) }
 
 // multiRegion is replica for the multi_region key.
 func (o Override) multiRegion() (on, set bool, err error) { return boolValue(o.MultiRegion) }
@@ -113,6 +119,9 @@ type Resolved struct {
 	Ollama *Resolved
 	// ModelList is litellm's cloud models from devstack.yaml.
 	ModelList []ModelEntry
+	// Cache caches the service's responses (see catalog.Service.Cache). Unlike
+	// Replica, Resolve sets it from the config file for names given in args too.
+	Cache bool
 	// Replica runs the service as writer and reader (see catalog.Service.Replica).
 	// Resolve sets it only for services selected by the config file, never for
 	// names given in args; callers that ask the user may set it.
@@ -184,7 +193,11 @@ func (r Resolved) Connection() []catalog.Detail {
 	if r.Host {
 		return r.Service.Host.Connection
 	}
-	return append(slices.Clone(r.Service.ConnectionDetails(r.Replica)), r.DatabaseService().Connection...)
+	details := append(slices.Clone(r.Service.ConnectionDetails(r.Replica)), r.DatabaseService().Connection...)
+	if r.Cache && r.Service.Cache != nil {
+		details = append(details, r.Service.Cache.Connection...)
+	}
+	return details
 }
 
 // Env are the env vars this selection prints.
@@ -274,6 +287,7 @@ func Resolve(args []string, f *File) ([]Resolved, error) {
 			r.Database = *o.Database
 		}
 		r.ModelList, _ = o.modelList(s.Name) // validated above
+		r.Cache, _, _ = o.cache()            // validated above
 		out = append(out, r)
 	}
 	if err := checkModelLists(out); err != nil {
@@ -387,6 +401,11 @@ func (o Override) validate(s catalog.Service) error {
 	}
 	if _, err := o.modelList(name); err != nil {
 		return err
+	}
+	if _, set, err := o.cache(); set && s.Cache == nil {
+		return fmt.Errorf("%s: cache is not supported (only %s)", name, servicesWith(func(s catalog.Service) bool { return s.Cache != nil }))
+	} else if err != nil {
+		return fmt.Errorf("%s: cache must be true or false", name)
 	}
 	if models, set, err := o.models(); set {
 		switch {
@@ -527,6 +546,7 @@ type written struct {
 	Models      []string          `yaml:"models,omitempty"`
 	Database    string            `yaml:"database,omitempty"`
 	ModelList   []ModelEntry      `yaml:"model_list,omitempty"`
+	Cache       bool              `yaml:"cache,omitempty"`
 }
 
 // Marshal returns the devstack.yaml that starts rs again, in the order
@@ -536,7 +556,7 @@ func Marshal(rs []Resolved) ([]byte, error) {
 	services := &yaml.Node{Kind: yaml.MappingNode}
 	for _, r := range rs {
 		d := r.Service.Defaults()
-		w := written{Replica: r.Replica, Host: r.Host, Models: r.Values.Models, MultiRegion: r.MultiRegion, ModelList: r.ModelList}
+		w := written{Replica: r.Replica, Host: r.Host, Models: r.Values.Models, MultiRegion: r.MultiRegion, ModelList: r.ModelList, Cache: r.Cache}
 		if c := r.Service.Cloud; c != "" {
 			if c != catalog.CloudNames()[0] {
 				w.Cloud = c

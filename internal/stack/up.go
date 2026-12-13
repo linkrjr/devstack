@@ -90,6 +90,9 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 	for _, c := range existing {
 		running[c.Service] = c.State == "running"
 	}
+	if err := checkLiteLLMCache(specs, running); err != nil {
+		return err
+	}
 	if err := checkNoHostContainers(specs, running); err != nil {
 		return err
 	}

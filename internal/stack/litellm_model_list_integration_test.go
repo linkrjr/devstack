@@ -24,9 +24,10 @@ import (
 
 // fakeOpenAI answers every chat completion and records the Authorization headers it saw.
 type fakeOpenAI struct {
-	port int
-	mu   sync.Mutex
-	auth []string
+	port  int
+	mu    sync.Mutex
+	auth  []string
+	paths []string // "METHOD /path" of every request
 }
 
 func startFakeOpenAI(t *testing.T) *fakeOpenAI {
@@ -39,6 +40,7 @@ func startFakeOpenAI(t *testing.T) *fakeOpenAI {
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.auth = append(f.auth, r.Header.Get("Authorization"))
+		f.paths = append(f.paths, r.Method+" "+r.URL.Path)
 		f.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		io.WriteString(w, `{"id":"fake-1","object":"chat.completion","created":1,"model":"fake-model","choices":[{"index":0,"message":{"role":"assistant","content":"hello from the fake provider"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`)

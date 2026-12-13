@@ -100,6 +100,7 @@ func configCreate(args []string, stdout io.Writer) error {
 			if _, ok := sp.Service.Database(st.Database); ok {
 				sp.Database = st.Database
 			}
+			useRecordedCache(sp, recorded)
 		}
 		sp.Host = onHost[sp.Service.Name]
 		sp.Replica = sp.Service.Replica != nil && hasContainers(cs, []string{sp.Service.Replica.Reader.Name})

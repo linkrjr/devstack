@@ -1262,6 +1262,27 @@ func TestLiteLLMEnvInTheNetworkUsesTheProxyHostnameOnPort80(t *testing.T) {
 	}
 }
 
+func TestOnlyLiteLLMCanCacheResponsesAndItDoesSoInRedis(t *testing.T) {
+	for _, s := range All() {
+		if s.Name != "litellm" {
+			if s.Cache != nil {
+				t.Errorf("%s offers a cache", s.Name)
+			}
+			continue
+		}
+		if s.Cache == nil || s.Cache.Service != "redis" || s.Cache.Label != "cache responses in Redis" {
+			t.Errorf("litellm cache = %+v, want redis with the label \"cache responses in Redis\"", s.Cache)
+		}
+	}
+}
+
+func TestLiteLLMCacheConnectionSaysResponsesAreCachedInRedis(t *testing.T) {
+	c := byName(t, "litellm").Cache
+	if len(c.Connection) != 1 || c.Connection[0].Label != "Cache" || c.Connection[0].Template != "responses are cached in Redis" {
+		t.Errorf("connection = %+v", c.Connection)
+	}
+}
+
 func TestLiteLLMEnvWithANonDefaultProxyPortKeepsThePort(t *testing.T) {
 	s := byName(t, "litellm")
 	v := s.Defaults()

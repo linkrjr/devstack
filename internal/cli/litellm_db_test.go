@@ -64,7 +64,7 @@ func TestLiteLLMHasNoOllamaRowInTheChecklist(t *testing.T) {
 	for _, o := range subOptions(checklistOf("litellm")[0]) {
 		rows = append(rows, o.label)
 	}
-	if !reflect.DeepEqual(rows, []string{"no database", "use the PostgreSQL database"}) {
+	if !reflect.DeepEqual(rows, []string{"no database", "use the PostgreSQL database", "cache responses in Redis"}) {
 		t.Errorf("rows = %v", rows)
 	}
 }

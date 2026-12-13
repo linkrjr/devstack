@@ -44,6 +44,20 @@ type Service struct {
 	// Databases are where the service can keep its data, the first (its own
 	// embedded store) being the default; empty when there is no choice.
 	Databases []Database
+	// Cache is non-nil when the service can optionally cache its responses in
+	// another service (litellm in redis).
+	Cache *CacheMode
+}
+
+// CacheMode describes a service's optional response cache.
+type CacheMode struct {
+	// Label is the checklist's sub-option text.
+	Label string
+	// Service names the catalog service that holds the cache; it must be
+	// running or be started with the service.
+	Service string
+	// Connection is added to the service's connection details while caching.
+	Connection []Detail
 }
 
 // Database is one place a service can keep its data.
@@ -1123,6 +1137,11 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 				{"LITELLM_URL", "{{.URL.api}}"},
 				{"OPENAI_BASE_URL", "{{.URL.api}}/v1"},
 				{"OPENAI_API_KEY", "{{.Cred.master_key}}"},
+			},
+			Cache: &CacheMode{
+				Label:      "cache responses in Redis",
+				Service:    "redis",
+				Connection: []Detail{{"Cache", "responses are cached in Redis"}},
 			},
 			Databases: []Database{
 				// No database: no admin UI and nothing kept across down.

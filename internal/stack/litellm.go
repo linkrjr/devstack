@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 
 	"github.com/linkrjr/infrastructure/internal/catalog"
 	"github.com/linkrjr/infrastructure/internal/config"
@@ -113,9 +114,35 @@ func LiteLLMModelNames(specs []config.Resolved) []string {
 func liteLLMConfig(sp config.Resolved, specs []config.Resolved) (string, error) {
 	cfg := struct {
 		ModelList []liteLLMModel `json:"model_list"`
-	}{liteLLMModels(sp, specs)}
+		Settings  map[string]any `json:"litellm_settings,omitempty"`
+	}{ModelList: liteLLMModels(sp, specs)}
+	if sp.Cache {
+		// Redis is reached at its stack-network name and port, like Ollama.
+		redis, _ := catalogService("redis")
+		cfg.Settings = map[string]any{
+			"cache": true,
+			"cache_params": map[string]any{
+				"type": "redis", "host": redis.Containers[0].Name, "port": redis.Containers[0].Ports[0].Container,
+			},
+		}
+	}
 	b, err := json.MarshalIndent(cfg, "", "  ")
 	return string(b), err
+}
+
+// checkLiteLLMCache fails when a litellm of specs caches in redis but redis
+// is neither among specs nor running (existing has the project's containers
+// by name, true when running).
+func checkLiteLLMCache(specs []config.Resolved, existing map[string]bool) error {
+	for _, sp := range specs {
+		if sp.Service.Name != "litellm" || !sp.Cache {
+			continue
+		}
+		if !existing["redis"] && !slices.ContainsFunc(specs, func(o config.Resolved) bool { return o.Service.Name == "redis" }) {
+			return fmt.Errorf("litellm: cache needs redis, which is not in the stack: add redis to devstack.yaml or start it with `devstack up redis`, or remove `cache: true`")
+		}
+	}
+	return nil
 }
 
 // addLiteLLMConfig hands the generated config to the litellm container, whose
