@@ -112,6 +112,9 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 	if err := s.checkHostOllama(ctx, specs, timeout, progress); err != nil {
 		return err
 	}
+	if err := checkLiteLLMKeys(specs, running); err != nil {
+		return err
+	}
 	// A stack of host services only has nothing for Compose to run.
 	if !slices.ContainsFunc(specs, func(sp config.Resolved) bool { return len(sp.Containers()) > 0 }) {
 		return s.pullModels(ctx, specs, progress)

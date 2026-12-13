@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 
 	"github.com/linkrjr/infrastructure/internal/catalog"
 	"github.com/linkrjr/infrastructure/internal/config"
@@ -28,7 +29,42 @@ func liteLLMModels(sp config.Resolved, specs []config.Resolved) []liteLLMModel {
 	if !started && sp.Ollama != nil {
 		models = append(models, ollamaRoutes(*sp.Ollama)...)
 	}
+	for _, e := range sp.ModelList {
+		params := map[string]string{"model": e.Model}
+		if e.APIBase != "" {
+			params["api_base"] = e.APIBase
+		}
+		if e.APIKeyEnv != "" {
+			params["api_key"] = "os.environ/" + liteLLMKeyPrefix + e.APIKeyEnv
+		}
+		models = append(models, liteLLMModel{Name: e.Name, Params: params})
+	}
 	return models
+}
+
+// liteLLMKeyPrefix prefixes the name of the container variable that carries the
+// API key of a model_list entry, so that it cannot replace a variable the
+// container or the proxy has a use for.
+const liteLLMKeyPrefix = "DEVSTACK_KEY_"
+
+// lookupEnv reads the environment `devstack up` runs in; swapped in tests.
+var lookupEnv = os.LookupEnv
+
+// checkLiteLLMKeys fails when Up creates a litellm container (existing has the
+// project's containers by name) whose model_list names a key variable that is
+// unset or empty. A litellm that already exists is left alone.
+func checkLiteLLMKeys(specs []config.Resolved, existing map[string]bool) error {
+	for _, sp := range specs {
+		if _, exists := existing["litellm"]; sp.Service.Name != "litellm" || exists {
+			continue
+		}
+		for _, e := range sp.ModelList {
+			if v, _ := lookupEnv(e.APIKeyEnv); e.APIKeyEnv != "" && v == "" {
+				return fmt.Errorf("litellm: model_list entry %q needs the environment variable %s, which is unset or empty: export it before `devstack up`", e.Name, e.APIKeyEnv)
+			}
+		}
+	}
+	return nil
 }
 
 // ollamaRoutes route every `ollama/<model>` to o's Ollama through a wildcard
@@ -87,6 +123,12 @@ func addLiteLLMConfig(svc *composeService, sp config.Resolved, specs []config.Re
 		svc.Environment = map[string]string{}
 	}
 	svc.Environment[catalog.LiteLLMConfigEnv] = escape(cfg)
+	// The keys are the only place their values go to: not the config, not a label.
+	for _, e := range sp.ModelList {
+		if v, _ := lookupEnv(e.APIKeyEnv); e.APIKeyEnv != "" && v != "" {
+			svc.Environment[liteLLMKeyPrefix+e.APIKeyEnv] = escape(v)
+		}
+	}
 	return nil
 }
 

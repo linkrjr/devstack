@@ -152,23 +152,32 @@ func useRunningOllama(dir string, file *config.File, specs []config.Resolved) er
 	if err != nil {
 		return err
 	}
+	var running *config.Resolved
 	if st, ok := serviceStates(cs)["ollama"]; ok && st != "stopped" {
 		found, err := config.Resolve([]string{"ollama"}, file)
 		if err != nil {
 			return err
 		}
-		specs[li].Ollama = &found[0]
-		return nil
-	}
-	fromFile, err := config.Resolve(nil, file)
-	if err != nil {
-		return err
-	}
-	for _, r := range fromFile {
-		if r.Service.Name == "ollama" && r.Host && hostState(r) == "running" {
-			specs[li].Ollama = &r
+		running = &found[0]
+	} else {
+		fromFile, err := config.Resolve(nil, file)
+		if err != nil {
+			return err
+		}
+		for _, r := range fromFile {
+			if r.Service.Name == "ollama" && r.Host && hostState(r) == "running" {
+				running = &r
+			}
 		}
 	}
+	if running == nil {
+		return nil
+	}
+	// The same rule as for an Ollama that is being started.
+	if err := config.CheckModelList(specs[li], *running); err != nil {
+		return err
+	}
+	specs[li].Ollama = running
 	return nil
 }
 

@@ -55,6 +55,9 @@ type Override struct {
 	Regions     []string  `yaml:"regions"`
 	// Database picks one of catalog.Service.Databases by name.
 	Database *string `yaml:"database"`
+	// ModelList is litellm's cloud models, kept as a node so that an
+	// explicit null or empty list is told apart from no key; see modelList.
+	ModelList yaml.Node `yaml:"model_list"`
 }
 
 // models returns the configured model names and whether the key was written.
@@ -108,6 +111,8 @@ type Resolved struct {
 	// project when none is among the services being started; litellm routes to
 	// it as if it were. Callers that start services set it.
 	Ollama *Resolved
+	// ModelList is litellm's cloud models from devstack.yaml.
+	ModelList []ModelEntry
 	// Replica runs the service as writer and reader (see catalog.Service.Replica).
 	// Resolve sets it only for services selected by the config file, never for
 	// names given in args; callers that ask the user may set it.
@@ -268,7 +273,11 @@ func Resolve(args []string, f *File) ([]Resolved, error) {
 		if o.Database != nil && fromFile {
 			r.Database = *o.Database
 		}
+		r.ModelList, _ = o.modelList(s.Name) // validated above
 		out = append(out, r)
+	}
+	if err := checkModelLists(out); err != nil {
+		return nil, err
 	}
 	return AddDatabases(out, f), nil
 }
@@ -375,6 +384,9 @@ func (o Override) validate(s catalog.Service) error {
 			}
 			return fmt.Errorf("%s: unknown database %q (valid: %s)", name, *o.Database, strings.Join(valid, ", "))
 		}
+	}
+	if _, err := o.modelList(name); err != nil {
+		return err
 	}
 	if models, set, err := o.models(); set {
 		switch {
@@ -514,6 +526,7 @@ type written struct {
 	Host        bool              `yaml:"host,omitempty"`
 	Models      []string          `yaml:"models,omitempty"`
 	Database    string            `yaml:"database,omitempty"`
+	ModelList   []ModelEntry      `yaml:"model_list,omitempty"`
 }
 
 // Marshal returns the devstack.yaml that starts rs again, in the order
@@ -523,7 +536,7 @@ func Marshal(rs []Resolved) ([]byte, error) {
 	services := &yaml.Node{Kind: yaml.MappingNode}
 	for _, r := range rs {
 		d := r.Service.Defaults()
-		w := written{Replica: r.Replica, Host: r.Host, Models: r.Values.Models, MultiRegion: r.MultiRegion}
+		w := written{Replica: r.Replica, Host: r.Host, Models: r.Values.Models, MultiRegion: r.MultiRegion, ModelList: r.ModelList}
 		if c := r.Service.Cloud; c != "" {
 			if c != catalog.CloudNames()[0] {
 				w.Cloud = c
