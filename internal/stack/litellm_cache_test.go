@@ -98,3 +98,14 @@ func TestUpDoesNotRequireRedisWithoutCache(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestUpStillFailsNamingRedisForCacheWhenLiteLLMAlreadyExistsAndRedisIsNotInTheStack(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{healthy("litellm")}}
+	_, err := up(t, f, time.Second, cachingLiteLLM(t))
+	if err == nil || !strings.Contains(err.Error(), "redis") || !strings.Contains(err.Error(), "cache") {
+		t.Errorf("err = %v, want one naming redis and cache", err)
+	}
+	if f.upCalls() != 0 {
+		t.Errorf("up started something: %v", f.calls)
+	}
+}
