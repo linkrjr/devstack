@@ -1124,6 +1124,23 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 				{"OPENAI_BASE_URL", "{{.URL.api}}/v1"},
 				{"OPENAI_API_KEY", "{{.Cred.master_key}}"},
 			},
+			Databases: []Database{
+				// No database: no admin UI and nothing kept across down.
+				{Name: "none", Label: "no database"},
+				{
+					Name: "postgres", Label: "use the PostgreSQL database", Service: "postgres",
+					Env: []EnvVar{
+						{"DATABASE_URL", "postgresql://{{userinfo .DB.user .DB.password}}@{{.DB.host}}:{{.DB.port}}/litellm"},
+						// Models added through the API or the admin UI are kept in the database.
+						{"STORE_MODEL_IN_DB", "True"},
+						// The admin UI needs the database to log in.
+						{"UI_USERNAME", "{{.Cred.user}}"},
+						{"UI_PASSWORD", "{{.Cred.password}}"},
+					},
+					Setup:      []Container{createDatabase("litellm")},
+					Connection: []Detail{{"Admin UI", "{{.URL.api}}/ui ({{.Cred.user}} / {{.Cred.password}})"}},
+				},
+			},
 		},
 	}
 }

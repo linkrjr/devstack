@@ -327,7 +327,12 @@ func notHealthy(specs []config.Resolved, cs []Container, composeFinished bool, w
 		}
 		names = append(names, name)
 	}
-	return fmt.Errorf("%s: %s. Check `devstack logs <service>` and Docker's memory allocation (Docker Desktop, OrbStack or Colima settings)", strings.Join(names, ", "), why)
+	hint := ""
+	if slices.Contains(names, "litellm") && strings.HasPrefix(why, "not healthy within") {
+		// The first start creates LiteLLM's tables, which can take a minute or more.
+		hint = ". LiteLLM's first start can be slow: try a longer `--timeout`"
+	}
+	return fmt.Errorf("%s: %s. Check `devstack logs <service>` and Docker's memory allocation (Docker Desktop, OrbStack or Colima settings)%s", strings.Join(names, ", "), why, hint)
 }
 
 // checkNoHostContainers fails when a service meant for the host still has a

@@ -1084,8 +1084,74 @@ func TestLiteLLMKeepsNoDataByDefault(t *testing.T) {
 	if v := s.Containers[0].Volume; v != "" {
 		t.Errorf("volume = %q, want none: nothing is kept across down", v)
 	}
-	if len(s.Databases) != 0 {
-		t.Errorf("databases = %+v, want none until the postgres option exists", s.Databases)
+	if d, ok := s.Database(""); !ok || d.Name != "none" || d.Service != "" || len(d.Env) != 0 || len(d.Setup) != 0 || len(d.Connection) != 0 {
+		t.Errorf("default database = %+v, want \"none\" with no env, setup, connection or database service", d)
+	}
+}
+
+func TestLiteLLMOffersNoDatabaseOrPostgresWithTheChecklistLabels(t *testing.T) {
+	var got [][2]string
+	for _, d := range byName(t, "litellm").Databases {
+		got = append(got, [2]string{d.Name, d.Label})
+	}
+	want := [][2]string{{"none", "no database"}, {"postgres", "use the PostgreSQL database"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("databases = %v, want %v", got, want)
+	}
+}
+
+func TestLiteLLMPostgresKeepsItsDataInALitellmDatabaseOfTheStacksPostgres(t *testing.T) {
+	s := byName(t, "litellm")
+	d, ok := s.Database("postgres")
+	if !ok || d.Service != "postgres" {
+		t.Fatalf("postgres database = %+v, %v", d, ok)
+	}
+	v := exposed(s)
+	v.DB = map[string]string{"host": "postgres", "port": "5432", "user": "u", "password": "p@ss", "database": "postgres"}
+	env := map[string]string{}
+	for _, e := range d.Env {
+		r, err := Render(e.Template, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		env[e.Key] = r
+	}
+	want := map[string]string{
+		"DATABASE_URL":      "postgresql://u:p%40ss@postgres:5432/litellm",
+		"STORE_MODEL_IN_DB": "True",
+		"UI_USERNAME":       "admin",
+		"UI_PASSWORD":       "admin",
+	}
+	if !reflect.DeepEqual(env, want) {
+		t.Errorf("env = %v, want %v", env, want)
+	}
+	if len(d.Setup) != 1 || d.Setup[0].Name != "litellm-db" || !strings.Contains(strings.Join(d.Setup[0].Entrypoint, " "), `CREATE DATABASE "litellm"`) {
+		t.Errorf("setup = %+v, want the one-shot that creates the litellm database", d.Setup)
+	}
+}
+
+func TestLiteLLMPostgresUIUsesTheConfiguredUserAndPassword(t *testing.T) {
+	s := byName(t, "litellm")
+	d, _ := s.Database("postgres")
+	v := exposed(s)
+	v.Cred["user"], v.Cred["password"] = "me", "pw"
+	v.DB = map[string]string{"host": "postgres", "port": "5432", "user": "u", "password": "p", "database": "postgres"}
+	for _, e := range d.Env {
+		if r, _ := Render(e.Template, v); e.Key == "UI_USERNAME" && r != "me" || e.Key == "UI_PASSWORD" && r != "pw" {
+			t.Errorf("%s = %q", e.Key, r)
+		}
+	}
+}
+
+func TestLiteLLMPostgresConnectionShowsTheAdminUIWithItsLogin(t *testing.T) {
+	s := byName(t, "litellm")
+	d, _ := s.Database("postgres")
+	if len(d.Connection) != 1 {
+		t.Fatalf("connection = %+v", d.Connection)
+	}
+	got, err := Render(d.Connection[0].Template, exposed(s))
+	if want := "http://litellm.app.localhost/ui (admin / admin)"; err != nil || d.Connection[0].Label != "Admin UI" || got != want {
+		t.Errorf("%s: %q, %v; want %q", d.Connection[0].Label, got, err, want)
 	}
 }
 
