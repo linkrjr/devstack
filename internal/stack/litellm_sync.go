@@ -45,13 +45,16 @@ func (a liteLLMAPI) syncModels(ctx context.Context, apiBase string, names []stri
 	if err != nil {
 		return fmt.Errorf("litellm: cannot list its models: %w", err)
 	}
-	for _, name := range names {
+	for _, listed := range names {
+		// Ollama's default tag is not part of the bare name (`models: [llama3.2]`
+		// routes as llama3.2, and so does the sync); any other tag is.
+		name := strings.TrimSuffix(listed, ":latest")
 		if has[name] {
 			continue
 		}
 		body := map[string]any{
 			"model_name":     name,
-			"litellm_params": map[string]string{"model": "ollama/" + name, "api_base": apiBase},
+			"litellm_params": map[string]string{"model": "ollama/" + listed, "api_base": apiBase},
 		}
 		if _, _, err := a.do(ctx, http.MethodPost, "/model/new", body); err != nil {
 			return fmt.Errorf("litellm: cannot add model %q: %w", name, err)

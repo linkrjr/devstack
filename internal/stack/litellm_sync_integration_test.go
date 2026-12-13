@@ -25,12 +25,15 @@ func TestLiteLLMSyncAddsTheOllamaModelsItLacksAndNeverTouchesTheOthers(t *testin
 		project = "itest-litellm-sync"
 		key     = "sk-devstack"
 		chatM   = "smollm2:135m"
-		laterM  = "all-minilm"
+		// inModels is in ollama's models, so litellm is created with the exact route
+		// "all-minilm"; Ollama lists it as all-minilm:latest, which the sync must not add again.
+		inModels = "all-minilm"
+		laterM   = "all-minilm:22m"
 	)
 	s := Stack{Name: "devstack-" + project, Host: project, run: execDocker}
 	t.Cleanup(func() { _ = s.Down(ctx, true, io.Discard, io.Discard) })
 	ol := spec(t, "ollama")
-	ol.Values.Models = nil // litellm is created with only the wildcard route
+	ol.Values.Models = []string{inModels}
 	ll := spec(t, "litellm")
 	ll.Database = "postgres"
 	specs := exposed(project, spec(t, "postgres"), ol, ll)
@@ -85,7 +88,7 @@ func TestLiteLLMSyncAddsTheOllamaModelsItLacksAndNeverTouchesTheOthers(t *testin
 	}
 	out, err := sync()
 	if want := "litellm: added model \"" + chatM + "\"\n"; err != nil || out != want {
-		t.Fatalf("first sync: %q, %v; want %q", out, err, want)
+		t.Fatalf("first sync: %q, %v; want only %q: all-minilm is routed already, not to be added as all-minilm:latest", out, err, want)
 	}
 
 	t.Run("a second sync prints nothing", func(t *testing.T) {
@@ -96,6 +99,7 @@ func TestLiteLLMSyncAddsTheOllamaModelsItLacksAndNeverTouchesTheOthers(t *testin
 
 	t.Run("a model added through the sync answers through its bare name", func(t *testing.T) {
 		for _, m := range names() {
+			m = strings.TrimSuffix(m, ":latest")
 			if _, ok := info()[m]; !ok {
 				t.Errorf("model %q is not in litellm after the sync: %v", m, info())
 			}
@@ -134,8 +138,7 @@ func TestLiteLLMSyncAddsTheOllamaModelsItLacksAndNeverTouchesTheOthers(t *testin
 		if got := info()["only-on-the-host"]["api_base"]; got != "http://host.docker.internal:11777" {
 			t.Errorf("api_base = %v, want the host Ollama", got)
 		}
-		// Ollama lists the model with its tag.
-		if got := info()[laterM+":latest"]["api_base"]; got != "http://ollama:11434" {
+		if got := info()[laterM]["api_base"]; got != "http://ollama:11434" {
 			t.Errorf("api_base of a model synced from the container = %v", got)
 		}
 	})

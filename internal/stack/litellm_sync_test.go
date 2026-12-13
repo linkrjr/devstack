@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -89,8 +90,8 @@ func TestSyncAddsEachOllamaModelLiteLLMLacksUnderItsBareNameAndPrintsALinePerMod
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "litellm: added model \"llama3.2:latest\"\nlitellm: added model \"qwen3:4b\"\n"; out != want {
-		t.Errorf("output = %q, want %q", out, want)
+	if want := "litellm: added model \"llama3.2\"\nlitellm: added model \"qwen3:4b\"\n"; out != want {
+		t.Errorf("output = %q, want %q: the default :latest tag is dropped, any other kept", out, want)
 	}
 	if len(f.added) != 2 {
 		t.Fatalf("added = %v", f.added)
@@ -98,6 +99,38 @@ func TestSyncAddsEachOllamaModelLiteLLMLacksUnderItsBareNameAndPrintsALinePerMod
 	params := f.added[1]["litellm_params"].(map[string]any)
 	if f.added[1]["model_name"] != "qwen3:4b" || params["model"] != "ollama/qwen3:4b" || params["api_base"] != "http://ollama:11434" {
 		t.Errorf("added = %v", f.added[1])
+	}
+	// The route names the model as Ollama lists it.
+	if got := f.added[0]["litellm_params"].(map[string]any)["model"]; f.added[0]["model_name"] != "llama3.2" || got != "ollama/llama3.2:latest" {
+		t.Errorf("added = %v", f.added[0])
+	}
+}
+
+func TestSyncDropsOnlyTheDefaultLatestTag(t *testing.T) {
+	f := newFakeLiteLLM(t)
+	runSync(t, f, "http://ollama:11434", "a:latest", "b:8b", "c:latest-extra", "d")
+	var got []any
+	for _, a := range f.added {
+		got = append(got, a["model_name"])
+	}
+	if want := []any{"a", "b:8b", "c:latest-extra", "d"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("names = %v, want %v", got, want)
+	}
+}
+
+func TestSyncAddsNothingForAModelLiteLLMRoutesUnderItsBareNameFromModels(t *testing.T) {
+	// litellm was created with the T2 route "llama3.2" for `models: [llama3.2]`.
+	f := newFakeLiteLLM(t, "llama3.2")
+	out, err := runSync(t, f, "http://ollama:11434", "llama3.2:latest")
+	if err != nil || out != "" || len(f.added) != 0 {
+		t.Errorf("out = %q, err = %v, added = %v; want no duplicate llama3.2:latest", out, err, f.added)
+	}
+}
+
+func TestSyncDoesNotMatchATaggedModelAgainstItsLatestNamedRoute(t *testing.T) {
+	f := newFakeLiteLLM(t, "llama3.2:latest")
+	if out, _ := runSync(t, f, "http://ollama:11434", "llama3.2:latest"); out == "" {
+		t.Error("a route literally named llama3.2:latest is not the bare name llama3.2: the model is added")
 	}
 }
 
@@ -122,9 +155,9 @@ func TestSyncPrintsNothingAndAddsNothingWhenLiteLLMHasEveryModel(t *testing.T) {
 }
 
 func TestSyncMatchesNamesExactlyAndAddsAModelWhoseNameIsOnlyAPrefixOfAnExistingOne(t *testing.T) {
-	f := newFakeLiteLLM(t, "llama3.2", "qwen3:4b-extra")
-	out, err := runSync(t, f, "http://ollama:11434", "llama3.2:latest", "qwen3:4b")
-	if err != nil || !strings.Contains(out, `"llama3.2:latest"`) || !strings.Contains(out, `"qwen3:4b"`) {
+	f := newFakeLiteLLM(t, "qwen3:4b-extra", "qwen")
+	out, err := runSync(t, f, "http://ollama:11434", "qwen3:4b", "qwen3")
+	if err != nil || !strings.Contains(out, `"qwen3:4b"`) || !strings.Contains(out, `"qwen3"`) {
 		t.Errorf("out = %q, err = %v; want both added", out, err)
 	}
 }
