@@ -20,6 +20,16 @@ go install ./cmd/devstack
 
 This puts the `devstack` binary in `$(go env GOPATH)/bin`.
 
+### Claude Code skill
+
+`skills/devstack` is a Claude Code skill that teaches Claude to run devstack in any project: which commands to use, how to connect an app, and the pitfalls (the interactive checklist, `logs` following forever, `down --volumes` deleting data). Its reference file is a link to this README. To make it available in every project, link it into your Claude Code skills folder from the repository root:
+
+```sh
+ln -s "$PWD/skills/devstack" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/devstack"
+```
+
+Link from a checkout that stays put, so the skill follows the README as you pull.
+
 ## Commands
 
 Run `devstack` from the project folder. Commands act only on that folder's stack.
