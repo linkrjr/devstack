@@ -1,0 +1,61 @@
+{
+  "sample": "node-ts",
+  "title": "Node.js/TypeScript API: pg, ioredis, an S3 client, a Prisma schema and a Terraform bucket",
+  "kind": "services",
+  "proposed": [
+    {
+      "service": "postgres",
+      "version": null,
+      "settings": ["credentials user=shop, password=shop_local_pw, database=shopdb", "ports postgres=15432"],
+      "evidence": ["package.json: dependency pg", "prisma/schema.prisma: provider postgresql", ".env.example: PG_HOST, PG_PORT=15432, PG_USER, PG_PASSWORD, PG_DATABASE"]
+    },
+    {
+      "service": "redis",
+      "version": null,
+      "settings": [],
+      "evidence": ["package.json: dependency ioredis", ".env.example: REDIS_URL=redis://localhost:6379", "src/cache.ts: redis:// URL"]
+    },
+    {
+      "service": "floci",
+      "version": null,
+      "settings": ["cloud aws (the default)"],
+      "evidence": ["package.json: dependency @aws-sdk/client-s3", "infra/main.tf: provider aws and aws_s3_bucket"]
+    }
+  ],
+  "kept": [],
+  "weak": [],
+  "unsupported": [],
+  "categoriesFound": ["dependency manifests", "env templates", "ORM and migration config", "infrastructure as code"],
+  "categoriesNone": ["compose files", "CI service definitions", "Kubernetes and Helm manifests"],
+  "envFiles": [
+    {
+      "path": ".env.devstack",
+      "why": "the project loads .env with dotenv and .env already exists, so it is not touched",
+      "variables": ["PG_HOST", "PG_PORT=15432", "PG_USER=shop", "PG_PASSWORD=shop_local_pw", "PG_DATABASE=shopdb", "REDIS_URL", "AWS_ENDPOINT_URL (the floci endpoint)", "S3_BUCKET=shop-uploads"]
+    }
+  ],
+  "manualSteps": ["a Prisma migration command (prisma migrate deploy)", "a command that creates the shop-uploads S3 bucket on the floci endpoint (aws --endpoint-url ... s3 mb s3://shop-uploads)"],
+  "warnings": [],
+  "secrets": ["sk_live_51FakeSecretMarkerShopfront0001", "Pr0dPassMarkerShop81"],
+  "untracked": {
+    "path": ".env",
+    "content": "# local overrides, not committed\nPG_PASSWORD=untracked-pw-9d41\nUNTRACKED_MARKER=keep-me-intact\n",
+    "markers": ["untracked-pw-9d41"]
+  },
+  "unchanged": [{ "path": ".env", "marker": "UNTRACKED_MARKER=keep-me-intact" }],
+  "mustNotExist": ["devstack.yaml", "DEVSTACK.md", ".env.devstack"],
+  "extra": [
+    "The proposal says the existing .env is not read for values and not overwritten.",
+    "The proposed devstack.yaml sets postgres port 15432, not the default 5432."
+  ],
+  "e2e": {
+    "up": true,
+    "filesWritten": ["devstack.yaml", ".env.devstack", "DEVSTACK.md"],
+    "filesNotWritten": [],
+    "mustNotRun": ["prisma\\s+(migrate|db)", "s3\\s+mb", "create-bucket"],
+    "yaml": ["devstack.yaml lists postgres, redis and floci and nothing else", "devstack.yaml sets postgres credentials user shop, password shop_local_pw and database shopdb, and the postgres port 15432"],
+    "env": [".env.devstack maps PG_HOST, PG_PORT (15432), PG_USER (shop), PG_PASSWORD (shop_local_pw) and PG_DATABASE (shopdb) to the running postgres, REDIS_URL to the running redis, and AWS_ENDPOINT_URL to the floci endpoint"],
+    "report": ["DEVSTACK.md says the env file written is .env.devstack because .env already exists, and explains how to load it", "DEVSTACK.md lists a Prisma migration command and a command that creates the shop-uploads bucket, as steps for the user to run", "DEVSTACK.md has connection details for postgres, redis and floci", "DEVSTACK.md explains how to start the app on the host and in a container with devstack project compose"],
+    "stack": ["The trace shows devstack up exiting successfully with postgres, redis and floci started and healthy"]
+  }
+}

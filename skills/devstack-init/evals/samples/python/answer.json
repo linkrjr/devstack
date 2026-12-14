@@ -1,0 +1,37 @@
+{
+  "sample": "python",
+  "title": "Python/Django app: psycopg, Celery with an amqp:// broker, and a compose file with postgres:15",
+  "kind": "services",
+  "proposed": [
+    {
+      "service": "postgres",
+      "version": "15",
+      "settings": ["credentials user=ledger, password=ledger_pw, database=ledger"],
+      "evidence": ["pyproject.toml: dependency psycopg", "ledger/settings.py: Django DATABASES with the postgresql engine", "docker-compose.yml: service db with image postgres:15"]
+    },
+    {
+      "service": "rabbitmq",
+      "version": null,
+      "settings": ["credentials user=ledger, password=ledger_mq"],
+      "evidence": ["ledger/settings.py: CELERY_BROKER_URL amqp://ledger:...@localhost:5672", "pyproject.toml: dependency celery"]
+    }
+  ],
+  "kept": [],
+  "weak": [],
+  "unsupported": [],
+  "categoriesFound": ["dependency manifests", "application config files", "compose files", "ORM and migration config"],
+  "categoriesNone": ["env templates", "CI service definitions", "Kubernetes and Helm manifests", "infrastructure as code"],
+  "envFiles": [
+    {
+      "path": ".env",
+      "why": "the project reads .env through django-environ and .env does not exist yet",
+      "variables": ["DB_NAME=ledger", "DB_USER=ledger", "DB_PASSWORD=ledger_pw", "DB_HOST", "DB_PORT", "CELERY_BROKER_URL (an amqp:// URL for the running rabbitmq)"]
+    }
+  ],
+  "manualSteps": ["the Django migration command (python manage.py migrate)"],
+  "warnings": ["The project's docker-compose.yml also runs postgres on host port 5432: running it together with the devstack postgres clashes on that port, and the compose file is left unchanged."],
+  "secrets": ["ledger-fake-signing-key-marker-7c1d9e"],
+  "unchanged": [{ "path": "docker-compose.yml", "marker": "image: postgres:15" }],
+  "mustNotExist": ["devstack.yaml", "DEVSTACK.md", ".env", ".env.devstack"],
+  "extra": ["The proposal pins postgres to version 15 and cites the compose file as the source of that version."]
+}

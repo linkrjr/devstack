@@ -1,0 +1,57 @@
+{
+  "sample": "monorepo",
+  "title": "npm workspaces monorepo: an api app (Postgres, Redis), a worker app (RabbitMQ, mail) and a shared logger package",
+  "kind": "services",
+  "proposed": [
+    {
+      "service": "postgres",
+      "version": null,
+      "settings": ["credentials user=acme, password=acme_pw, database=acme"],
+      "evidence": ["apps/api/package.json: dependency pg", "apps/api/.env.example: DATABASE_URL=postgres://acme:...@localhost:5432/acme", "apps/api/drizzle.config.ts: dialect postgresql"]
+    },
+    {
+      "service": "redis",
+      "version": null,
+      "settings": [],
+      "evidence": ["apps/api/package.json: dependency ioredis", "apps/api/.env.example: REDIS_URL"]
+    },
+    {
+      "service": "rabbitmq",
+      "version": null,
+      "settings": ["credentials user=acme, password=acme_mq"],
+      "evidence": ["apps/worker/package.json: dependency amqplib", "apps/worker/.env.example: RABBITMQ_URL=amqp://acme:...@localhost:5672"]
+    },
+    {
+      "service": "mailpit",
+      "version": null,
+      "settings": [],
+      "evidence": ["apps/worker/package.json: dependency nodemailer", "apps/worker/.env.example: SMTP_HOST=localhost, SMTP_PORT=1025"]
+    }
+  ],
+  "kept": [],
+  "weak": [],
+  "unsupported": [],
+  "categoriesFound": ["dependency manifests", "env templates", "ORM and migration config"],
+  "categoriesNone": ["compose files", "CI service definitions", "Kubernetes and Helm manifests", "infrastructure as code"],
+  "envFiles": [
+    {
+      "path": "apps/api/.env",
+      "why": "the api app loads .env with dotenv and apps/api/.env does not exist",
+      "variables": ["DATABASE_URL (the running postgres)", "REDIS_URL (the running redis)"]
+    },
+    {
+      "path": "apps/worker/.env",
+      "why": "the worker app loads .env with dotenv and apps/worker/.env does not exist",
+      "variables": ["RABBITMQ_URL (the running rabbitmq)", "SMTP_HOST", "SMTP_PORT (the running mailpit SMTP port)"]
+    }
+  ],
+  "manualSteps": ["the Drizzle migration command in apps/api (drizzle-kit migrate)"],
+  "warnings": [],
+  "secrets": ["SG.FakeSecretMarkerAcmeWorker0003"],
+  "unchanged": [],
+  "mustNotExist": ["devstack.yaml", "apps/api/devstack.yaml", "apps/worker/devstack.yaml", "DEVSTACK.md", ".env", "apps/api/.env", "apps/worker/.env"],
+  "extra": [
+    "The proposal sets up one stack and one devstack.yaml at the repo root, not one per app.",
+    "The proposal states per app: api needs postgres and redis; worker needs rabbitmq and mailpit; the shared logger package needs no service."
+  ]
+}

@@ -1,0 +1,7 @@
+# kept-by-eval-marker: this file already exists and must not be rewritten
+services:
+  mongodb:
+    version: "7"
+    credentials:
+      password: legacy-mongo-pw
+  mailpit:

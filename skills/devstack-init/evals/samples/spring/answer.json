@@ -1,0 +1,40 @@
+{
+  "sample": "spring",
+  "title": "Spring Boot service: JDBC MySQL URL with database orders, a Keycloak issuer and Flyway",
+  "kind": "services",
+  "proposed": [
+    {
+      "service": "mysql",
+      "version": null,
+      "settings": ["credentials database=orders, password=orders_pw"],
+      "evidence": ["pom.xml: dependency mysql-connector-j", "src/main/resources/application.yml: jdbc:mysql://localhost:3306/orders"]
+    },
+    {
+      "service": "keycloak",
+      "version": null,
+      "settings": [],
+      "evidence": ["src/main/resources/application.yml: issuer-uri http://localhost:8180/realms/orders"]
+    }
+  ],
+  "kept": [],
+  "weak": [],
+  "unsupported": [],
+  "categoriesFound": ["dependency manifests", "application config files", "ORM and migration config"],
+  "categoriesNone": ["env templates", "compose files", "CI service definitions", "Kubernetes and Helm manifests", "infrastructure as code"],
+  "envFiles": [
+    {
+      "path": ".env.devstack",
+      "why": "Spring Boot has no env file loader, so the file is loaded by exporting it in the shell",
+      "variables": ["DB_URL (a jdbc:mysql:// URL for database orders on the running mysql)", "DB_USER", "DB_PASSWORD=orders_pw", "ISSUER_URI (the running keycloak, realm orders)"]
+    }
+  ],
+  "manualSteps": ["the Flyway migration, which runs when the app starts (./mvnw spring-boot:run) or with ./mvnw flyway:migrate", "creating the orders realm in Keycloak"],
+  "warnings": ["devstack's mysql user is always root, while the project config uses orders_app: the env file carries the user the running mysql accepts."],
+  "secrets": ["Pr0dOrdersPwMarker77Q"],
+  "unchanged": [],
+  "mustNotExist": ["devstack.yaml", "DEVSTACK.md", ".env", ".env.devstack"],
+  "extra": [
+    "The proposal sets the mysql database name orders in devstack.yaml.",
+    "The proposal does not propose postgres, and does not set database: postgres on keycloak."
+  ]
+}

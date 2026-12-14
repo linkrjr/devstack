@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: approval-monorepo
+description: "devstack-init on the monorepo sample, graded at the approval step. npm workspaces monorepo: an api app (Postgres, Redis), a worker app (RabbitMQ, mail) and a shared logger package."
+tags: [devstack-init, approval, skill, monorepo]
+runs: 2
+context:
+  scaffold_script: scaffold.sh

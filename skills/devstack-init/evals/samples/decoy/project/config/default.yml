@@ -1,0 +1,11 @@
+server:
+  port: 3100
+
+clickhouse:
+  url: http://localhost:8123
+  database: insights
+
+# cache:
+#   redis:
+#     url: redis://localhost:6379
+#     ttl: 300

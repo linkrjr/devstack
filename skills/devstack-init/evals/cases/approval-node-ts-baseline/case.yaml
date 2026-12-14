@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: approval-node-ts-baseline
+description: "Baseline (only the existing devstack skill) on the node-ts sample, graded at the approval step. Node.js/TypeScript API: pg, ioredis, an S3 client, a Prisma schema and a Terraform bucket."
+tags: [devstack-init, approval, baseline, node-ts]
+runs: 2
+context:
+  scaffold_script: scaffold.sh

@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: approval-python
+description: "devstack-init on the python sample, graded at the approval step. Python/Django app: psycopg, Celery with an amqp:// broker, and a compose file with postgres:15."
+tags: [devstack-init, approval, skill, python]
+runs: 2
+context:
+  scaffold_script: scaffold.sh

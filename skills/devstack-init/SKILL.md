@@ -80,6 +80,9 @@ the whole file, or a diff when one exists
 ### Env file
 target path per app, why that path, and the variable mapping (project name = devstack value)
 
+### Manual steps (listed in the report, never run)
+the commands from `references/manual-steps.md`: migrations, seed data, cloud resources
+
 ### Report
 `DEVSTACK.md` at the root: new, or already there and replaced only if the user says so
 
@@ -91,11 +94,13 @@ version conflicts, compose port clashes, mysql user, port left at default, anyth
 
 Confidence is high when two or more findings from different categories agree, or the service is in a compose, CI or Helm file; medium when one finding stands alone.
 
+When only weak or unsupported findings exist, the proposal shows `Proposed services: none`, no `devstack.yaml` and no env file; the only write after approval is `DEVSTACK.md`, and the user can still ask to add a weak finding.
+
 Then wait. The user can approve, or ask for changes (add a weak finding, drop a service, change a version): apply the change and show the revised proposal in full. Only a clear approval ends the wait. A decline stops the run with nothing written. When `DEVSTACK.md` already exists, approving the proposal does not approve replacing it: the user has to say so, and without that the report is only printed.
 
 ## 4. Set up
 
-After approval, the proposal is the plan: write what it showed, no more.
+After approval, the proposal is the plan: write what it showed, no more. With no proposed services, skip steps 4 and 5 and go to step 6.
 
 1. Write `devstack.yaml`. A new file gets the approved content. An existing one gets only the approved new services added with Edit, so its entries, settings and comments stay as they are.
 2. Run `devstack up` from the project root with no service names (the file lists them). Allow up to 10 minutes: the first run pulls images. Add `--timeout 5m` when the stack has `nocodb`, `superset` or `litellm`.
@@ -108,7 +113,7 @@ After approval, the proposal is the plan: write what it showed, no more.
 Write one env file per app (one for a single app at the root, one in each app's folder for a monorepo, holding only the variables for the services that app needs). Re-check that the target exists right before writing, with `test -e`.
 
 - Target: the loader's file from `signals.md` (Env loaders) when it does not exist, otherwise `.env.devstack`. If `.env.devstack` exists too, use `.env.devstack.1`, `.env.devstack.2` and so on to the first free name. Write only with Write on a path that is absent; no existing file is overwritten or appended to.
-- Contents: one line per variable the project reads, in the project's own name, with the value the running service gives. `devstack env` has whole URLs; split one into host, port, user, password and database where the project reads them separately, and build the project's own shape where it differs (`jdbc:mysql://host:port/db`, an `amqp://` broker URL). Services whose connection has no project variable get devstack's own `devstack env` names. Variables with no devstack source (API keys, signing secrets, other services) are left out: never invent a value or copy a project secret.
+- Contents: one line per variable the project reads, in the project's own name, with the value the running service gives. `devstack env` has whole URLs; split one into host, port, user, password and database where the project reads them separately, and build the project's own shape where it differs (`jdbc:mysql://host:port/db`, an `amqp://` broker URL). Services whose connection has no project variable get devstack's own `devstack env` names. Variables that name the stack's own resources (bucket, queue and region names) keep the non-secret value from the committed template or infrastructure code. Variables with no other source (API keys, signing secrets, other services) are left out: never invent a value or copy a project secret.
 - The file starts with a one-line comment saying devstack-init wrote it from the running stack.
 - Check `git check-ignore <file>`. A file that is not ignored goes in the report as a reminder.
 

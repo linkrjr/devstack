@@ -1,0 +1,4 @@
+{
+  "database": "postgres://shop_admin:Pr0dPassMarkerShop81@db.shopfront.example.com:5432/shop",
+  "redis": "rediss://cache.shopfront.example.com:6380"
+}

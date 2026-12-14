@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: approval-decoy-baseline
+description: "Baseline (only the existing devstack skill) on the decoy sample, graded at the approval step. Look-alike signals only: Postgres via testcontainers, commented-out Redis, a CACHE_URL name, a ClickHouse client."
+tags: [devstack-init, approval, baseline, decoy]
+runs: 2
+context:
+  scaffold_script: scaffold.sh
