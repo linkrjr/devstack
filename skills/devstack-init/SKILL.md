@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 devstack-init reads an unfamiliar project, works out which backing services it needs, and proposes a devstack stack. Everything before the approval is read-only. The commands, the service catalog and the `devstack.yaml` format come from the existing devstack skill: [`../devstack/SKILL.md`](../devstack/SKILL.md) for how to run devstack, and [`../devstack/devstack-readme.md`](../devstack/devstack-readme.md) for the manual (credential and port key names, sub-options, version rules). Detection signals live in [`references/signals.md`](references/signals.md); read it before step 1, and read its section again for each ecosystem and service you meet.
 
-States: analysing, proposal shown (waiting), stopped (nothing found, devstack or Docker missing, user declined).
+Writes only `devstack.yaml`, the env file(s) and `DEVSTACK.md`, and only after the approval in step 3. States: analysing, proposal shown (waiting), setting up, done (report), stopped (nothing found, devstack or Docker missing, user declined), failed (`devstack up` failed).
 
 ## 0. Preflight
 
@@ -52,7 +52,7 @@ Then settle, per proposed service:
 - **Ports**: when committed local config hard-codes a port other than the default, set it under `ports` only when the port is free (`lsof -nP -iTCP:<port> -sTCP:LISTEN` prints nothing); otherwise keep the default and say the env file covers the port.
 - **Existing `devstack.yaml`**: keep every entry and setting exactly as they are. Propose only services it lacks, shown as a diff. Where evidence disagrees with an existing entry, mention it as a note and change nothing.
 - **Compose file with backing services**: use it as evidence, still propose the devstack services, and add a warning that running the compose file and devstack together clashes on ports (name the shared ports). The compose file stays untouched.
-- **Env file**: choose its target and the variable mapping now, so the proposal shows them. Apps in a monorepo each get their own file in the app's folder. Target: the file the project's loader reads (`signals.md`, Env loaders) when it does not exist, otherwise `.env.devstack`; a project with no loader convention gets `.env.devstack`. Map each variable the project reads to the devstack connection value that fills it; a service whose connection has no project variable uses devstack's own names from `devstack env`.
+- **Env file**: choose its target (rule in step 5) and the variable mapping now, so the proposal shows them. Map each variable the project reads to the devstack connection value that fills it; before `up` runs, that value is the one from the proposed `devstack.yaml` or devstack's default.
 
 ## 3. Propose and wait
 
@@ -80,6 +80,9 @@ the whole file, or a diff when one exists
 ### Env file
 target path per app, why that path, and the variable mapping (project name = devstack value)
 
+### Report
+`DEVSTACK.md` at the root: new, or already there and replaced only if the user says so
+
 ### Weak findings (not proposed)
 ### Unsupported dependencies
 ### Warnings
@@ -88,4 +91,43 @@ version conflicts, compose port clashes, mysql user, port left at default, anyth
 
 Confidence is high when two or more findings from different categories agree, or the service is in a compose, CI or Helm file; medium when one finding stands alone.
 
-Then wait. The user can approve, or ask for changes (add a weak finding, drop a service, change a version): apply the change and show the revised proposal in full. Only a clear approval ends the wait. A decline stops the run with nothing written.
+Then wait. The user can approve, or ask for changes (add a weak finding, drop a service, change a version): apply the change and show the revised proposal in full. Only a clear approval ends the wait. A decline stops the run with nothing written. When `DEVSTACK.md` already exists, approving the proposal does not approve replacing it: the user has to say so, and without that the report is only printed.
+
+## 4. Set up
+
+After approval, the proposal is the plan: write what it showed, no more.
+
+1. Write `devstack.yaml`. A new file gets the approved content. An existing one gets only the approved new services added with Edit, so its entries, settings and comments stay as they are.
+2. Run `devstack up` from the project root with no service names (the file lists them). Allow up to 10 minutes: the first run pulls images. Add `--timeout 5m` when the stack has `nocodb`, `superset` or `litellm`.
+3. **Port conflict**: `up` fails before it starts anything, with `port N is already in use but <service> needs it` and the `devstack.yaml` key to change (`ports: {<name>: <free port>}`), or `port N is wanted by both`. Pick a free port for each reported one: the next number above the default that `lsof -nP -iTCP:<port> -sTCP:LISTEN` shows unused and no other service in the file uses. Add it under that service's `ports`, run `devstack up` again, and repeat until it exits 0. Keep a list of each service, port key, old port and new port for the report.
+4. **Any other failure**: stop here, in the failed state. Report the failing service as `up` names it, its error message, and the next step: `devstack logs <service>` (it follows forever: run it in the background, read the output after a few seconds, stop it), then retry with `devstack up --timeout 5m`. Keep `devstack.yaml` and leave containers as they are; `down --volumes` deletes data, so the user decides that. Write no env file and no `DEVSTACK.md`.
+5. When `up` exits 0, run `devstack env` and `devstack status`: their output is the source for every connection value from here on. Never guess a port or a credential.
+
+## 5. Wire the app
+
+Write one env file per app (one for a single app at the root, one in each app's folder for a monorepo, holding only the variables for the services that app needs). Re-check that the target exists right before writing, with `test -e`.
+
+- Target: the loader's file from `signals.md` (Env loaders) when it does not exist, otherwise `.env.devstack`. If `.env.devstack` exists too, use `.env.devstack.1`, `.env.devstack.2` and so on to the first free name. Write only with Write on a path that is absent; no existing file is overwritten or appended to.
+- Contents: one line per variable the project reads, in the project's own name, with the value the running service gives. `devstack env` has whole URLs; split one into host, port, user, password and database where the project reads them separately, and build the project's own shape where it differs (`jdbc:mysql://host:port/db`, an `amqp://` broker URL). Services whose connection has no project variable get devstack's own `devstack env` names. Variables with no devstack source (API keys, signing secrets, other services) are left out: never invent a value or copy a project secret.
+- The file starts with a one-line comment saying devstack-init wrote it from the running stack.
+- Check `git check-ignore <file>`. A file that is not ignored goes in the report as a reminder.
+
+## 6. Report
+
+Print the report in chat and save it as `DEVSTACK.md` at the project root with Write. If `DEVSTACK.md` exists and the user did not approve replacing it, only print the report and say so. Before that, run nothing that changes data: migrations, seeds and cloud resources are never run, only listed with exact commands from [`references/manual-steps.md`](references/manual-steps.md), pointed at the devstack services.
+
+The report has these sections, in this order. It holds no project secret (step 1, Secrets) and may hold devstack's own credentials.
+
+1. **Services started**: service, version, evidence (file:line), confidence; for a monorepo, which app needs which service.
+2. **Connection details**: host, port, URL and credentials per service, from `devstack status`; proxy URLs for web UIs.
+3. **Env variable mapping**: per app, project variable, devstack source, value.
+4. **Env file**: the file written and how to load it (`set -a; . ./<file>; set +a`, or the loader that reads it); the git-ignore reminder; for `.env.devstack*`, why it is not the loader's file.
+5. **Port changes**: each port moved to avoid a conflict, with old and new.
+6. **Remaining manual steps**: the commands, none of them run.
+7. **Weak findings**: with evidence, not in the stack.
+8. **Unsupported dependencies**: with evidence.
+9. **Compose clash warnings**: running the project's compose file and devstack together clashes on the named ports; the compose file is unchanged.
+10. **Starting the app**: on the host, the project's own start command (from its scripts or docs) with the env file loaded; in a container, `devstack project compose > compose.app.yaml` (it writes that file, so the user runs it), then build and run `app`. In containers, services are reached by container name, which the compose output already uses.
+11. **Stopping**: `devstack down` keeps data, `devstack down --volumes` deletes it.
+
+Leave the stack running.
