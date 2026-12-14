@@ -25,6 +25,13 @@ type Settings struct {
 	MultiRegion bool     `json:"multi_region,omitempty"`
 	// Database is config.Resolved.Database.
 	Database string `json:"database,omitempty"`
+	// Cache is config.Resolved.Cache.
+	Cache bool `json:"cache,omitempty"`
+	// Traces is config.Resolved.Traces.
+	Traces bool `json:"traces,omitempty"`
+	// Routed is the model names litellm was created routing (Values.Routed);
+	// names only, never a key.
+	Routed []string `json:"routed,omitempty"`
 }
 
 // Settings returns the settings recorded on the project's containers, keyed

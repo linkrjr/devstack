@@ -42,6 +42,7 @@ func TestListPrintsNameVersionPortsAndDescriptionForEachService(t *testing.T) {
 		"ollama":   {"0.40.13", "11434 (11434 only on the host)", "ollama.<project>.localhost", "LLM"},
 		"superset": {"6.1.0", "superset.<project>.localhost", "business intelligence"},
 		"lgtm":     {"0.41.0", "4317", "4318", "grafana.<project>.localhost", "Grafana LGTM"},
+		"litellm":  {"v1.113.4", "litellm.<project>.localhost", "AI gateway"},
 	}
 	for _, line := range lines[1:] {
 		name := strings.Fields(line)[0]

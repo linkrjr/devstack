@@ -83,6 +83,10 @@ func TestArcaneProxyURLLeavesOutPort80(t *testing.T) {
 }
 
 func TestAddArcaneRouteStartsTheRouteThenTheProxy(t *testing.T) {
+	// Not the machine's real port 80, which may be a running devstack proxy.
+	old := portInUse
+	portInUse = busy()
+	t.Cleanup(func() { portInUse = old })
 	var calls [][]string
 	s := Stack{run: routeRunner(&calls, arcaneRoutePS)}
 	if err := s.addArcaneRoute(context.Background(), 80, 3552); err != nil {

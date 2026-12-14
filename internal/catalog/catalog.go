@@ -44,6 +44,32 @@ type Service struct {
 	// Databases are where the service can keep its data, the first (its own
 	// embedded store) being the default; empty when there is no choice.
 	Databases []Database
+	// Cache is non-nil when the service can optionally cache its responses in
+	// another service (litellm in redis).
+	Cache *CacheMode
+	// Traces is non-nil when the service sends OpenTelemetry traces to another
+	// service whenever that one is in the stack (litellm to lgtm).
+	Traces *TraceMode
+}
+
+// TraceMode describes where a service sends its traces.
+type TraceMode struct {
+	// Service names the catalog service that receives them; the service sends
+	// them when it is created while that one is being started or running.
+	Service string
+	// Connection is added to the service's connection details while tracing.
+	Connection []Detail
+}
+
+// CacheMode describes a service's optional response cache.
+type CacheMode struct {
+	// Label is the checklist's sub-option text.
+	Label string
+	// Service names the catalog service that holds the cache; it must be
+	// running or be started with the service.
+	Service string
+	// Connection is added to the service's connection details while caching.
+	Connection []Detail
 }
 
 // Database is one place a service can keep its data.
@@ -200,6 +226,9 @@ type Values struct {
 	Port   map[string]int
 	Cred   map[string]string
 	Models []string
+	// Routed are the model names an AI gateway (litellm) routes, which depend
+	// on the other services of the stack; unlike Models nothing pulls them.
+	Routed []string
 	// Project names the project in proxy hostnames.
 	Project string
 	// URL and Addr are each route's base URL and host:port through the proxy.
@@ -479,6 +508,14 @@ superset init
 		Volume: "/app/superset_home", VolumeName: "superset-data",
 	}
 }
+
+// LiteLLMConfigEnv is the environment variable that carries the LiteLLM proxy
+// config devstack generates when it creates the container (see
+// stack.liteLLMConfig); the container's entrypoint writes it to a file.
+const LiteLLMConfigEnv = "DEVSTACK_LITELLM_CONFIG"
+
+// liteLLMConfigPath is where the entrypoint writes that config.
+const liteLLMConfigPath = "/tmp/devstack-litellm.yaml"
 
 // All returns the built-in services in display order. Health checks are
 // the literal commands run inside the container, so the compose writer
@@ -1079,6 +1116,62 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 				{"GRAFANA_ADMIN_PASSWORD", "{{.Cred.password}}"},
 				{"OTEL_EXPORTER_OTLP_ENDPOINT", "http://{{.Host}}:{{.Port.otlp_http}}"},
 				{"OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf"},
+			},
+		},
+		{
+			Name:        "litellm",
+			Description: "LiteLLM AI gateway: one OpenAI-compatible API for Ollama and cloud models",
+			Version:     "v1.113.4",
+			Credentials: []Credential{{"master_key", "sk-devstack"}, {"user", "admin"}, {"password", "admin"}},
+			Containers: []Container{{
+				Name: "litellm", Image: "ghcr.io/berriai/litellm",
+				Routes: []Route{{Key: "api", Sub: "litellm", Port: 4000}},
+				// The image has no curl or wget, but python. The endpoint needs no key.
+				HealthCheck: []string{"CMD", "python3", "-c",
+					"import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/health/readiness', timeout=4)"},
+				Env: []EnvVar{
+					{"LITELLM_MASTER_KEY", "{{.Cred.master_key}}"},
+					// Without this the proxy fetches its model price list from GitHub on every start.
+					{"LITELLM_LOCAL_MODEL_COST_MAP", "True"},
+				},
+				// The proxy config is generated per stack when the container is
+				// created; the image's own entrypoint then starts the proxy with it.
+				Entrypoint: []string{"/bin/sh", "-c", `printf '%s' "$` + LiteLLMConfigEnv + `" > ` + liteLLMConfigPath +
+					` && exec /app/docker-entrypoint.sh --config ` + liteLLMConfigPath + ` --port 4000`},
+			}},
+			Connection: []Detail{
+				{"API", "{{.URL.api}}"},
+				{"OpenAI base URL", "{{.URL.api}}/v1"},
+				{"Master key", "{{.Cred.master_key}}"},
+				{"Models", `{{if .Routed}}{{join .Routed ", "}}{{else}}none{{end}}`},
+			},
+			Env: []EnvVar{
+				{"LITELLM_URL", "{{.URL.api}}"},
+				{"OPENAI_BASE_URL", "{{.URL.api}}/v1"},
+				{"OPENAI_API_KEY", "{{.Cred.master_key}}"},
+			},
+			Cache: &CacheMode{
+				Label:      "cache responses in Redis",
+				Service:    "redis",
+				Connection: []Detail{{"Cache", "responses are cached in Redis"}},
+			},
+			Traces: &TraceMode{Service: "lgtm", Connection: []Detail{{"Traces", "sent to lgtm"}}},
+			Databases: []Database{
+				// No database: no admin UI and nothing kept across down.
+				{Name: "none", Label: "no database"},
+				{
+					Name: "postgres", Label: "use the PostgreSQL database", Service: "postgres",
+					Env: []EnvVar{
+						{"DATABASE_URL", "postgresql://{{userinfo .DB.user .DB.password}}@{{.DB.host}}:{{.DB.port}}/litellm"},
+						// Models added through the API or the admin UI are kept in the database.
+						{"STORE_MODEL_IN_DB", "True"},
+						// The admin UI needs the database to log in.
+						{"UI_USERNAME", "{{.Cred.user}}"},
+						{"UI_PASSWORD", "{{.Cred.password}}"},
+					},
+					Setup:      []Container{createDatabase("litellm")},
+					Connection: []Detail{{"Admin UI", "{{.URL.api}}/ui ({{.Cred.user}} / {{.Cred.password}})"}},
+				},
 			},
 		},
 	}

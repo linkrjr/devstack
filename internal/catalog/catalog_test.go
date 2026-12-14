@@ -16,7 +16,7 @@ func TestAllReturnsEveryV1ServiceInOrder(t *testing.T) {
 	for _, s := range All() {
 		got = append(got, s.Name)
 	}
-	want := []string{"floci", "postgres", "mysql", "mongodb", "redis", "rabbitmq", "mailpit", "elk", "vault", "kafka", "forgejo", "ollama", "keycloak", "openfga", "nocodb", "superset", "lgtm"}
+	want := []string{"floci", "postgres", "mysql", "mongodb", "redis", "rabbitmq", "mailpit", "elk", "vault", "kafka", "forgejo", "ollama", "keycloak", "openfga", "nocodb", "superset", "lgtm", "litellm"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("service names = %v, want %v", got, want)
 	}
@@ -1053,4 +1053,257 @@ func containerEnv(t *testing.T, s Service, v Values) map[string]string {
 		out[e.Key] = r
 	}
 	return out
+}
+
+func TestLiteLLMRunsOneContainerOfTheV11134ImageWithADescription(t *testing.T) {
+	s := byName(t, "litellm")
+	if s.Version != "v1.113.4" || len(s.Containers) != 1 || s.Containers[0].Name != "litellm" {
+		t.Fatalf("version = %q, containers = %+v; want one litellm container at v1.113.4", s.Version, s.Containers)
+	}
+	if got := s.Containers[0].Ref(s.Version); got != "ghcr.io/berriai/litellm:v1.113.4" {
+		t.Errorf("image = %q, want ghcr.io/berriai/litellm:v1.113.4", got)
+	}
+	if s.Description == "" || strings.Contains(s.Description, "\n") {
+		t.Errorf("description must be one non-empty line, got %q", s.Description)
+	}
+}
+
+func TestLiteLLMPublishesNoHostPortAndIsServedOnlyThroughTheProxyAtTheLitellmHostname(t *testing.T) {
+	s := byName(t, "litellm")
+	if len(s.Ports()) != 0 {
+		t.Errorf("ports = %+v, want none", s.Ports())
+	}
+	r := s.Routes()
+	if len(r) != 1 || r[0].Key != "api" || r[0].Sub != "litellm" || r[0].Port != 4000 {
+		t.Errorf("routes = %+v; want api at litellm on 4000", r)
+	}
+}
+
+func TestLiteLLMKeepsNoDataByDefault(t *testing.T) {
+	s := byName(t, "litellm")
+	if v := s.Containers[0].Volume; v != "" {
+		t.Errorf("volume = %q, want none: nothing is kept across down", v)
+	}
+	if d, ok := s.Database(""); !ok || d.Name != "none" || d.Service != "" || len(d.Env) != 0 || len(d.Setup) != 0 || len(d.Connection) != 0 {
+		t.Errorf("default database = %+v, want \"none\" with no env, setup, connection or database service", d)
+	}
+}
+
+func TestLiteLLMOffersNoDatabaseOrPostgresWithTheChecklistLabels(t *testing.T) {
+	var got [][2]string
+	for _, d := range byName(t, "litellm").Databases {
+		got = append(got, [2]string{d.Name, d.Label})
+	}
+	want := [][2]string{{"none", "no database"}, {"postgres", "use the PostgreSQL database"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("databases = %v, want %v", got, want)
+	}
+}
+
+func TestLiteLLMPostgresKeepsItsDataInALitellmDatabaseOfTheStacksPostgres(t *testing.T) {
+	s := byName(t, "litellm")
+	d, ok := s.Database("postgres")
+	if !ok || d.Service != "postgres" {
+		t.Fatalf("postgres database = %+v, %v", d, ok)
+	}
+	v := exposed(s)
+	v.DB = map[string]string{"host": "postgres", "port": "5432", "user": "u", "password": "p@ss", "database": "postgres"}
+	env := map[string]string{}
+	for _, e := range d.Env {
+		r, err := Render(e.Template, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		env[e.Key] = r
+	}
+	want := map[string]string{
+		"DATABASE_URL":      "postgresql://u:p%40ss@postgres:5432/litellm",
+		"STORE_MODEL_IN_DB": "True",
+		"UI_USERNAME":       "admin",
+		"UI_PASSWORD":       "admin",
+	}
+	if !reflect.DeepEqual(env, want) {
+		t.Errorf("env = %v, want %v", env, want)
+	}
+	if len(d.Setup) != 1 || d.Setup[0].Name != "litellm-db" || !strings.Contains(strings.Join(d.Setup[0].Entrypoint, " "), `CREATE DATABASE "litellm"`) {
+		t.Errorf("setup = %+v, want the one-shot that creates the litellm database", d.Setup)
+	}
+}
+
+func TestLiteLLMPostgresUIUsesTheConfiguredUserAndPassword(t *testing.T) {
+	s := byName(t, "litellm")
+	d, _ := s.Database("postgres")
+	v := exposed(s)
+	v.Cred["user"], v.Cred["password"] = "me", "pw"
+	v.DB = map[string]string{"host": "postgres", "port": "5432", "user": "u", "password": "p", "database": "postgres"}
+	for _, e := range d.Env {
+		if r, _ := Render(e.Template, v); e.Key == "UI_USERNAME" && r != "me" || e.Key == "UI_PASSWORD" && r != "pw" {
+			t.Errorf("%s = %q", e.Key, r)
+		}
+	}
+}
+
+func TestLiteLLMPostgresConnectionShowsTheAdminUIWithItsLogin(t *testing.T) {
+	s := byName(t, "litellm")
+	d, _ := s.Database("postgres")
+	if len(d.Connection) != 1 {
+		t.Fatalf("connection = %+v", d.Connection)
+	}
+	got, err := Render(d.Connection[0].Template, exposed(s))
+	if want := "http://litellm.app.localhost/ui (admin / admin)"; err != nil || d.Connection[0].Label != "Admin UI" || got != want {
+		t.Errorf("%s: %q, %v; want %q", d.Connection[0].Label, got, err, want)
+	}
+}
+
+func TestLiteLLMCredentialsDefaultToTheMasterKeySkDevstackAndAdminAdmin(t *testing.T) {
+	d := byName(t, "litellm").Defaults()
+	want := map[string]string{"master_key": "sk-devstack", "user": "admin", "password": "admin"}
+	if !reflect.DeepEqual(d.Cred, want) {
+		t.Errorf("credentials = %v, want %v", d.Cred, want)
+	}
+}
+
+func TestLiteLLMContainerTakesTheMasterKeyFromCredentials(t *testing.T) {
+	s := byName(t, "litellm")
+	v := exposed(s)
+	v.Cred["master_key"] = "sk-mine"
+	if got := containerEnv(t, s, v)["LITELLM_MASTER_KEY"]; got != "sk-mine" {
+		t.Errorf("LITELLM_MASTER_KEY = %q, want sk-mine", got)
+	}
+}
+
+func TestLiteLLMHealthCheckAsksTheHealthEndpointWithoutNeedingCurl(t *testing.T) {
+	check := strings.Join(byName(t, "litellm").Containers[0].HealthCheck, " ")
+	if !strings.Contains(check, "python3") || !strings.Contains(check, "/health/readiness") {
+		t.Errorf("health check %q should ask /health/readiness with python3 (the image has no curl or wget)", check)
+	}
+}
+
+func TestLiteLLMEntrypointWritesTheGeneratedConfigAndStartsTheImageEntrypointWithIt(t *testing.T) {
+	e := strings.Join(byName(t, "litellm").Containers[0].Entrypoint, " ")
+	for _, want := range []string{"$" + LiteLLMConfigEnv, "/app/docker-entrypoint.sh", "--config", "--port 4000"} {
+		if !strings.Contains(e, want) {
+			t.Errorf("entrypoint %q lacks %q", e, want)
+		}
+	}
+}
+
+func TestLiteLLMConnectionShowsTheAPIURLOpenAIBaseURLMasterKeyAndNoModelsYet(t *testing.T) {
+	s := byName(t, "litellm")
+	var got []string
+	for _, d := range s.Connection {
+		v, err := Render(d.Template, exposed(s))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, d.Label+": "+v)
+	}
+	want := []string{
+		"API: http://litellm.app.localhost",
+		"OpenAI base URL: http://litellm.app.localhost/v1",
+		"Master key: sk-devstack",
+		"Models: none",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("connection = %v, want %v", got, want)
+	}
+}
+
+func TestLiteLLMConnectionListsTheRoutedModelNames(t *testing.T) {
+	s := byName(t, "litellm")
+	v := exposed(s)
+	v.Routed = []string{"ollama/*", "llama3.2", "claude"}
+	var models string
+	for _, d := range s.Connection {
+		if d.Label == "Models" {
+			models, _ = Render(d.Template, v)
+		}
+	}
+	if models != "ollama/*, llama3.2, claude" {
+		t.Errorf("models = %q, want %q", models, "ollama/*, llama3.2, claude")
+	}
+}
+
+func TestLiteLLMEnvPrintsTheURLTheOpenAIBaseURLAndTheMasterKeyAsTheOpenAIKey(t *testing.T) {
+	s := byName(t, "litellm")
+	v := exposed(s)
+	v.Cred["master_key"] = "sk-mine"
+	got := map[string]string{}
+	for _, e := range s.Env {
+		r, err := Render(e.Template, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[e.Key] = r
+	}
+	want := map[string]string{
+		"LITELLM_URL": "http://litellm.app.localhost", "OPENAI_BASE_URL": "http://litellm.app.localhost/v1", "OPENAI_API_KEY": "sk-mine",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("env = %v, want %v", got, want)
+	}
+}
+
+func TestLiteLLMEnvInTheNetworkUsesTheProxyHostnameOnPort80(t *testing.T) {
+	s := byName(t, "litellm")
+	v := s.Defaults()
+	v.Project = "app"
+	for _, e := range s.Env {
+		got, err := s.RenderInNetwork(e, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := map[string]string{
+			"LITELLM_URL": "http://litellm.app.localhost", "OPENAI_BASE_URL": "http://litellm.app.localhost/v1", "OPENAI_API_KEY": "sk-devstack",
+		}[e.Key]
+		if got != want {
+			t.Errorf("%s = %q, want %q", e.Key, got, want)
+		}
+	}
+}
+
+func TestOnlyLiteLLMSendsTracesAndItSendsThemToLGTM(t *testing.T) {
+	for _, s := range All() {
+		if s.Name != "litellm" {
+			if s.Traces != nil {
+				t.Errorf("%s sends traces", s.Name)
+			}
+			continue
+		}
+		if s.Traces == nil || s.Traces.Service != "lgtm" || len(s.Traces.Connection) != 1 ||
+			s.Traces.Connection[0].Label != "Traces" || s.Traces.Connection[0].Template != "sent to lgtm" {
+			t.Errorf("litellm traces = %+v, want lgtm and the line \"Traces: sent to lgtm\"", s.Traces)
+		}
+	}
+}
+
+func TestOnlyLiteLLMCanCacheResponsesAndItDoesSoInRedis(t *testing.T) {
+	for _, s := range All() {
+		if s.Name != "litellm" {
+			if s.Cache != nil {
+				t.Errorf("%s offers a cache", s.Name)
+			}
+			continue
+		}
+		if s.Cache == nil || s.Cache.Service != "redis" || s.Cache.Label != "cache responses in Redis" {
+			t.Errorf("litellm cache = %+v, want redis with the label \"cache responses in Redis\"", s.Cache)
+		}
+	}
+}
+
+func TestLiteLLMCacheConnectionSaysResponsesAreCachedInRedis(t *testing.T) {
+	c := byName(t, "litellm").Cache
+	if len(c.Connection) != 1 || c.Connection[0].Label != "Cache" || c.Connection[0].Template != "responses are cached in Redis" {
+		t.Errorf("connection = %+v", c.Connection)
+	}
+}
+
+func TestLiteLLMEnvWithANonDefaultProxyPortKeepsThePort(t *testing.T) {
+	s := byName(t, "litellm")
+	v := s.Defaults()
+	v.Expose(s.Routes(), "app", 8080)
+	got, err := Render(s.Env[1].Template, v)
+	if err != nil || got != "http://litellm.app.localhost:8080/v1" {
+		t.Errorf("OPENAI_BASE_URL = %q, %v; want http://litellm.app.localhost:8080/v1", got, err)
+	}
 }

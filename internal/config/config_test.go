@@ -233,6 +233,44 @@ func TestResolveAcceptsAnElkPasswordOverride(t *testing.T) {
 	}
 }
 
+func TestResolveRejectsALiteLLMMasterKeyThatDoesNotStartWithSk(t *testing.T) {
+	for _, key := range []string{"devstack", "SK-upper", "s-k-"} {
+		f, err := Load(writeConfig(t, "services:\n  litellm:\n    credentials:\n      master_key: "+key+"\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = Resolve(nil, f)
+		if err == nil || !strings.Contains(err.Error(), `litellm: credential "master_key" must start with "sk-"`) {
+			t.Errorf("master_key %q: err = %v, want it to say the key must start with \"sk-\"", key, err)
+		}
+	}
+}
+
+func TestResolveAppliesLiteLLMCredentialOverridesAndKeepsTheOtherDefaults(t *testing.T) {
+	f, err := Load(writeConfig(t, "services:\n  litellm:\n    credentials:\n      master_key: sk-mine\n      password: pw\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Resolve(nil, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"master_key": "sk-mine", "user": "admin", "password": "pw"}
+	if !reflect.DeepEqual(got[0].Values.Cred, want) {
+		t.Errorf("creds = %v, want %v", got[0].Values.Cred, want)
+	}
+}
+
+func TestResolveLiteLLMWithoutOverridesUsesTheDefaultMasterKey(t *testing.T) {
+	got, err := Resolve([]string{"litellm"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[0].Values.Cred["master_key"] != "sk-devstack" || got[0].Version != "v1.113.4" {
+		t.Errorf("got %+v, want master_key sk-devstack at v1.113.4", got[0])
+	}
+}
+
 func TestResolveAcceptsAForgejoPasswordOfExactlyTheMinimumLength(t *testing.T) {
 	f, err := Load(writeConfig(t, "services:\n  forgejo:\n    credentials:\n      password: abcd1234\n"))
 	if err != nil {
@@ -587,7 +625,7 @@ func TestResolveKeepsServicesNamedOnTheCommandLineInTheirEmbeddedDatabase(t *tes
 
 func TestResolveRejectsInvalidDatabases(t *testing.T) {
 	tests := map[string]string{
-		"services:\n  redis:\n    database: postgres\n": "redis: database is not supported (only keycloak, openfga, nocodb, superset)",
+		"services:\n  redis:\n    database: postgres\n": "redis: database is not supported (only keycloak, openfga, nocodb, superset, litellm)",
 		"services:\n  keycloak:\n    database: mysql\n": `keycloak: unknown database "mysql" (valid: h2, postgres)`,
 		"services:\n  openfga:\n    database: \"\"\n":   `openfga: unknown database "" (valid: sqlite, postgres)`,
 	}

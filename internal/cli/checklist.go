@@ -44,6 +44,9 @@ func subOptions(s catalog.Service) []subOption {
 	for _, d := range s.Databases {
 		subs = append(subs, subOption{databaseKey(d.Name), d.Label, "database", d.Service})
 	}
+	if s.Cache != nil {
+		subs = append(subs, subOption{key: "cache", label: s.Cache.Label, needs: s.Cache.Service})
+	}
 	return subs
 }
 
@@ -170,14 +173,17 @@ func runChecklist(in io.Reader, out io.Writer, svcs []catalog.Service, width int
 					key := [2]string{svcs[r.svc].Name, r.sub.key}
 					if r.sub.group == "" {
 						ticked[key] = !ticked[key]
-						break
-					}
-					for _, o := range subOptions(svcs[r.svc]) {
-						if o.group == r.sub.group {
-							delete(ticked, [2]string{svcs[r.svc].Name, o.key})
+						if !ticked[key] {
+							break
 						}
+					} else {
+						for _, o := range subOptions(svcs[r.svc]) {
+							if o.group == r.sub.group {
+								delete(ticked, [2]string{svcs[r.svc].Name, o.key})
+							}
+						}
+						ticked[key] = true
 					}
-					ticked[key] = true
 					if j := slices.IndexFunc(svcs, func(s catalog.Service) bool { return s.Name == r.sub.needs }); j >= 0 && !checked[j] && !running[r.sub.needs] {
 						toggle(j)
 						// Rows above may have appeared; stay on the ticked option.

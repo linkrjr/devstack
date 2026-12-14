@@ -55,6 +55,12 @@ type Override struct {
 	Regions     []string  `yaml:"regions"`
 	// Database picks one of catalog.Service.Databases by name.
 	Database *string `yaml:"database"`
+	// ModelList is litellm's cloud models, kept as a node so that an
+	// explicit null or empty list is told apart from no key; see modelList.
+	ModelList yaml.Node `yaml:"model_list"`
+	// Cache caches the service's responses in another service; only services
+	// with catalog.Service.Cache support it. A node for the same reason as Replica.
+	Cache yaml.Node `yaml:"cache"`
 }
 
 // models returns the configured model names and whether the key was written.
@@ -75,6 +81,9 @@ func (o Override) replica() (on, set bool, err error) { return boolValue(o.Repli
 
 // host is replica for the host key.
 func (o Override) host() (on, set bool, err error) { return boolValue(o.Host) }
+
+// cache is replica for the cache key.
+func (o Override) cache() (on, set bool, err error) { return boolValue(o.Cache) }
 
 // multiRegion is replica for the multi_region key.
 func (o Override) multiRegion() (on, set bool, err error) { return boolValue(o.MultiRegion) }
@@ -104,6 +113,20 @@ type Resolved struct {
 	Service catalog.Service
 	Version string
 	Values  catalog.Values
+	// Ollama is, for litellm, the Ollama that is already running in the
+	// project when none is among the services being started; litellm routes to
+	// it as if it were. Callers that start services set it.
+	Ollama *Resolved
+	// ModelList is litellm's cloud models from devstack.yaml.
+	ModelList []ModelEntry
+	// Cache caches the service's responses (see catalog.Service.Cache). Unlike
+	// Replica, Resolve sets it from the config file for names given in args too.
+	Cache bool
+	// Traces sends the service's traces to another service (see
+	// catalog.Service.Traces). Not a config key: it follows from that service
+	// being in the stack. Callers that start services set it; the stack also
+	// sets it when that service is among those it starts.
+	Traces bool
 	// Replica runs the service as writer and reader (see catalog.Service.Replica).
 	// Resolve sets it only for services selected by the config file, never for
 	// names given in args; callers that ask the user may set it.
@@ -175,7 +198,14 @@ func (r Resolved) Connection() []catalog.Detail {
 	if r.Host {
 		return r.Service.Host.Connection
 	}
-	return append(slices.Clone(r.Service.ConnectionDetails(r.Replica)), r.DatabaseService().Connection...)
+	details := append(slices.Clone(r.Service.ConnectionDetails(r.Replica)), r.DatabaseService().Connection...)
+	if r.Cache && r.Service.Cache != nil {
+		details = append(details, r.Service.Cache.Connection...)
+	}
+	if r.Traces && r.Service.Traces != nil {
+		details = append(details, r.Service.Traces.Connection...)
+	}
+	return details
 }
 
 // Env are the env vars this selection prints.
@@ -264,7 +294,12 @@ func Resolve(args []string, f *File) ([]Resolved, error) {
 		if o.Database != nil && fromFile {
 			r.Database = *o.Database
 		}
+		r.ModelList, _ = o.modelList(s.Name) // validated above
+		r.Cache, _, _ = o.cache()            // validated above
 		out = append(out, r)
+	}
+	if err := checkModelLists(out); err != nil {
+		return nil, err
 	}
 	return AddDatabases(out, f), nil
 }
@@ -372,6 +407,14 @@ func (o Override) validate(s catalog.Service) error {
 			return fmt.Errorf("%s: unknown database %q (valid: %s)", name, *o.Database, strings.Join(valid, ", "))
 		}
 	}
+	if _, err := o.modelList(name); err != nil {
+		return err
+	}
+	if _, set, err := o.cache(); set && s.Cache == nil {
+		return fmt.Errorf("%s: cache is not supported (only %s)", name, servicesWith(func(s catalog.Service) bool { return s.Cache != nil }))
+	} else if err != nil {
+		return fmt.Errorf("%s: cache must be true or false", name)
+	}
 	if models, set, err := o.models(); set {
 		switch {
 		case len(s.Models) == 0:
@@ -412,6 +455,9 @@ func (o Override) validate(s catalog.Service) error {
 		// whitespace in the password leaves kibana_system unable to log in.
 		if name == "elk" && k == "password" && strings.ContainsFunc(v, unicode.IsSpace) {
 			return fmt.Errorf("%s: credential %q must not contain whitespace", name, k)
+		}
+		if name == "litellm" && k == "master_key" && !strings.HasPrefix(v, "sk-") {
+			return fmt.Errorf(`litellm: credential "master_key" must start with "sk-"`)
 		}
 		if name == "elk" && k == "user" {
 			return fmt.Errorf(`elk: credential "user" cannot be overridden (Elasticsearch's built-in superuser is always %q); only "password" can be changed`, d.Cred[k])
@@ -507,6 +553,8 @@ type written struct {
 	Host        bool              `yaml:"host,omitempty"`
 	Models      []string          `yaml:"models,omitempty"`
 	Database    string            `yaml:"database,omitempty"`
+	ModelList   []ModelEntry      `yaml:"model_list,omitempty"`
+	Cache       bool              `yaml:"cache,omitempty"`
 }
 
 // Marshal returns the devstack.yaml that starts rs again, in the order
@@ -516,7 +564,7 @@ func Marshal(rs []Resolved) ([]byte, error) {
 	services := &yaml.Node{Kind: yaml.MappingNode}
 	for _, r := range rs {
 		d := r.Service.Defaults()
-		w := written{Replica: r.Replica, Host: r.Host, Models: r.Values.Models, MultiRegion: r.MultiRegion}
+		w := written{Replica: r.Replica, Host: r.Host, Models: r.Values.Models, MultiRegion: r.MultiRegion, ModelList: r.ModelList, Cache: r.Cache}
 		if c := r.Service.Cloud; c != "" {
 			if c != catalog.CloudNames()[0] {
 				w.Cloud = c

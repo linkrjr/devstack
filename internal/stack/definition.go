@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -57,10 +58,23 @@ func Definition(project string, specs []config.Resolved) ([]byte, error) {
 		if err := linkDatabase(&sp, specs); err != nil {
 			return nil, err
 		}
+		// A service that sends traces does so when the receiving service is in the stack.
+		if t := sp.Service.Traces; t != nil && slices.ContainsFunc(specs, func(o config.Resolved) bool { return o.Service.Name == t.Service }) {
+			sp.Traces = true
+		}
+		if sp.Service.Name == "litellm" {
+			// What litellm is created routing, for up and status to print later.
+			sp.Values.Routed = LiteLLMModelNames(specs)
+		}
 		for _, c := range sp.Containers() {
 			svc, err := containerService(project, sp, c, imageVersion(c, sp, specs), oneShot)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", sp.Service.Name, err)
+			}
+			if c.Name == "litellm" {
+				if err := addLiteLLMConfig(&svc, sp, specs); err != nil {
+					return nil, err
+				}
 			}
 			f.Services[c.Name] = svc
 			if c.Volume != "" {
@@ -119,7 +133,7 @@ func volumeName(c catalog.Container) string {
 }
 
 func containerService(project string, sp config.Resolved, c catalog.Container, version string, oneShot map[string]bool) (composeService, error) {
-	st := Settings{Version: sp.Version, Ports: sp.Values.Port, Credentials: sp.Values.Cred, Database: sp.Database}
+	st := Settings{Version: sp.Version, Ports: sp.Values.Port, Credentials: sp.Values.Cred, Database: sp.Database, Cache: sp.Cache, Traces: sp.Traces, Routed: sp.Values.Routed}
 	if sp.Service.Cloud != "" {
 		st.Cloud, st.Regions, st.MultiRegion = sp.Service.Cloud, sp.Regions, sp.MultiRegion
 	}

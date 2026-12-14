@@ -90,6 +90,9 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 	for _, c := range existing {
 		running[c.Service] = c.State == "running"
 	}
+	if err := checkLiteLLMCache(specs, running); err != nil {
+		return err
+	}
 	if err := checkNoHostContainers(specs, running); err != nil {
 		return err
 	}
@@ -112,6 +115,9 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 	if err := s.checkHostOllama(ctx, specs, timeout, progress); err != nil {
 		return err
 	}
+	if err := checkLiteLLMKeys(specs, running); err != nil {
+		return err
+	}
 	// A stack of host services only has nothing for Compose to run.
 	if !slices.ContainsFunc(specs, func(sp config.Resolved) bool { return len(sp.Containers()) > 0 }) {
 		return s.pullModels(ctx, specs, progress)
@@ -120,6 +126,7 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 	if err != nil {
 		return err
 	}
+	noModels := liteLLMNoModels(specs, running)
 	// Whatever happens, containers that were created get their routes.
 	synced := !proxied
 	defer func() {
@@ -196,6 +203,9 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 				if err := s.SyncProxy(parent, global.Proxy.Port); err != nil {
 					return err
 				}
+			}
+			if noModels {
+				printNoModelsNote(progress)
 			}
 			if err := s.pullModels(parent, specs, progress); err != nil {
 				return err
@@ -320,7 +330,12 @@ func notHealthy(specs []config.Resolved, cs []Container, composeFinished bool, w
 		}
 		names = append(names, name)
 	}
-	return fmt.Errorf("%s: %s. Check `devstack logs <service>` and Docker's memory allocation (Docker Desktop, OrbStack or Colima settings)", strings.Join(names, ", "), why)
+	hint := ""
+	if slices.Contains(names, "litellm") && strings.HasPrefix(why, "not healthy within") {
+		// The first start creates LiteLLM's tables, which can take a minute or more.
+		hint = ". LiteLLM's first start can be slow: try a longer `--timeout`"
+	}
+	return fmt.Errorf("%s: %s. Check `devstack logs <service>` and Docker's memory allocation (Docker Desktop, OrbStack or Colima settings)%s", strings.Join(names, ", "), why, hint)
 }
 
 // checkNoHostContainers fails when a service meant for the host still has a
