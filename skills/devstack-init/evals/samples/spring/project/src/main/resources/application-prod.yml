@@ -1,0 +1,10 @@
+spring:
+  datasource:
+    url: jdbc:mysql://orders-db.prod.example.com:3306/orders
+    username: orders_prod
+    password: Pr0dOrdersPwMarker77Q
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: https://login.example.com/realms/orders

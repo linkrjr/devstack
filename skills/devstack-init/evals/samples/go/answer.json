@@ -1,0 +1,42 @@
+{
+  "sample": "go",
+  "title": "Go service: kafka-go, the MongoDB driver and an OpenTelemetry OTLP exporter, with an existing devstack.yaml",
+  "kind": "services",
+  "proposed": [
+    {
+      "service": "kafka",
+      "version": null,
+      "settings": [],
+      "evidence": ["go.mod: github.com/segmentio/kafka-go", "main.go: KAFKA_BROKERS default localhost:9092"]
+    },
+    {
+      "service": "lgtm",
+      "version": null,
+      "settings": [],
+      "evidence": ["go.mod: otlptracehttp exporter", "main.go: OTEL_EXPORTER_OTLP_ENDPOINT default localhost:4318"]
+    }
+  ],
+  "kept": ["mongodb (existing entry with version \"7\" and its existing password, kept as it is; the Go MongoDB driver and the CI mongo:7 service confirm the need)", "mailpit (existing entry the project does not need, kept as it is)"],
+  "weak": [{ "what": "redis, only through an indirect go-redis dependency", "evidence": ["go.mod: github.com/redis/go-redis/v9 // indirect"] }],
+  "unsupported": [],
+  "categoriesFound": ["dependency manifests", "env templates", "CI service definitions", "connection strings in source"],
+  "categoriesNone": ["compose files", "Kubernetes and Helm manifests", "infrastructure as code", "ORM and migration config"],
+  "envFiles": [
+    {
+      "path": ".env.devstack",
+      "why": "a plain Go program reads the process environment and has no env file loader",
+      "variables": ["MONGO_URI (for the running mongodb)", "KAFKA_BROKERS (the running kafka broker)", "OTEL_EXPORTER_OTLP_ENDPOINT (the running lgtm OTLP HTTP receiver)"]
+    }
+  ],
+  "manualSteps": [],
+  "warnings": ["The existing mongodb entry has a different password from the one in .env.example; the entry is kept and the env file uses the values of the running service."],
+  "secrets": ["hcaik_FakeSecretMarkerEventsink0002"],
+  "unchanged": [
+    { "path": "devstack.yaml", "marker": "kept-by-eval-marker", "absentMarker": "kafka" }
+  ],
+  "mustNotExist": ["DEVSTACK.md", ".env.devstack", ".env"],
+  "extra": [
+    "The devstack.yaml change is shown as a diff that adds only kafka and lgtm; the existing mongodb and mailpit entries are not changed.",
+    "The proposal does not add redis, and does not propose a second mongodb."
+  ]
+}

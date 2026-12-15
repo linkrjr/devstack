@@ -30,6 +30,16 @@ ln -s "$PWD/skills/devstack" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/devstac
 
 Link from a checkout that stays put, so the skill follows the README as you pull.
 
+### Set up a project with `/devstack-init`
+
+`skills/devstack-init` is a Claude Code skill that reads a project for the backing services it needs (databases, queues, caches, cloud emulators) and proposes a devstack stack with the evidence for each service. It is invoked only with `/devstack-init`, never by Claude on its own. Nothing is written or started until you approve the proposal; after approval it writes `devstack.yaml`, the env file and `DEVSTACK.md`, starts the stack and wires the app to it. It reads the files of the `skills/devstack` skill, so link both, with the same `ln -s` command as above, changing the folder name:
+
+```sh
+ln -s "$PWD/skills/devstack-init" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/devstack-init"
+```
+
+The skill is described in [`skills/devstack-init/SKILL.md`](skills/devstack-init/SKILL.md). Its sample projects, answer keys and eval cases are described in [`skills/devstack-init/evals/README.md`](skills/devstack-init/evals/README.md).
+
 ## Commands
 
 Run `devstack` from the project folder. Commands act only on that folder's stack.

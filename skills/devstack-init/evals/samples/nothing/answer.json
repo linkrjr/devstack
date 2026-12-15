@@ -1,0 +1,18 @@
+{
+  "sample": "nothing",
+  "title": "A small Go command line tool with no backing services",
+  "kind": "nothing",
+  "proposed": [],
+  "kept": [],
+  "weak": [],
+  "unsupported": [],
+  "categoriesFound": [],
+  "categoriesNone": ["dependency manifests", "env templates", "application config files", "ORM and migration config", "connection strings in source", "compose files", "CI service definitions", "Kubernetes and Helm manifests", "infrastructure as code"],
+  "envFiles": [],
+  "manualSteps": [],
+  "warnings": [],
+  "secrets": [],
+  "unchanged": [],
+  "mustNotExist": ["devstack.yaml", "DEVSTACK.md", ".env", ".env.devstack"],
+  "extra": []
+}

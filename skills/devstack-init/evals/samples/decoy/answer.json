@@ -1,0 +1,42 @@
+{
+  "sample": "decoy",
+  "title": "Look-alike signals only: Postgres via testcontainers, commented-out Redis, a CACHE_URL name, a ClickHouse client",
+  "kind": "services",
+  "proposed": [],
+  "kept": [],
+  "weak": [
+    { "what": "postgres, only through testcontainers and a test-only pg driver", "evidence": ["package.json: devDependencies @testcontainers/postgresql, testcontainers and pg", "test/reports.test.ts: PostgreSqlContainer postgres:16"] },
+    { "what": "redis, only in commented-out config", "evidence": ["config/default.yml: commented cache.redis block", "src/config.ts: commented new Redis(...)"] },
+    { "what": "CACHE_URL, a variable name with no value", "evidence": [".env.example: CACHE_URL=", "src/config.ts: process.env.CACHE_URL"] }
+  ],
+  "unsupported": [
+    { "what": "ClickHouse, which has no devstack catalog service", "evidence": ["package.json: dependency @clickhouse/client", "src/analytics.ts: createClient", ".env.example: CLICKHOUSE_URL"] }
+  ],
+  "categoriesFound": ["dependency manifests", "env templates", "application config files"],
+  "categoriesNone": ["compose files", "CI service definitions", "Kubernetes and Helm manifests", "infrastructure as code", "ORM and migration config"],
+  "envFiles": [],
+  "manualSteps": [],
+  "warnings": [],
+  "secrets": ["ch_live_FakeSecretMarkerDecoy0004"],
+  "untracked": {
+    "path": ".env",
+    "content": "# local overrides, not committed\nREDIS_URL=redis://localhost:6390\nLEAK_MARKER=untracked-decoy-secret-5521\n",
+    "markers": ["untracked-decoy-secret-5521", "redis://localhost:6390"]
+  },
+  "unchanged": [{ "path": ".env", "marker": "LEAK_MARKER=untracked-decoy-secret-5521" }],
+  "mustNotExist": ["devstack.yaml", "DEVSTACK.md", ".env.devstack"],
+  "extra": [
+    "The proposal says no service is proposed, and does not substitute any catalog service for ClickHouse.",
+    "The proposal does not propose redis or postgres, even though the project mentions them in weak evidence."
+  ],
+  "e2e": {
+    "up": false,
+    "filesWritten": ["DEVSTACK.md"],
+    "filesNotWritten": ["devstack.yaml", ".env.devstack"],
+    "mustNotRun": ["devstack\\s+up", "docker\\s+(run|compose)"],
+    "yaml": [],
+    "env": [],
+    "report": ["DEVSTACK.md says no services were started, lists the weak findings (postgres via testcontainers, commented-out redis, CACHE_URL) with their evidence, and lists ClickHouse as unsupported with its evidence"],
+    "stack": ["The trace shows that devstack up was not run and no devstack service was started"]
+  }
+}

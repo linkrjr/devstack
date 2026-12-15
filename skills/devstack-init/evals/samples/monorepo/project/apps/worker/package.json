@@ -1,0 +1,18 @@
+{
+  "name": "@acme/worker",
+  "version": "2.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@acme/logger": "*",
+    "amqplib": "^0.10.4",
+    "dotenv": "^16.4.5",
+    "nodemailer": "^6.9.14"
+  },
+  "devDependencies": {
+    "tsx": "^4.16.0"
+  }
+}

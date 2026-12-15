@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: approval-go
+description: "devstack-init on the go sample, graded at the approval step. Go service: kafka-go, the MongoDB driver and an OpenTelemetry OTLP exporter, with an existing devstack.yaml."
+tags: [devstack-init, approval, skill, go]
+runs: 2
+context:
+  scaffold_script: scaffold.sh

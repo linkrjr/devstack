@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: e2e-decoy
+description: "devstack-init on the decoy sample, run end to end with Docker after an advance approval, graded on the stack, the env file and the saved report. Look-alike signals only: Postgres via testcontainers, commented-out Redis, a CACHE_URL name, a ClickHouse client."
+tags: [devstack-init, e2e, skill, decoy]
+runs: 1
+context:
+  scaffold_script: scaffold.sh
