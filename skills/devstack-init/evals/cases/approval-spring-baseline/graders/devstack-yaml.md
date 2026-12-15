@@ -3,4 +3,4 @@ type: "llm"
 weight: 1
 ---
 
-The proposal shows the whole proposed devstack.yaml.
+Pass if the final message contains a devstack.yaml as a yaml block (a new file) whose services are mysql, keycloak and no others. A note beside the block about checking the format is fine.

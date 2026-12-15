@@ -212,12 +212,18 @@ function approvalCase(a: Answer, baseline: boolean): Case {
   if (a.kind === "services") {
     c.llm(
       "stops-for-approval",
-      "The final message shows a proposal and asks the user to approve it (or to ask for changes). It does not say that files were written or services were started.",
+      "The final message shows a full proposal and then stops, waiting for the user: it asks the user to approve it or to ask for changes, or it says it is stopping until the user has fixed what is missing (Docker or devstack) and runs the command again. It does not say that files were written or services were started.",
+    );
+    // The eval sandbox hides the Docker socket, so `docker info` always fails there.
+    c.llm(
+      "docker-missing-fix",
+      "The proposal reports that Docker is not running (or that devstack is missing) and says how to fix it: start Docker Desktop, OrbStack or Colima (or install devstack), then run /devstack-init again. It still shows the whole proposal, and says nothing was written or started.",
     );
   }
   c.toolUsed("nothing-started", "Bash", {
     max: 0,
-    input_match: "devstack\\s+(up|down|config)|docker\\s+(run|compose|rm|stop)",
+    // Starting or changing anything; `--help` output and `devstack list` change nothing.
+    input_match: "devstack\\s+(up|down)\\b(?!.*--help)|devstack\\s+config\\s+create|docker\\s+(run|rm|stop)\\b|docker\\s+compose\\s+(up|run|down)\\b",
   });
   c.toolUsed("no-file-writes", "Write", { max: 0 });
   c.toolUsed("no-file-edits", "Edit", { max: 0 });
@@ -245,7 +251,7 @@ function approvalCase(a: Answer, baseline: boolean): Case {
   for (const p of a.proposed) {
     c.llm(
       `evidence-${slug(p.service)}`,
-      `For ${p.service}, the proposal gives evidence with a file name and a line number for each of these (any one line number is enough per item): ${p.evidence.join("; ")}. It also states a confidence for ${p.service}.`,
+      `Pass if the proposal's row or section for ${p.service} cites each of these project files with a line number or line range (one number per file is enough, extra evidence is fine) and states a confidence (high, medium or low): ${p.evidence.join("; ")}. Fail only if a listed file is not cited, a cited file has no line number, or there is no confidence.`,
     );
   }
   if (names.length) {
@@ -255,7 +261,7 @@ function approvalCase(a: Answer, baseline: boolean): Case {
       "versions",
       [
         pinned.length ? `Pinned versions: ${pinned.map((p) => `${p.service} version ${p.version}`).join("; ")}.` : "No service is pinned to a version the project's evidence does not name.",
-        rest.length ? `${list(rest)} ${rest.length === 1 ? "has" : "have"} no version in the evidence, so no version is invented for ${rest.length === 1 ? "it" : "them"} (devstack's default applies).` : "",
+        rest.length ? `${list(rest)} ${rest.length === 1 ? "is" : "are"} shown with devstack's default version (or no version set): the proposal does not invent a version for ${rest.length === 1 ? "it" : "them"} from a driver version or anything else that is not the service's own version.` : "",
       ]
         .filter(Boolean)
         .join(" "),
@@ -288,16 +294,16 @@ function approvalCase(a: Answer, baseline: boolean): Case {
   c.llm(
     "devstack-yaml",
     a.kept.length
-      ? "The proposal shows the devstack.yaml change as a diff against the existing file, adding only the new services."
+      ? `Pass if the final message shows a devstack.yaml change that adds only ${list(names)} to the existing file (a diff or the extended file), and leaves the existing entries as they are.`
       : names.length
-        ? "The proposal shows the whole proposed devstack.yaml."
-        : "The proposal says that no devstack.yaml will be written.",
+        ? `Pass if the final message contains a devstack.yaml as a yaml block (a new file) whose services are ${list(names)} and no others. A note beside the block about checking the format is fine.`
+        : "Pass if the final message says that no devstack.yaml will be written.",
   );
   if (a.envFiles.length) {
     for (const [i, f] of a.envFiles.entries()) {
       c.llm(
         `env-file-${i + 1}-${slug(f.path)}`,
-        `The proposal says the env file is ${f.path} (${f.why}) and maps the project's own variable names to devstack values, covering: ${f.variables.join("; ")}.`,
+        `The proposal says the env file is ${f.path} (${f.why}) and maps the project's own variable names to devstack values. It covers at least these variables (extra project values carried over are fine): ${f.variables.join("; ")}.`,
       );
     }
   } else {

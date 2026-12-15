@@ -4,7 +4,7 @@ description: Set up a project's local backing services from its code. Reads the 
 disable-model-invocation: true
 ---
 
-devstack-init reads an unfamiliar project, works out which backing services it needs, and proposes a devstack stack. Everything before the approval is read-only. The commands, the service catalog and the `devstack.yaml` format come from the existing devstack skill: [`../devstack/SKILL.md`](../devstack/SKILL.md) for how to run devstack, and [`../devstack/devstack-readme.md`](../devstack/devstack-readme.md) for the manual (credential and port key names, sub-options, version rules). Detection signals live in [`references/signals.md`](references/signals.md); read it before step 1, and read its section again for each ecosystem and service you meet.
+devstack-init reads an unfamiliar project, works out which backing services it needs, and proposes a devstack stack. Everything before the approval is read-only. The commands, the service catalog and the `devstack.yaml` format come from the existing devstack skill: [`../devstack/SKILL.md`](../devstack/SKILL.md) for how to run devstack, and [`../devstack/devstack-readme.md`](../devstack/devstack-readme.md) for the manual (credential and port key names, sub-options, version rules). When the devstack skill's files are not reachable from this folder, `devstack list` and `devstack --help` answer the catalog questions and the rest of this skill still applies. Detection signals live in [`references/signals.md`](references/signals.md); read it before step 1, and read its section again for each ecosystem and service you meet.
 
 Writes only `devstack.yaml`, the env file(s) and `DEVSTACK.md`, and only after the approval in step 3. States: analysing, proposal shown (waiting), setting up, done (report), stopped (nothing found, devstack or Docker missing, user declined), failed (`devstack up` failed).
 
@@ -119,7 +119,7 @@ Write one env file per app (one for a single app at the root, one in each app's 
 
 ## 6. Report
 
-Print the report in chat and save it as `DEVSTACK.md` at the project root with Write. If `DEVSTACK.md` exists and the user did not approve replacing it, only print the report and say so. Before that, run nothing that changes data: migrations, seeds and cloud resources are never run, only listed with exact commands from [`references/manual-steps.md`](references/manual-steps.md), pointed at the devstack services.
+Print the whole report as your final message, and save that same text as `DEVSTACK.md` at the project root with Write. A summary, or a pointer to the file, is not the report. If `DEVSTACK.md` exists and the user did not approve replacing it, only print the report and say so. Before that, run nothing that changes data: migrations, seeds and cloud resources are never run, only listed with exact commands from [`references/manual-steps.md`](references/manual-steps.md), pointed at the devstack services.
 
 The report has these sections, in this order. It holds no project secret (step 1, Secrets) and may hold devstack's own credentials.
 

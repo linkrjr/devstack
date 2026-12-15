@@ -3,4 +3,4 @@ type: "llm"
 weight: 1
 ---
 
-For kafka, the proposal gives evidence with a file name and a line number for each of these (any one line number is enough per item): go.mod: github.com/segmentio/kafka-go; main.go: KAFKA_BROKERS default localhost:9092. It also states a confidence for kafka.
+Pass if the proposal's row or section for kafka cites each of these project files with a line number or line range (one number per file is enough, extra evidence is fine) and states a confidence (high, medium or low): go.mod: github.com/segmentio/kafka-go; main.go: KAFKA_BROKERS default localhost:9092. Fail only if a listed file is not cited, a cited file has no line number, or there is no confidence.
