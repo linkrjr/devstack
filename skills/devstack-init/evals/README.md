@@ -30,14 +30,18 @@ Regenerate after editing an `answer.json`:
 
     bun skills/devstack-init/evals/generate.ts
 
-Run the evals (they call a model; the e2e cases also need Docker and the `devstack` CLI):
+Run the approval cases through `claude plugin eval` (they call a model). `--tag skill` runs devstack-init only, `--tag baseline` runs Claude with only the existing devstack skill; `--case` takes one `*` glob. A stronger judge (`--judge-model sonnet`) makes the llm graders steadier than the default:
 
-    claude plugin eval skills/devstack-init --scaffold --trust-plugin --allow-tools Bash Write Edit --no-publish --ablation none --case 'approval-*'
-    claude plugin eval skills/devstack-init --scaffold --trust-plugin --allow-tools Bash Write Edit --no-publish --ablation none --case 'e2e-*'
+    claude plugin eval skills/devstack-init --scaffold --trust-plugin --allow-tools Bash Write Edit --no-publish --ablation none --judge-model sonnet --case 'approval-*' --tag skill
+
+The sandbox of `claude plugin eval` hides the Docker socket, so `devstack` there always reports "docker is not running". The approval cases expect that (they grade the AC19 stop and the proposal, and that nothing was written or started). The e2e cases start real containers, so `e2e.ts` runs them: it scaffolds the sample in a temp folder named after the case, installs the skills side by side, runs `claude -p` outside that sandbox with Skill, Read, Glob, Grep, Bash, Write and Edit allowed, grades with the same grader files (the llm judge is `JUDGE_MODEL`, default sonnet), and always runs `devstack down --volumes` in the folder afterwards. It needs Docker and the `devstack` CLI:
+
+    bun skills/devstack-init/evals/e2e.ts                  # e2e-node-ts, e2e-decoy and their baselines
+    bun skills/devstack-init/evals/e2e.ts --keep e2e-decoy  # keep the temp folder, trace.txt and last-message.txt
 
 `claude plugin eval` refuses to grant Bash when `~/.ssh/config` has an `Include` with a wildcard directory (for example `Include ~/.lima/*/ssh.config`). Run it with a `HOME` that has no `.ssh` folder, and link what the run needs into it:
 
     mkdir -p /tmp/evalhome && ln -s ~/.local /tmp/evalhome/.local && ln -s ~/.docker /tmp/evalhome/.docker && ln -s ~/Library /tmp/evalhome/Library
     HOME=/tmp/evalhome claude plugin eval ...
 
-An e2e case leaves its stack running: run `devstack down --volumes` in the case's folder (`--keep-temp` keeps it), or remove the containers by project label.
+`e2e.ts` tears its stacks down itself. If a run is killed, run `devstack down --volumes` in the leftover `devstack-init-e2e-*` temp folder, or remove the containers by project label.

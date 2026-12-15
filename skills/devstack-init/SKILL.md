@@ -52,7 +52,7 @@ Then settle, per proposed service:
 - **Ports**: when committed local config hard-codes a port other than the default, set it under `ports` only when the port is free (`lsof -nP -iTCP:<port> -sTCP:LISTEN` prints nothing); otherwise keep the default and say the env file covers the port.
 - **Existing `devstack.yaml`**: keep every entry and setting exactly as they are. Propose only services it lacks, shown as a diff. Where evidence disagrees with an existing entry, mention it as a note and change nothing.
 - **Compose file with backing services**: use it as evidence, still propose the devstack services, and add a warning that running the compose file and devstack together clashes on ports (name the shared ports). The compose file stays untouched.
-- **Env file**: choose its target (rule in step 5) and the variable mapping now, so the proposal shows them. Map each variable the project reads to the devstack connection value that fills it; before `up` runs, that value is the one from the proposed `devstack.yaml` or devstack's default.
+- **Env file**: choose its target (rule in step 5) and the variable mapping now, so the proposal shows them. Map each variable the project reads to the devstack connection value that fills it; before `up` runs, show the concrete value that `up` will produce: ports from the proposed `devstack.yaml` or devstack's default, and web-service URLs as `http://<service>.<folder name>.localhost` (the readme's Proxy hostnames section). Step 5 confirms each against `devstack env`.
 
 ## 3. Propose and wait
 
