@@ -152,6 +152,15 @@ func useRecordedOptions(r *config.Resolved, recorded map[string]stack.Settings) 
 		if r.Service.Traces != nil {
 			r.Traces = st.Traces
 		}
+		if r.Service.Queue != nil {
+			r.Queue, r.Workers = st.Queue, st.Workers
+			if st.Workflows != "" {
+				r.WorkflowsFolder = st.Workflows
+			}
+		}
+		if r.Service.Mail != nil {
+			r.Mail = st.Mail
+		}
 		if r.Service.Name == "litellm" {
 			r.Values.Routed = st.Routed
 		}
@@ -278,6 +287,16 @@ func status(args []string, stdout io.Writer) error {
 		fmt.Fprintln(stdout, "No services running in this project.")
 		return nil
 	}
+	var cs []stack.Container
+	if slices.ContainsFunc(svcs, func(s projectService) bool { return s.Service.Queue != nil }) {
+		dir, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		if cs, err = containers(context.Background(), dir); err != nil {
+			return err
+		}
+	}
 	for _, s := range svcs {
 		state := s.State
 		if s.Host {
@@ -291,8 +310,30 @@ func status(args []string, stdout io.Writer) error {
 			}
 			fmt.Fprintf(stdout, "  %s: %s\n", d.Label, v)
 		}
+		for _, w := range workerStates(s.Service, cs) {
+			fmt.Fprintf(stdout, "  %s: %s\n", w.name, w.state)
+		}
 	}
 	return nil
+}
+
+// workerState is a worker container of a service and its state.
+type workerState struct{ name, state string }
+
+// workerStates lists the worker containers of s that exist in cs.
+func workerStates(s catalog.Service, cs []stack.Container) []workerState {
+	var out []workerState
+	for _, c := range s.Every() {
+		if c.Role != "worker" {
+			continue
+		}
+		for _, got := range cs {
+			if got.Service == c.Name {
+				out = append(out, workerState{c.Name, serviceStates([]stack.Container{got})[s.Name]})
+			}
+		}
+	}
+	return out
 }
 
 func env(args []string, stdout io.Writer) error {
@@ -350,9 +391,9 @@ func logs(args []string, stdout io.Writer) error {
 	for _, s := range svcs {
 		for _, c := range s.Service.Every() {
 			// A reader exists only in projects started with replication, a
-			// one-shot only with its database option, and floci's containers
-			// are named after the regions it runs.
-			if (c.Role != "reader" && !c.OneShot && s.Service.Cloud == "") || hasContainers(cs, []string{c.Name}) {
+			// worker only with queue mode, a one-shot only with its database
+			// option, and floci's containers are named after the regions it runs.
+			if (c.Role != "reader" && c.Role != "worker" && !c.OneShot && s.Service.Cloud == "") || hasContainers(cs, []string{c.Name}) {
 				containerNames = append(containerNames, c.Name)
 			}
 		}

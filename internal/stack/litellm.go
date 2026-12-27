@@ -150,6 +150,21 @@ func checkLiteLLMCache(specs []config.Resolved, existing map[string]bool) error 
 	return nil
 }
 
+// checkQueueService fails when an n8n of specs runs in queue mode but the
+// service that holds its queue (redis) is neither among specs nor running.
+func checkQueueService(specs []config.Resolved, existing map[string]bool) error {
+	for _, sp := range specs {
+		if !sp.Queue || sp.Service.Queue == nil {
+			continue
+		}
+		need := sp.Service.Queue.Service
+		if !existing[need] && !slices.ContainsFunc(specs, func(o config.Resolved) bool { return o.Service.Name == need }) {
+			return fmt.Errorf("%s: queue mode needs %s, which is not in the stack: add %s to devstack.yaml or start it with `devstack up %s`, or remove `queue: true`", sp.Service.Name, need, need, need)
+		}
+	}
+	return nil
+}
+
 // addLiteLLMConfig hands the generated config to the litellm container, whose
 // entrypoint writes it to a file.
 func addLiteLLMConfig(svc *composeService, sp config.Resolved, specs []config.Resolved) error {

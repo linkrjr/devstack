@@ -112,7 +112,14 @@ func TestSubOptionRowsNeverWrapOnNarrowTerminals(t *testing.T) {
 func TestRunChecklistListsCatalog(t *testing.T) {
 	var out strings.Builder
 	runChecklist(&keyReader{keys: []string{"\r"}}, &out, catalog.All(), 200, nil)
+	// Services in a group are listed once their group is opened.
 	for _, s := range catalog.All() {
+		if s.Group != "" {
+			if !strings.Contains(out.String(), s.Group) {
+				t.Errorf("checklist missing the %s group", s.Group)
+			}
+			continue
+		}
 		if !strings.Contains(out.String(), s.Name) || !strings.Contains(out.String(), s.Description) {
 			t.Errorf("checklist missing %s", s.Name)
 		}

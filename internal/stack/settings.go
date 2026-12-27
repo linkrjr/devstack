@@ -29,6 +29,17 @@ type Settings struct {
 	Cache bool `json:"cache,omitempty"`
 	// Traces is config.Resolved.Traces.
 	Traces bool `json:"traces,omitempty"`
+	// Queue and Workers are config.Resolved.Queue and Workers.
+	Queue   bool `json:"queue,omitempty"`
+	Workers int  `json:"workers,omitempty"`
+	// Workflows is config.Resolved.WorkflowsFolder: the folder as devstack.yaml
+	// wrote it, so `config create` can write it back.
+	Workflows string `json:"workflows,omitempty"`
+	// PasswordSet is whether n8n's owner password is not the default one. The
+	// password itself is never recorded (n8n gets only its hash).
+	PasswordSet bool `json:"password_set,omitempty"`
+	// Mail is config.Resolved.Mail.
+	Mail bool `json:"mail,omitempty"`
 	// Routed is the model names litellm was created routing (Values.Routed);
 	// names only, never a key.
 	Routed []string `json:"routed,omitempty"`

@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"text/template"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 // Service is one selectable catalog entry. It may run several containers
@@ -17,6 +19,9 @@ import (
 type Service struct {
 	Name        string
 	Description string
+	// Group, when set, lists the service under that heading in the checklist
+	// instead of among the plain services.
+	Group       string
 	Version     string
 	Credentials []Credential
 	Containers  []Container
@@ -50,7 +55,46 @@ type Service struct {
 	// Traces is non-nil when the service sends OpenTelemetry traces to another
 	// service whenever that one is in the stack (litellm to lgtm).
 	Traces *TraceMode
+	// Queue is non-nil when the service can optionally run workers (n8n).
+	Queue *QueueMode
+	// Mail is non-nil when the service sends its own email to another service
+	// whenever that one is in the stack (n8n to mailpit).
+	Mail *MailMode
 }
+
+// MailMode describes where a service sends its email.
+type MailMode struct {
+	// Service names the catalog service that catches it; the service sends
+	// it when it is created while that one is being started or running.
+	Service string
+	// Env is added to the service's first container.
+	Env []EnvVar
+	// Connection is added to the service's connection details while sending.
+	Connection []Detail
+}
+
+// QueueMode describes a service's optional queue mode: the first container
+// serves and queues work, and one or more worker containers run it.
+type QueueMode struct {
+	// Label is the checklist's sub-option text.
+	Label string
+	// Database is the service's Databases entry that queue mode needs.
+	Database string
+	// Service names the catalog service that holds the job queue; it must be
+	// running or be started with the service.
+	Service string
+	// MaxWorkers is the most workers the service can run.
+	MaxWorkers int
+	// Env is added to the first container and to every worker.
+	Env []EnvVar
+	// MainEnv is added to the first container only.
+	MainEnv []EnvVar
+	// Worker is the template of a worker, named by WorkerName.
+	Worker Container
+}
+
+// WorkerName is the name of the i-th worker, counting from 1.
+func (q QueueMode) WorkerName(i int) string { return q.Worker.Name + "-" + strconv.Itoa(i) }
 
 // TraceMode describes where a service sends its traces.
 type TraceMode struct {
@@ -277,8 +321,13 @@ func (s Service) Routes() []Route {
 
 // funcs are available to templates; userinfo percent-escapes credentials
 // so they stay valid inside a URL, json renders a string as a JSON string literal,
-// join joins a string list, query escapes a URL query value.
+// join joins a string list, query escapes a URL query value, bcrypt hashes a
+// password (a new salt each time).
 var funcs = template.FuncMap{
+	"bcrypt": func(s string) (string, error) {
+		b, err := bcrypt.GenerateFromPassword([]byte(s), bcrypt.DefaultCost)
+		return string(b), err
+	},
 	"join":     strings.Join,
 	"json":     func(s string) (string, error) { b, err := json.Marshal(s); return string(b), err },
 	"query":    url.QueryEscape,
@@ -360,6 +409,13 @@ func (s Service) Active(replica bool) []Container {
 // once per name.
 func (s Service) Every() []Container {
 	out := s.Active(true)
+	if s.Queue != nil {
+		for i := 1; i <= s.Queue.MaxWorkers; i++ {
+			w := s.Queue.Worker
+			w.Name = s.Queue.WorkerName(i)
+			out = append(out, w)
+		}
+	}
 	for _, d := range s.Databases {
 		for _, c := range d.Setup {
 			if !slices.ContainsFunc(out, func(o Container) bool { return o.Name == c.Name }) {
@@ -516,6 +572,16 @@ const LiteLLMConfigEnv = "DEVSTACK_LITELLM_CONFIG"
 
 // liteLLMConfigPath is where the entrypoint writes that config.
 const liteLLMConfigPath = "/tmp/devstack-litellm.yaml"
+
+// n8nCommon is the environment every n8n container shares. The encryption key
+// is a fixed devstack value, not a credential, so credentials saved in n8n stay
+// readable across down and up.
+var n8nCommon = []EnvVar{
+	{"N8N_ENCRYPTION_KEY", "devstack-n8n-encryption-key-not-for-production"},
+	{"N8N_DIAGNOSTICS_ENABLED", "false"},
+	{"N8N_VERSION_NOTIFICATIONS_ENABLED", "false"},
+	{"N8N_PERSONALIZATION_ENABLED", "false"},
+}
 
 // All returns the built-in services in display order. Health checks are
 // the literal commands run inside the container, so the compose writer
@@ -1171,6 +1237,91 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 					},
 					Setup:      []Container{createDatabase("litellm")},
 					Connection: []Detail{{"Admin UI", "{{.URL.api}}/ui ({{.Cred.user}} / {{.Cred.password}})"}},
+				},
+			},
+		},
+		{
+			Name:        "n8n",
+			Group:       "AI Agents",
+			Description: "n8n workflow automation: webhooks, schedules and AI agents with a visual editor",
+			Version:     "3.7.6",
+			Credentials: []Credential{{"email", "admin@example.com"}, {"password", "Devstack-admin1"}},
+			Containers: []Container{{
+				Name: "n8n", Image: "docker.n8n.io/n8nio/n8n",
+				Routes:      []Route{{Key: "ui", Sub: "n8n", Port: 5678}},
+				HealthCheck: []string{"CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5678/healthz/readiness"},
+				Env: append(slices.Clone(n8nCommon),
+					// The owner is applied from these on every start; only the
+					// password's bcrypt hash is given, never the password.
+					EnvVar{"N8N_INSTANCE_OWNER_MANAGED_BY_ENV", "true"},
+					EnvVar{"N8N_INSTANCE_OWNER_EMAIL", "{{.Cred.email}}"},
+					EnvVar{"N8N_INSTANCE_OWNER_PASSWORD_HASH", "{{bcrypt .Cred.password}}"},
+					// Links, OAuth callbacks and webhook URLs name the proxy URL.
+					EnvVar{"N8N_EDITOR_BASE_URL", "{{.URL.ui}}"},
+					EnvVar{"WEBHOOK_URL", "{{.URL.ui}}/"},
+					EnvVar{"N8N_PROXY_HOPS", "1"},
+					// Imported workflows keep the ids of their files.
+					EnvVar{"N8N_WORKFLOWS_ALLOW_CUSTOM_IDS", "true"},
+					// The editor is served over plain http.
+					EnvVar{"N8N_SECURE_COOKIE", "false"}),
+				// Holds the SQLite database and n8n's settings.
+				Volume: "/home/node/.n8n",
+			}},
+			Connection: []Detail{
+				{"Editor", "{{.URL.ui}} ({{.Cred.email}} / {{.Cred.password}})"},
+				{"Webhook base URL", "{{.URL.ui}}/webhook"},
+			},
+			Env: []EnvVar{
+				{"N8N_URL", "{{.URL.ui}}"},
+				{"N8N_WEBHOOK_URL", "{{.URL.ui}}/webhook"},
+				{"N8N_OWNER_EMAIL", "{{.Cred.email}}"},
+				{"N8N_OWNER_PASSWORD", "{{.Cred.password}}"},
+			},
+			Mail: &MailMode{
+				Service: "mailpit",
+				// Mailpit's SMTP port on the stack network, which takes any mail.
+				Env: []EnvVar{
+					{"N8N_EMAIL_MODE", "smtp"},
+					{"N8N_SMTP_HOST", "mailpit"},
+					{"N8N_SMTP_PORT", "1025"},
+					{"N8N_SMTP_SSL", "false"},
+					{"N8N_SMTP_SENDER", "n8n@devstack.localhost"},
+				},
+				Connection: []Detail{{"Email", "sent to Mailpit"}},
+			},
+			Queue: &QueueMode{
+				Label: "queue mode with Redis workers", Database: "postgres",
+				Service: "redis", MaxWorkers: 8,
+				Env: []EnvVar{
+					{"EXECUTIONS_MODE", "queue"},
+					{"QUEUE_BULL_REDIS_HOST", "redis"},
+					{"QUEUE_BULL_REDIS_PORT", "6379"},
+				},
+				// Runs started from the editor go to the workers too.
+				MainEnv: []EnvVar{{"OFFLOAD_MANUAL_EXECUTIONS_TO_WORKERS", "true"}},
+				Worker: Container{
+					Name: "n8n-worker", Image: "docker.n8n.io/n8nio/n8n", Role: "worker",
+					// The worker's health endpoint is off unless asked for.
+					HealthCheck: []string{"CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5678/healthz"},
+					Env:         append(slices.Clone(n8nCommon), EnvVar{"QUEUE_HEALTH_CHECK_ACTIVE", "true"}),
+					Entrypoint:  []string{"tini", "--", "/docker-entrypoint.sh", "worker"},
+					// The main container runs the database migrations first.
+					DependsOn: []string{"n8n"},
+				},
+			},
+			Databases: []Database{
+				{Name: "sqlite", Label: "use the internal SQLite database"},
+				{
+					Name: "postgres", Label: "use the PostgreSQL database", Service: "postgres",
+					Env: []EnvVar{
+						{"DB_TYPE", "postgresdb"},
+						{"DB_POSTGRESDB_HOST", "{{.DB.host}}"},
+						{"DB_POSTGRESDB_PORT", "{{.DB.port}}"},
+						{"DB_POSTGRESDB_DATABASE", "n8n"},
+						{"DB_POSTGRESDB_USER", "{{.DB.user}}"},
+						{"DB_POSTGRESDB_PASSWORD", "{{.DB.password}}"},
+					},
+					Setup: []Container{createDatabase("n8n")},
 				},
 			},
 		},

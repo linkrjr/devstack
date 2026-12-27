@@ -99,6 +99,9 @@ func up(args []string, stdout io.Writer) error {
 			specs[i].Replica = slices.Contains(subs["replica"], name)
 			specs[i].Host = slices.Contains(subs["host"], name)
 			specs[i].Cache = slices.Contains(subs["cache"], name)
+			if specs[i].Service.Queue != nil && slices.Contains(subs["queue"], name) {
+				specs[i].Queue, specs[i].Workers = true, 1
+			}
 			if specs[i].Service.Cloud != "" {
 				cloud := catalog.CloudNames()[0]
 				for _, c := range catalog.CloudNames() {
@@ -122,7 +125,7 @@ func up(args []string, stdout io.Writer) error {
 	if err := useRunningOllama(dir, file, specs); err != nil {
 		return err
 	}
-	if err := useLGTM(dir, specs); err != nil {
+	if err := useReceivers(dir, specs); err != nil {
 		return err
 	}
 	if err := expose(specs, dir); err != nil {
@@ -131,7 +134,7 @@ func up(args []string, stdout io.Writer) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	existed, err := liteLLMExists(ctx, dir)
+	existed, err := createdServiceExists(ctx, dir)
 	if err != nil {
 		return err
 	}
@@ -145,8 +148,13 @@ func up(args []string, stdout io.Writer) error {
 	if err := syncLiteLLM(ctx, dir, specs, stdout); err != nil {
 		return err
 	}
-	// A litellm that existed before this up is what it was created as; one this up
-	// creates is what the stack and file say.
+	// Then n8n gets credentials for the services that run now, whether or not
+	// this up started n8n.
+	if err := syncN8N(ctx, dir, file, stdout); err != nil {
+		return err
+	}
+	// A litellm or n8n that existed before this up is what it was created as; one
+	// this up creates is what the stack and file say.
 	var recorded map[string]stack.Settings
 	if existed {
 		if recorded, err = settingsOf(ctx, dir); err != nil {
@@ -204,34 +212,39 @@ func useRunningOllama(dir string, file *config.File, specs []config.Resolved) er
 	return nil
 }
 
-// useLGTM makes each service of specs that sends traces (litellm) send them
-// when the service they go to (lgtm) is among specs or already runs.
-func useLGTM(dir string, specs []config.Resolved) error {
-	var sending []int
-	for i, sp := range specs {
-		if sp.Service.Traces != nil {
-			sending = append(sending, i)
-		}
-	}
-	if len(sending) == 0 {
-		return nil
-	}
+// useReceivers makes each service of specs that sends something to another
+// service (litellm's traces to lgtm, n8n's email to mailpit) send it when that
+// service is among specs or already runs.
+func useReceivers(dir string, specs []config.Resolved) error {
 	var running map[string]string
-	for _, i := range sending {
-		to := specs[i].Service.Traces.Service
-		if slices.ContainsFunc(specs, func(o config.Resolved) bool { return o.Service.Name == to }) {
-			specs[i].Traces = true
-			continue
+	inStack := func(name string) (bool, error) {
+		if slices.ContainsFunc(specs, func(o config.Resolved) bool { return o.Service.Name == name }) {
+			return true, nil
 		}
 		if running == nil {
 			cs, err := containers(context.Background(), dir)
 			if err != nil {
-				return err
+				return false, err
 			}
 			running = serviceStates(cs)
 		}
-		if st, ok := running[to]; ok && st != "stopped" {
-			specs[i].Traces = true
+		st, ok := running[name]
+		return ok && st != "stopped", nil
+	}
+	for i := range specs {
+		if t := specs[i].Service.Traces; t != nil {
+			on, err := inStack(t.Service)
+			if err != nil {
+				return err
+			}
+			specs[i].Traces = on
+		}
+		if m := specs[i].Service.Mail; m != nil {
+			on, err := inStack(m.Service)
+			if err != nil {
+				return err
+			}
+			specs[i].Mail = on
 		}
 	}
 	return nil
@@ -249,15 +262,18 @@ func setRouted(specs, stackSpecs []config.Resolved, recorded map[string]stack.Se
 	}
 }
 
-// liteLLMExists reports whether the project has a litellm container, in any
-// state: up starts it as it was created, not as the stack and file say now.
-func liteLLMExists(ctx context.Context, dir string) (bool, error) {
+// createdServiceExists reports whether the project has a litellm or n8n
+// container, in any state: up starts them as they were created, not as the
+// stack and file say now.
+func createdServiceExists(ctx context.Context, dir string) (bool, error) {
 	cs, err := containers(ctx, dir)
 	if err != nil {
 		return false, err
 	}
-	_, exists := serviceStates(cs)["litellm"]
-	return exists, nil
+	states := serviceStates(cs)
+	_, litellm := states["litellm"]
+	_, n8n := states["n8n"]
+	return litellm || n8n, nil
 }
 
 // useRunningDatabases makes each database service that is in specs only
