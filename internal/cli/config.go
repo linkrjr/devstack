@@ -9,8 +9,10 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
+	"github.com/linkrjr/infrastructure/internal/catalog"
 	"github.com/linkrjr/infrastructure/internal/config"
 	"github.com/linkrjr/infrastructure/internal/stack"
 )
@@ -89,7 +91,7 @@ func configCreate(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var included []string
+	var included, notes []string
 	for i := range specs {
 		sp := &specs[i]
 		if st, ok := recorded[sp.Service.Name]; ok {
@@ -101,6 +103,11 @@ func configCreate(args []string, stdout io.Writer) error {
 				sp.Database = st.Database
 			}
 			useRecordedOptions(sp, recorded)
+			if st.PasswordSet && !slices.ContainsFunc(sp.Service.Credentials, func(c catalog.Credential) bool {
+				return c.Name == "password" && sp.Values.Cred["password"] != c.Value
+			}) {
+				notes = append(notes, "n8n: its owner password is not recorded: add it under services.n8n.credentials.password in devstack.yaml, or down and up will reset it to the default")
+			}
 		}
 		sp.Host = onHost[sp.Service.Name]
 		sp.Replica = sp.Service.Replica != nil && hasContainers(cs, []string{sp.Service.Replica.Reader.Name})
@@ -126,5 +133,8 @@ func configCreate(args []string, stdout io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(stdout, "Wrote %s with: %s\n", path, strings.Join(included, ", "))
+	for _, n := range notes {
+		fmt.Fprintln(stdout, n)
+	}
 	return nil
 }

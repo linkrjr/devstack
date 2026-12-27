@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/mail"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -61,6 +62,12 @@ type Override struct {
 	// Cache caches the service's responses in another service; only services
 	// with catalog.Service.Cache support it. A node for the same reason as Replica.
 	Cache yaml.Node `yaml:"cache"`
+	// Queue runs the service with workers, Workers sets how many; only services
+	// with catalog.Service.Queue support them. Nodes for the same reason as Replica.
+	Queue   yaml.Node `yaml:"queue"`
+	Workers yaml.Node `yaml:"workers"`
+	// Workflows is n8n's folder of workflow files, relative to the project folder.
+	Workflows *string `yaml:"workflows"`
 }
 
 // models returns the configured model names and whether the key was written.
@@ -84,6 +91,21 @@ func (o Override) host() (on, set bool, err error) { return boolValue(o.Host) }
 
 // cache is replica for the cache key.
 func (o Override) cache() (on, set bool, err error) { return boolValue(o.Cache) }
+
+// queue is replica for the queue key.
+func (o Override) queue() (on, set bool, err error) { return boolValue(o.Queue) }
+
+// workers returns the configured number of workers and whether the key was
+// written; anything but a whole number from 1 to max is an error.
+func (o Override) workers(limit int) (n int, set bool, err error) {
+	if o.Workers.Kind == 0 {
+		return 0, false, nil
+	}
+	if o.Workers.Tag != "!!int" || o.Workers.Decode(&n) != nil || n < 1 || n > limit {
+		return 0, true, fmt.Errorf("workers must be a whole number from 1 to %d", limit)
+	}
+	return n, true, nil
+}
 
 // multiRegion is replica for the multi_region key.
 func (o Override) multiRegion() (on, set bool, err error) { return boolValue(o.MultiRegion) }
@@ -144,6 +166,22 @@ type Resolved struct {
 	// its data in; empty is the default. Like Replica, Resolve sets it only
 	// for services selected by the config file.
 	Database string
+	// Queue runs the service with Workers workers (see catalog.Service.Queue).
+	// Like Database, Resolve sets them only for services selected by the config
+	// file: queue mode needs the database the file names.
+	Queue   bool
+	Workers int
+	// Mail sends the service's email to another service (see
+	// catalog.Service.Mail). Not a config key: it follows from that service
+	// being in the stack. Callers that start services set it; the stack also
+	// sets it when that service is among those it starts.
+	Mail bool
+	// Workflows is the absolute path of the folder of workflow files to import
+	// (n8n); empty for none. Unlike Database, Resolve sets it for names given
+	// in args too: it is not a startup choice.
+	Workflows string
+	// WorkflowsFolder is that folder as devstack.yaml writes it.
+	WorkflowsFolder string
 }
 
 // SetFloci rebuilds a floci selection for cloud and regions (nil means the
@@ -173,16 +211,34 @@ func (r Resolved) Containers() []catalog.Container {
 	}
 	cs := r.Service.Active(r.Replica)
 	db := r.DatabaseService()
-	if len(db.Env) == 0 && len(db.Setup) == 0 {
+	queue := r.Service.Queue
+	if !r.Queue || queue == nil {
+		queue = nil
+	}
+	mail := r.Mail && r.Service.Mail != nil
+	if len(db.Env) == 0 && len(db.Setup) == 0 && queue == nil && !mail {
 		return cs
 	}
 	first := cs[0]
 	first.Env = append(slices.Clone(first.Env), db.Env...)
+	if mail {
+		first.Env = append(first.Env, r.Service.Mail.Env...)
+	}
 	first.DependsOn = slices.Clone(first.DependsOn)
 	for _, c := range db.Setup {
 		first.DependsOn = append(first.DependsOn, c.Name)
 	}
 	out := append([]catalog.Container{first}, cs[1:]...)
+	if queue != nil {
+		out[0].Env = append(out[0].Env, append(slices.Clone(queue.Env), queue.MainEnv...)...)
+		// Workers share the database and the queue, and wait for the first container.
+		for i := 1; i <= r.Workers; i++ {
+			w := queue.Worker
+			w.Name = queue.WorkerName(i)
+			w.Env = slices.Concat(w.Env, db.Env, queue.Env)
+			out = append(out, w)
+		}
+	}
 	return append(out, db.Setup...)
 }
 
@@ -199,6 +255,12 @@ func (r Resolved) Connection() []catalog.Detail {
 		return r.Service.Host.Connection
 	}
 	details := append(slices.Clone(r.Service.ConnectionDetails(r.Replica)), r.DatabaseService().Connection...)
+	if r.Queue && r.Service.Queue != nil {
+		details = append(details, catalog.Detail{Label: "Mode", Template: fmt.Sprintf("queue mode, %d worker(s)", r.Workers)})
+	}
+	if r.Mail && r.Service.Mail != nil {
+		details = append(details, r.Service.Mail.Connection...)
+	}
 	if r.Cache && r.Service.Cache != nil {
 		details = append(details, r.Service.Cache.Connection...)
 	}
@@ -294,6 +356,15 @@ func Resolve(args []string, f *File) ([]Resolved, error) {
 		if o.Database != nil && fromFile {
 			r.Database = *o.Database
 		}
+		if on, _, _ := o.queue(); on && fromFile && s.Queue != nil { // validated above
+			r.Queue, r.Workers = true, 1
+			if n, set, _ := o.workers(s.Queue.MaxWorkers); set {
+				r.Workers = n
+			}
+		}
+		if o.Workflows != nil && f != nil {
+			r.Workflows, r.WorkflowsFolder = workflowsDir(filepath.Dir(f.path), *o.Workflows), *o.Workflows
+		}
 		r.ModelList, _ = o.modelList(s.Name) // validated above
 		r.Cache, _, _ = o.cache()            // validated above
 		out = append(out, r)
@@ -360,7 +431,7 @@ func (f *File) validate() error {
 	}
 	for _, s := range catalog.All() {
 		if o, ok := f.Services[s.Name]; ok {
-			if err := o.validate(s); err != nil {
+			if err := o.validate(s, filepath.Dir(f.path)); err != nil {
 				return fmt.Errorf("invalid %s: %w", f.path, err)
 			}
 		}
@@ -372,7 +443,7 @@ func (f *File) validate() error {
 // make it fail to start with no hint of the cause.
 var minPasswordLen = map[string]int{"elk": 6, "forgejo": 8, "nocodb": 8}
 
-func (o Override) validate(s catalog.Service) error {
+func (o Override) validate(s catalog.Service, dir string) error {
 	name := s.Name
 	if err := o.validateFloci(s); err != nil {
 		return err
@@ -415,6 +486,12 @@ func (o Override) validate(s catalog.Service) error {
 	} else if err != nil {
 		return fmt.Errorf("%s: cache must be true or false", name)
 	}
+	if err := o.validateQueue(s); err != nil {
+		return err
+	}
+	if err := o.validateWorkflows(s, dir); err != nil {
+		return err
+	}
 	if models, set, err := o.models(); set {
 		switch {
 		case len(s.Models) == 0:
@@ -456,6 +533,11 @@ func (o Override) validate(s catalog.Service) error {
 		if name == "elk" && k == "password" && strings.ContainsFunc(v, unicode.IsSpace) {
 			return fmt.Errorf("%s: credential %q must not contain whitespace", name, k)
 		}
+		if name == "n8n" {
+			if err := validateN8NCredential(k, v); err != nil {
+				return err
+			}
+		}
 		if name == "litellm" && k == "master_key" && !strings.HasPrefix(v, "sk-") {
 			return fmt.Errorf(`litellm: credential "master_key" must start with "sk-"`)
 		}
@@ -464,6 +546,91 @@ func (o Override) validate(s catalog.Service) error {
 		}
 		if name == "mysql" && k == "user" {
 			return fmt.Errorf(`mysql: credential "user" cannot be overridden (the login is always %q); only "password" and "database" can be changed`, d.Cred[k])
+		}
+	}
+	return nil
+}
+
+// validateQueue checks the queue and workers keys.
+func (o Override) validateQueue(s catalog.Service) error {
+	name := s.Name
+	on, queueSet, queueErr := o.queue()
+	_, workersSet, _ := o.workers(1)
+	for key, set := range map[string]bool{"queue": queueSet, "workers": workersSet} {
+		if set && s.Queue == nil {
+			return fmt.Errorf("%s: %s is not supported (only %s)", name, key, servicesWith(func(s catalog.Service) bool { return s.Queue != nil }))
+		}
+	}
+	if s.Queue == nil {
+		return nil
+	}
+	if queueErr != nil {
+		return fmt.Errorf("%s: queue must be true or false", name)
+	}
+	if _, set, err := o.workers(s.Queue.MaxWorkers); set {
+		if err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		if !on {
+			return fmt.Errorf("%s: workers needs queue: true", name)
+		}
+	}
+	if on && (o.Database == nil || *o.Database != "postgres") {
+		return fmt.Errorf("%s: queue mode needs database: postgres", name)
+	}
+	return nil
+}
+
+// workflowsDir is the folder named by the workflows key of a config file in dir.
+func workflowsDir(dir, folder string) string {
+	if filepath.IsAbs(folder) {
+		return folder
+	}
+	return filepath.Join(dir, folder)
+}
+
+// validateWorkflows checks the workflows key: n8n's folder must exist.
+func (o Override) validateWorkflows(s catalog.Service, dir string) error {
+	if o.Workflows == nil {
+		return nil
+	}
+	if s.Name != "n8n" {
+		return fmt.Errorf("%s: workflows is not supported (only n8n)", s.Name)
+	}
+	if strings.TrimSpace(*o.Workflows) == "" {
+		return fmt.Errorf("%s: workflows must not be empty", s.Name)
+	}
+	path := workflowsDir(dir, *o.Workflows)
+	switch info, err := os.Stat(path); {
+	case errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("%s: workflows folder %s does not exist", s.Name, path)
+	case err != nil:
+		return fmt.Errorf("%s: cannot read workflows folder %s: %w", s.Name, path, err)
+	case !info.IsDir():
+		return fmt.Errorf("%s: workflows %s is not a folder", s.Name, path)
+	}
+	return nil
+}
+
+// validateN8NCredential checks n8n's owner login, whose rules n8n enforces
+// itself when it creates the owner.
+func validateN8NCredential(key, v string) error {
+	switch key {
+	case "email":
+		if a, err := mail.ParseAddress(v); err != nil || a.Address != v || a.Name != "" {
+			return fmt.Errorf(`n8n: credential "email" must be an email address`)
+		}
+	case "password":
+		n := utf8.RuneCountInString(v)
+		switch {
+		case n < 8:
+			return fmt.Errorf(`n8n: credential "password" must be at least 8 characters`)
+		case n > 64:
+			return fmt.Errorf(`n8n: credential "password" must be at most 64 characters`)
+		case !strings.ContainsFunc(v, unicode.IsDigit):
+			return fmt.Errorf(`n8n: credential "password" must contain a digit`)
+		case !strings.ContainsFunc(v, unicode.IsUpper):
+			return fmt.Errorf(`n8n: credential "password" must contain an uppercase letter`)
 		}
 	}
 	return nil
@@ -555,6 +722,9 @@ type written struct {
 	Database    string            `yaml:"database,omitempty"`
 	ModelList   []ModelEntry      `yaml:"model_list,omitempty"`
 	Cache       bool              `yaml:"cache,omitempty"`
+	Queue       bool              `yaml:"queue,omitempty"`
+	Workers     int               `yaml:"workers,omitempty"`
+	Workflows   string            `yaml:"workflows,omitempty"`
 }
 
 // Marshal returns the devstack.yaml that starts rs again, in the order
@@ -564,7 +734,13 @@ func Marshal(rs []Resolved) ([]byte, error) {
 	services := &yaml.Node{Kind: yaml.MappingNode}
 	for _, r := range rs {
 		d := r.Service.Defaults()
-		w := written{Replica: r.Replica, Host: r.Host, Models: r.Values.Models, MultiRegion: r.MultiRegion, ModelList: r.ModelList, Cache: r.Cache}
+		w := written{Replica: r.Replica, Host: r.Host, Models: r.Values.Models, MultiRegion: r.MultiRegion, ModelList: r.ModelList, Cache: r.Cache, Workflows: r.WorkflowsFolder}
+		if r.Queue {
+			w.Queue = true
+			if r.Workers != 1 {
+				w.Workers = r.Workers
+			}
+		}
 		if c := r.Service.Cloud; c != "" {
 			if c != catalog.CloudNames()[0] {
 				w.Cloud = c

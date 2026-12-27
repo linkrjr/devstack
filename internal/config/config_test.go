@@ -625,7 +625,7 @@ func TestResolveKeepsServicesNamedOnTheCommandLineInTheirEmbeddedDatabase(t *tes
 
 func TestResolveRejectsInvalidDatabases(t *testing.T) {
 	tests := map[string]string{
-		"services:\n  redis:\n    database: postgres\n": "redis: database is not supported (only keycloak, openfga, nocodb, superset, litellm)",
+		"services:\n  redis:\n    database: postgres\n": "redis: database is not supported (only keycloak, openfga, nocodb, superset, litellm, n8n)",
 		"services:\n  keycloak:\n    database: mysql\n": `keycloak: unknown database "mysql" (valid: h2, postgres)`,
 		"services:\n  openfga:\n    database: \"\"\n":   `openfga: unknown database "" (valid: sqlite, postgres)`,
 	}
@@ -683,5 +683,280 @@ func TestResolveRejectsAnUnknownSupersetDatabase(t *testing.T) {
 	_, err := Resolve(nil, mustLoad(t, "services:\n  superset:\n    database: mysql\n"))
 	if err == nil || !strings.Contains(err.Error(), `superset: unknown database "mysql" (valid: sqlite, postgres)`) {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestResolveRejectsAnN8NPasswordThatBreaksItsRules(t *testing.T) {
+	tests := map[string]string{
+		"Short1":                 "at least 8",
+		strings.Repeat("A1", 33): "at most 64",
+		"nodigitshere-A":         "a digit",
+		"nouppercase-1":          "an uppercase letter",
+	}
+	for pw, want := range tests {
+		_, err := Resolve(nil, mustLoad(t, "services:\n  n8n:\n    credentials:\n      password: "+pw+"\n"))
+		if err == nil || !strings.Contains(err.Error(), "n8n: credential \"password\"") || !strings.Contains(err.Error(), want) {
+			t.Errorf("password %q: err = %v, want it to name %q", pw, err, want)
+		}
+	}
+}
+
+func TestResolveAcceptsAnN8NPasswordOfEightToSixtyFourCharsWithADigitAndAnUppercaseLetter(t *testing.T) {
+	for _, pw := range []string{"Abcdefg1", strings.Repeat("A1", 32)} {
+		if _, err := Resolve(nil, mustLoad(t, "services:\n  n8n:\n    credentials:\n      password: "+pw+"\n")); err != nil {
+			t.Errorf("password %q: %v", pw, err)
+		}
+	}
+}
+
+func TestResolveRejectsAnN8NEmailThatIsNotAnEmailAddress(t *testing.T) {
+	for _, email := range []string{"admin", "admin@", "a b@example.com", "Me <me@example.com>"} {
+		_, err := Resolve(nil, mustLoad(t, "services:\n  n8n:\n    credentials:\n      email: \""+email+"\"\n"))
+		if err == nil || !strings.Contains(err.Error(), `n8n: credential "email" must be an email address`) {
+			t.Errorf("email %q: err = %v", email, err)
+		}
+	}
+	if _, err := Resolve(nil, mustLoad(t, "services:\n  n8n:\n    credentials:\n      email: me@example.com\n")); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestResolveAddsPostgresForN8NKeepingItsDataThereAndNotWhenNamedOnTheCommandLine(t *testing.T) {
+	f := mustLoad(t, "services:\n  n8n:\n    database: postgres\n")
+	got, err := Resolve(nil, f)
+	if err != nil || !reflect.DeepEqual(names(got), []string{"postgres", "n8n"}) || got[1].Database != "postgres" {
+		t.Fatalf("Resolve = %v, %v", names(got), err)
+	}
+	if cs := got[1].Containers(); len(cs) != 2 || cs[1].Name != "n8n-db" || !slices.Contains(cs[0].DependsOn, "n8n-db") || cs[0].Env[len(cs[0].Env)-1].Key == "" {
+		t.Errorf("containers = %+v", cs)
+	}
+	got, err = Resolve([]string{"n8n"}, f)
+	if err != nil || !reflect.DeepEqual(names(got), []string{"n8n"}) || got[0].Database != "" {
+		t.Errorf("named: Resolve = %v, %v", names(got), err)
+	}
+}
+
+func TestResolveRejectsAnN8NDatabaseThatIsNotSQLiteOrPostgres(t *testing.T) {
+	_, err := Resolve(nil, mustLoad(t, "services:\n  n8n:\n    database: mysql\n"))
+	if err == nil || !strings.Contains(err.Error(), `n8n: unknown database "mysql" (valid: sqlite, postgres)`) {
+		t.Errorf("err = %v", err)
+	}
+}
+
+const n8nQueueYAML = "services:\n  n8n:\n    database: postgres\n    queue: true\n"
+
+func TestResolveStartsN8NInQueueModeWithOneWorkerByDefaultAndTheConfiguredNumber(t *testing.T) {
+	got, err := Resolve(nil, mustLoad(t, n8nQueueYAML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := got[len(got)-1]
+	if n.Service.Name != "n8n" || !n.Queue || n.Workers != 1 {
+		t.Fatalf("n8n = queue %v workers %d", n.Queue, n.Workers)
+	}
+	got, err = Resolve(nil, mustLoad(t, n8nQueueYAML+"    workers: 3\n"))
+	if err != nil || got[len(got)-1].Workers != 3 {
+		t.Fatalf("workers: %v %v", got, err)
+	}
+	for _, r := range got {
+		if r.Service.Name != "n8n" && r.Queue {
+			t.Errorf("%s has queue", r.Service.Name)
+		}
+	}
+}
+
+func TestN8NInQueueModeRunsAWorkerPerWorkerAfterTheMainContainerWithoutRoutes(t *testing.T) {
+	got, _ := Resolve(nil, mustLoad(t, n8nQueueYAML+"    workers: 2\n"))
+	cs := got[len(got)-1].Containers()
+	var names []string
+	for _, c := range cs {
+		names = append(names, c.Name)
+	}
+	if !reflect.DeepEqual(names, []string{"n8n", "n8n-worker-1", "n8n-worker-2", "n8n-db"}) {
+		t.Fatalf("containers = %v", names)
+	}
+	env := func(c catalog.Container) map[string]string {
+		m := map[string]string{}
+		for _, e := range c.Env {
+			m[e.Key] = e.Template
+		}
+		return m
+	}
+	main, w := env(cs[0]), env(cs[1])
+	for _, k := range []string{"EXECUTIONS_MODE", "QUEUE_BULL_REDIS_HOST", "DB_TYPE", "N8N_ENCRYPTION_KEY"} {
+		if main[k] == "" || w[k] != main[k] {
+			t.Errorf("%s: main %q, worker %q", k, main[k], w[k])
+		}
+	}
+	if main["OFFLOAD_MANUAL_EXECUTIONS_TO_WORKERS"] != "true" || w["OFFLOAD_MANUAL_EXECUTIONS_TO_WORKERS"] != "" {
+		t.Errorf("offload: main %q, worker %q", main["OFFLOAD_MANUAL_EXECUTIONS_TO_WORKERS"], w["OFFLOAD_MANUAL_EXECUTIONS_TO_WORKERS"])
+	}
+	if !slices.Equal(cs[1].DependsOn, []string{"n8n"}) || len(cs[1].Routes) != 0 {
+		t.Errorf("worker = %+v", cs[1])
+	}
+}
+
+func TestN8NInQueueModeShowsTheModeAndWorkerCount(t *testing.T) {
+	got, _ := Resolve(nil, mustLoad(t, n8nQueueYAML+"    workers: 2\n"))
+	var found bool
+	for _, d := range got[len(got)-1].Connection() {
+		found = found || d.Template == "queue mode, 2 worker(s)"
+	}
+	if !found {
+		t.Errorf("connection = %+v", got[len(got)-1].Connection())
+	}
+	single, _ := Resolve(nil, mustLoad(t, "services:\n  n8n:\n"))
+	for _, d := range single[0].Connection() {
+		if strings.Contains(d.Template, "queue") {
+			t.Errorf("single n8n shows %+v", d)
+		}
+	}
+}
+
+func TestResolveRejectsInvalidN8NQueueSettings(t *testing.T) {
+	tests := map[string]string{
+		"services:\n  n8n:\n    queue: true\n":                       "n8n: queue mode needs database: postgres",
+		"services:\n  n8n:\n    database: sqlite\n    queue: true\n": "n8n: queue mode needs database: postgres",
+		"services:\n  n8n:\n    queue: maybe\n":                      "n8n: queue must be true or false",
+		"services:\n  n8n:\n    workers: 2\n":                        "n8n: workers needs queue: true",
+		"services:\n  n8n:\n    queue: false\n    workers: 2\n":      "n8n: workers needs queue: true",
+		n8nQueueYAML + "    workers: 0\n":                            "n8n: workers must be a whole number from 1 to 8",
+		n8nQueueYAML + "    workers: 9\n":                            "n8n: workers must be a whole number from 1 to 8",
+		n8nQueueYAML + "    workers: 2.5\n":                          "n8n: workers must be a whole number from 1 to 8",
+		n8nQueueYAML + "    workers: two\n":                          "n8n: workers must be a whole number from 1 to 8",
+		"services:\n  redis:\n    queue: true\n":                     "redis: queue is not supported (only n8n)",
+		"services:\n  redis:\n    workers: 2\n":                      "redis: workers is not supported (only n8n)",
+	}
+	for body, want := range tests {
+		_, err := Resolve(nil, mustLoad(t, body))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: err = %v, want %q", body, err, want)
+		}
+	}
+	for _, ok := range []string{n8nQueueYAML + "    workers: 1\n", n8nQueueYAML + "    workers: 8\n", "services:\n  n8n:\n    queue: false\n"} {
+		if _, err := Resolve(nil, mustLoad(t, ok)); err != nil {
+			t.Errorf("%q: %v", ok, err)
+		}
+	}
+}
+
+func TestResolveDoesNotStartN8NInQueueModeWhenNamedOnTheCommandLine(t *testing.T) {
+	got, err := Resolve([]string{"n8n"}, mustLoad(t, n8nQueueYAML))
+	if err != nil || got[0].Queue || got[0].Workers != 0 || len(got[0].Containers()) != 1 {
+		t.Errorf("Resolve = %+v, %v", got, err)
+	}
+}
+
+// projectWith writes a devstack.yaml with body next to the given folders and
+// loads it.
+func projectWith(t *testing.T, body string, folders ...string) (*File, string) {
+	t.Helper()
+	dir := writeConfig(t, body)
+	for _, f := range folders {
+		if err := os.MkdirAll(filepath.Join(dir, f), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f, dir
+}
+
+func TestResolveGivesN8NTheWorkflowsFolderRelativeToTheProjectFolder(t *testing.T) {
+	f, dir := projectWith(t, "services:\n  n8n:\n    workflows: ./n8n\n", "n8n")
+	got, err := Resolve(nil, f)
+	if err != nil || got[0].Workflows != filepath.Join(dir, "n8n") {
+		t.Fatalf("workflows = %q, %v; want %q", got[0].Workflows, err, filepath.Join(dir, "n8n"))
+	}
+	// Also when n8n is named on the command line: the folder is not a startup choice.
+	got, err = Resolve([]string{"n8n"}, f)
+	if err != nil || got[0].Workflows != filepath.Join(dir, "n8n") {
+		t.Errorf("named: workflows = %q, %v", got[0].Workflows, err)
+	}
+	none, _ := Resolve(nil, mustLoad(t, "services:\n  n8n:\n"))
+	if none[0].Workflows != "" {
+		t.Errorf("workflows = %q without the key", none[0].Workflows)
+	}
+}
+
+func TestResolveRejectsAWorkflowsFolderThatDoesNotExist(t *testing.T) {
+	f, _ := projectWith(t, "services:\n  n8n:\n    workflows: ./nope\n")
+	_, err := Resolve(nil, f)
+	if err == nil || !strings.Contains(err.Error(), "n8n: workflows folder") || !strings.Contains(err.Error(), "nope") || !strings.Contains(err.Error(), "does not exist") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestResolveRejectsAWorkflowsFolderThatIsAFile(t *testing.T) {
+	dir := writeConfig(t, "services:\n  n8n:\n    workflows: ./afile\n")
+	if err := os.WriteFile(filepath.Join(dir, "afile"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Resolve(nil, f); err == nil || !strings.Contains(err.Error(), "is not a folder") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestResolveRejectsWorkflowsOnAnyServiceButN8N(t *testing.T) {
+	f, _ := projectWith(t, "services:\n  redis:\n    workflows: ./n8n\n", "n8n")
+	if _, err := Resolve(nil, f); err == nil || !strings.Contains(err.Error(), "redis: workflows is not supported (only n8n)") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestResolveRejectsAnEmptyWorkflowsFolder(t *testing.T) {
+	_, err := Resolve(nil, mustLoad(t, "services:\n  n8n:\n    workflows: \"\"\n"))
+	if err == nil || !strings.Contains(err.Error(), "n8n: workflows must not be empty") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestMarshalWritesN8NsQueueWorkersAndWorkflowsAndResolvesBackToTheSameSettings(t *testing.T) {
+	dir := writeConfig(t, "services:\n  n8n:\n    database: postgres\n    queue: true\n    workers: 3\n    workflows: ./flows\n    credentials:\n      email: me@example.com\n      password: Secret-pass1\n")
+	if err := os.Mkdir(filepath.Join(dir, "flows"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rs, err := Resolve(nil, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Marshal(rs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "services:\n  postgres:\n  n8n:\n    credentials:\n      email: me@example.com\n      password: Secret-pass1\n    database: postgres\n    queue: true\n    workers: 3\n    workflows: ./flows\n"
+	if string(b) != want {
+		t.Fatalf("Marshal = %q, want %q", b, want)
+	}
+	if err := os.WriteFile(filepath.Join(dir, FileName), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, _ = Load(dir)
+	back, err := Resolve(nil, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := back[len(back)-1]
+	if !n.Queue || n.Workers != 3 || n.Database != "postgres" || n.Values.Cred["email"] != "me@example.com" || n.Workflows != filepath.Join(dir, "flows") {
+		t.Errorf("n8n = %+v", n)
+	}
+}
+
+func TestMarshalLeavesOutQueueAndWorkersForN8NWithoutQueueMode(t *testing.T) {
+	rs, _ := Resolve([]string{"n8n"}, nil)
+	rs[0].Workers = 4 // not in queue mode: ignored
+	b, _ := Marshal(rs)
+	if string(b) != "services:\n  n8n:\n" {
+		t.Errorf("Marshal = %q", b)
 	}
 }
