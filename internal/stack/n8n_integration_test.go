@@ -5,6 +5,7 @@ package stack
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
@@ -165,4 +166,121 @@ func TestN8NEmailArrivesInMailpitWhenMailpitIsInTheStack(t *testing.T) {
 		time.Sleep(time.Second)
 	}
 	t.Error("no email arrived in Mailpit")
+}
+
+// n8nSession logs in to the n8n of project through the proxy on port 80.
+func n8nSession(t *testing.T, project string) *n8nClient {
+	t.Helper()
+	api := n8nAPI{base: "http://127.0.0.1:80", host: "n8n." + project + ".localhost", email: "admin@example.com", password: "Devstack-admin1"}
+	c, err := api.login(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestN8NGetsACredentialForEachRunningServiceThatPassesN8NsTest(t *testing.T) {
+	ctx := context.Background()
+	if err := CheckDocker(ctx); err != nil {
+		t.Skip(err)
+	}
+	const project = "itest-n8n-creds"
+	s := Stack{Name: "devstack-" + project, Host: project, run: execDocker}
+	t.Cleanup(func() { _ = s.Down(ctx, true, io.Discard, io.Discard) })
+	pg, my := spec(t, "postgres"), spec(t, "mysql")
+	pg.Replica, my.Replica = true, true
+	specs := exposed(project, pg, my, spec(t, "mongodb"), spec(t, "redis"), spec(t, "rabbitmq"), spec(t, "mailpit"), spec(t, "kafka"), spec(t, "n8n"))
+	upProject(t, s, specs...)
+
+	cs, err := s.Containers(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings, err := s.Settings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	creds := N8NCredentials(cs, settings, project, 0)
+	var out strings.Builder
+	n8n := specs[len(specs)-1]
+	if err := s.AddN8NCredentials(ctx, n8n, creds, &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"postgres", "postgres (reader)", "mysql", "mysql (reader)", "mongodb", "redis", "rabbitmq", "mailpit", "kafka"} {
+		if !strings.Contains(out.String(), `n8n: added credential "`+name+`"`) {
+			t.Errorf("no line for %q in:\n%s", name, out.String())
+		}
+	}
+	if again := (&strings.Builder{}); true {
+		if err := s.AddN8NCredentials(ctx, n8n, creds, again); err != nil || again.String() != "" {
+			t.Errorf("a second run: %v %q", err, again.String())
+		}
+	}
+
+	testN8NCredentials(t, project)
+}
+
+// testN8NCredentials runs n8n's own "Test" on every credential the n8n of project has.
+func testN8NCredentials(t *testing.T, project string) {
+	t.Helper()
+	ctx := context.Background()
+	c := n8nSession(t, project)
+	body, _, err := c.do(ctx, http.MethodGet, "/rest/credentials", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var list struct {
+		Data []struct{ ID, Name, Type string }
+	}
+	if err := json.Unmarshal(body, &list); err != nil {
+		t.Fatal(err)
+	}
+	for _, cr := range list.Data {
+		body, _, err := c.do(ctx, http.MethodGet, "/rest/credentials/"+cr.ID+"?includeData=true", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var one struct{ Data struct{ Data map[string]any } }
+		if err := json.Unmarshal(body, &one); err != nil {
+			t.Fatal(err)
+		}
+		res, _, err := c.do(ctx, http.MethodPost, "/rest/credentials/test",
+			map[string]any{"credentials": map[string]any{"id": cr.ID, "name": cr.Name, "type": cr.Type, "data": one.Data.Data}})
+		t.Logf("%s (%s): %s %v", cr.Name, cr.Type, res, err)
+		if err == nil && !strings.Contains(string(res), `"status":"OK"`) && !strings.Contains(string(res), "no test") {
+			t.Errorf("%s: test answered %s", cr.Name, res)
+		}
+	}
+}
+
+func TestN8NCredentialsForOllamaAndLiteLLMPassN8NsTest(t *testing.T) {
+	ctx := context.Background()
+	if err := CheckDocker(ctx); err != nil {
+		t.Skip(err)
+	}
+	const project = "itest-n8n-ai"
+	s := Stack{Name: "devstack-" + project, Host: project, run: execDocker}
+	t.Cleanup(func() { _ = s.Down(ctx, true, io.Discard, io.Discard) })
+	ollama := spec(t, "ollama")
+	ollama.Values.Models = nil
+	specs := exposed(project, ollama, spec(t, "litellm"), spec(t, "n8n"))
+	upProject(t, s, specs...)
+	cs, err := s.Containers(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings, err := s.Settings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	if err := s.AddN8NCredentials(ctx, specs[len(specs)-1], N8NCredentials(cs, settings, project, 0), &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"ollama", "litellm"} {
+		if !strings.Contains(out.String(), `n8n: added credential "`+name+`"`) {
+			t.Errorf("no line for %q in:\n%s", name, out.String())
+		}
+	}
+	testN8NCredentials(t, project)
 }
