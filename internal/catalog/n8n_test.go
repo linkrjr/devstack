@@ -116,3 +116,30 @@ func TestN8NKeepsItsDataInAVolume(t *testing.T) {
 		t.Errorf("volume = %q", v)
 	}
 }
+
+func TestN8NKeepsItsDataInSQLiteOrThePostgresDatabaseNamedN8N(t *testing.T) {
+	s := byName(t, "n8n")
+	if len(s.Databases) != 2 || s.Databases[0].Name != "sqlite" || s.Databases[0].Label != "use the internal SQLite database" || s.Databases[0].Service != "" {
+		t.Fatalf("databases = %+v", s.Databases)
+	}
+	pg, ok := s.Database("postgres")
+	if !ok || pg.Service != "postgres" || pg.Label != "use the PostgreSQL database" {
+		t.Fatalf("postgres = %+v", pg)
+	}
+	if len(pg.Setup) != 1 || pg.Setup[0].Name != "n8n-db" {
+		t.Errorf("setup = %+v", pg.Setup)
+	}
+	v := Values{DB: map[string]string{"host": "postgres", "port": "5432", "user": "u", "password": "p", "database": "postgres"}}
+	got := map[string]string{}
+	for _, e := range pg.Env {
+		got[e.Key], _ = Render(e.Template, v)
+	}
+	for k, want := range map[string]string{
+		"DB_TYPE": "postgresdb", "DB_POSTGRESDB_HOST": "postgres", "DB_POSTGRESDB_PORT": "5432",
+		"DB_POSTGRESDB_DATABASE": "n8n", "DB_POSTGRESDB_USER": "u", "DB_POSTGRESDB_PASSWORD": "p",
+	} {
+		if got[k] != want {
+			t.Errorf("%s = %q, want %q", k, got[k], want)
+		}
+	}
+}

@@ -66,3 +66,26 @@ func TestNotHealthyHintsAtALongerTimeoutForN8NsFirstStart(t *testing.T) {
 		}
 	}
 }
+
+func TestDefinitionPointsN8NAtTheN8NDatabaseOnPostgresAfterCreatingIt(t *testing.T) {
+	pg := spec(t, "postgres")
+	pg.Values.Cred["password"] = "p@ss"
+	sp := n8nSpec(t)
+	sp.Database = "postgres"
+	f := definition(t, "p", pg, sp)
+	n := f.Services["n8n"]
+	for k, want := range map[string]string{
+		"DB_TYPE": "postgresdb", "DB_POSTGRESDB_HOST": "postgres", "DB_POSTGRESDB_PORT": "5432",
+		"DB_POSTGRESDB_DATABASE": "n8n", "DB_POSTGRESDB_USER": "postgres", "DB_POSTGRESDB_PASSWORD": "p@ss",
+	} {
+		if n.Environment[k] != want {
+			t.Errorf("%s = %q, want %q", k, n.Environment[k], want)
+		}
+	}
+	if n.DependsOn["n8n-db"].Condition != "service_completed_successfully" {
+		t.Errorf("depends_on = %v", n.DependsOn)
+	}
+	if db := f.Services["n8n-db"]; db.Image != "postgres:18" {
+		t.Errorf("n8n-db = %+v", db)
+	}
+}

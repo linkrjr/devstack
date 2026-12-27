@@ -75,3 +75,34 @@ func TestN8NOwnerLogsInAndTheLoginFollowsTheCredentialsAcrossDownAndUp(t *testin
 		t.Error("the old login still works")
 	}
 }
+
+func TestN8NKeepsItsDataInTheN8NDatabaseOnPostgresAcrossDownAndUp(t *testing.T) {
+	ctx := context.Background()
+	if err := CheckDocker(ctx); err != nil {
+		t.Skip(err)
+	}
+	const project = "itest-n8n-pg"
+	s := Stack{Name: "devstack-" + project, Host: project, run: execDocker}
+	t.Cleanup(func() { _ = s.Down(ctx, true, io.Discard, io.Discard) })
+	specs := func() []config.Resolved {
+		n8n := spec(t, "n8n")
+		n8n.Database = "postgres"
+		return exposed(project, spec(t, "postgres"), n8n)
+	}
+	upProject(t, s, specs()...)
+	if code := n8nLogin(t, project, "admin@example.com", "Devstack-admin1"); code != http.StatusOK {
+		t.Fatalf("login answered %d", code)
+	}
+	var out bytes.Buffer
+	query := `select count(*) from information_schema.tables where table_name = 'user'`
+	if err := s.Compose(ctx, nil, &out, &out, "exec", "-T", "postgres", "psql", "-U", "postgres", "-d", "n8n", "-tAc", query); err != nil || strings.TrimSpace(out.String()) != "1" {
+		t.Errorf("n8n tables in postgres: %q, %v", out.String(), err)
+	}
+	if err := s.Down(ctx, false, io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	upProject(t, s, specs()...)
+	if code := n8nLogin(t, project, "admin@example.com", "Devstack-admin1"); code != http.StatusOK {
+		t.Errorf("login after down and up answered %d", code)
+	}
+}

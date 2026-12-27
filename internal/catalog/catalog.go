@@ -1225,6 +1225,21 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 				{"N8N_OWNER_EMAIL", "{{.Cred.email}}"},
 				{"N8N_OWNER_PASSWORD", "{{.Cred.password}}"},
 			},
+			Databases: []Database{
+				{Name: "sqlite", Label: "use the internal SQLite database"},
+				{
+					Name: "postgres", Label: "use the PostgreSQL database", Service: "postgres",
+					Env: []EnvVar{
+						{"DB_TYPE", "postgresdb"},
+						{"DB_POSTGRESDB_HOST", "{{.DB.host}}"},
+						{"DB_POSTGRESDB_PORT", "{{.DB.port}}"},
+						{"DB_POSTGRESDB_DATABASE", "n8n"},
+						{"DB_POSTGRESDB_USER", "{{.DB.user}}"},
+						{"DB_POSTGRESDB_PASSWORD", "{{.DB.password}}"},
+					},
+					Setup: []Container{createDatabase("n8n")},
+				},
+			},
 		},
 	}
 }

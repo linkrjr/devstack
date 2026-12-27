@@ -625,7 +625,7 @@ func TestResolveKeepsServicesNamedOnTheCommandLineInTheirEmbeddedDatabase(t *tes
 
 func TestResolveRejectsInvalidDatabases(t *testing.T) {
 	tests := map[string]string{
-		"services:\n  redis:\n    database: postgres\n": "redis: database is not supported (only keycloak, openfga, nocodb, superset, litellm)",
+		"services:\n  redis:\n    database: postgres\n": "redis: database is not supported (only keycloak, openfga, nocodb, superset, litellm, n8n)",
 		"services:\n  keycloak:\n    database: mysql\n": `keycloak: unknown database "mysql" (valid: h2, postgres)`,
 		"services:\n  openfga:\n    database: \"\"\n":   `openfga: unknown database "" (valid: sqlite, postgres)`,
 	}
@@ -718,5 +718,27 @@ func TestResolveRejectsAnN8NEmailThatIsNotAnEmailAddress(t *testing.T) {
 	}
 	if _, err := Resolve(nil, mustLoad(t, "services:\n  n8n:\n    credentials:\n      email: me@example.com\n")); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestResolveAddsPostgresForN8NKeepingItsDataThereAndNotWhenNamedOnTheCommandLine(t *testing.T) {
+	f := mustLoad(t, "services:\n  n8n:\n    database: postgres\n")
+	got, err := Resolve(nil, f)
+	if err != nil || !reflect.DeepEqual(names(got), []string{"postgres", "n8n"}) || got[1].Database != "postgres" {
+		t.Fatalf("Resolve = %v, %v", names(got), err)
+	}
+	if cs := got[1].Containers(); len(cs) != 2 || cs[1].Name != "n8n-db" || !slices.Contains(cs[0].DependsOn, "n8n-db") || cs[0].Env[len(cs[0].Env)-1].Key == "" {
+		t.Errorf("containers = %+v", cs)
+	}
+	got, err = Resolve([]string{"n8n"}, f)
+	if err != nil || !reflect.DeepEqual(names(got), []string{"n8n"}) || got[0].Database != "" {
+		t.Errorf("named: Resolve = %v, %v", names(got), err)
+	}
+}
+
+func TestResolveRejectsAnN8NDatabaseThatIsNotSQLiteOrPostgres(t *testing.T) {
+	_, err := Resolve(nil, mustLoad(t, "services:\n  n8n:\n    database: mysql\n"))
+	if err == nil || !strings.Contains(err.Error(), `n8n: unknown database "mysql" (valid: sqlite, postgres)`) {
+		t.Errorf("err = %v", err)
 	}
 }
