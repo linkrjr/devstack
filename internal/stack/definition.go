@@ -137,7 +137,7 @@ func volumeName(c catalog.Container) string {
 }
 
 func containerService(project string, sp config.Resolved, c catalog.Container, version string, oneShot map[string]bool) (composeService, error) {
-	st := Settings{Version: sp.Version, Ports: sp.Values.Port, Credentials: recordedCredentials(sp), Database: sp.Database, Queue: sp.Queue, Workers: sp.Workers, Workflows: sp.WorkflowsFolder, Cache: sp.Cache, Traces: sp.Traces, Mail: sp.Mail, Routed: sp.Values.Routed}
+	st := Settings{Version: sp.Version, Ports: sp.Values.Port, Credentials: recordedCredentials(sp), Database: sp.Database, Queue: sp.Queue, Workers: sp.Workers, Workflows: sp.WorkflowsFolder, PasswordSet: ownerPasswordSet(sp), Cache: sp.Cache, Traces: sp.Traces, Mail: sp.Mail, Routed: sp.Values.Routed}
 	if sp.Service.Cloud != "" {
 		st.Cloud, st.Regions, st.MultiRegion = sp.Service.Cloud, sp.Regions, sp.MultiRegion
 	}
@@ -204,6 +204,19 @@ func recordedCredentials(sp config.Resolved) map[string]string {
 	cred := maps.Clone(sp.Values.Cred)
 	delete(cred, "password")
 	return cred
+}
+
+// ownerPasswordSet is whether n8n's owner password is not the catalog default.
+func ownerPasswordSet(sp config.Resolved) bool {
+	if sp.Service.Name != "n8n" {
+		return false
+	}
+	for _, c := range sp.Service.Credentials {
+		if c.Name == "password" {
+			return sp.Values.Cred["password"] != c.Value
+		}
+	}
+	return false
 }
 
 // dockerSocket is the Docker socket, at the same path on the host (or VM) and in containers.

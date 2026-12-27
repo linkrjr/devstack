@@ -275,3 +275,29 @@ func TestConfigCreateWritesTheWorkflowsFolderN8NWasStartedWith(t *testing.T) {
 		t.Errorf("file = %q, want %q", got, want)
 	}
 }
+
+func TestConfigCreateNotesThatN8NsOverriddenOwnerPasswordIsNotRecorded(t *testing.T) {
+	dir := inProjectWithContainers(t, healthy("n8n"))
+	withRecorded(t, map[string]stack.Settings{"n8n": {Version: "3.7.6", PasswordSet: true}})
+	code, out, _ := run("config", "create")
+	if code != 0 || !strings.Contains(out, "services.n8n.credentials.password") || !strings.Contains(out, "not recorded") {
+		t.Errorf("code=%d output:\n%s", code, out)
+	}
+	if got, want := readConfig(t, dir), "services:\n  n8n:\n"; got != want {
+		t.Errorf("file = %q, want %q", got, want)
+	}
+}
+
+func TestConfigCreateHasNoPasswordNoteWhenN8NKeepsTheDefaultOrTheExistingFileSuppliesIt(t *testing.T) {
+	inProjectWithContainers(t, healthy("n8n"))
+	withRecorded(t, map[string]stack.Settings{"n8n": {Version: "3.7.6"}})
+	if _, out, _ := run("config", "create"); strings.Contains(out, "password") {
+		t.Errorf("default password: output:\n%s", out)
+	}
+	dir := inProjectWithContainers(t, healthy("n8n"))
+	writeConfig(t, dir, "services:\n  n8n:\n    credentials:\n      password: Secret-pass1\n")
+	withRecorded(t, map[string]stack.Settings{"n8n": {Version: "3.7.6", PasswordSet: true}})
+	if _, out, _ := run("config", "create", "--force"); strings.Contains(out, "not recorded") {
+		t.Errorf("password from the file: output:\n%s", out)
+	}
+}

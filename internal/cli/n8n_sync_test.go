@@ -228,3 +228,15 @@ func TestUpExitsWithAnErrorWhenAWorkflowFileCannotBeImported(t *testing.T) {
 		t.Errorf("code=%d stdout=%q stderr=%q", code, out, errOut)
 	}
 }
+
+func TestUpPrefixesEveryWorkflowErrorLineWithDevstack(t *testing.T) {
+	projectWithWorkflows(t)
+	withContainers(healthy("n8n"), healthy("redis"))
+	withRecorded(t, map[string]stack.Settings{})
+	withN8NSync(t, nil)
+	withN8NImport(t, errors.New("n8n: cannot import workflow file a.json: bad\nn8n: cannot import workflow file b.json: worse"))
+	_, _, errOut := run("up", "redis")
+	if want := "devstack: n8n: cannot import workflow file a.json: bad\ndevstack: n8n: cannot import workflow file b.json: worse\n"; !strings.Contains(errOut, want) {
+		t.Errorf("stderr = %q, want it to contain %q", errOut, want)
+	}
+}

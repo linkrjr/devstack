@@ -2,8 +2,10 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"io"
 	"maps"
+	"strings"
 
 	"github.com/linkrjr/infrastructure/internal/config"
 	"github.com/linkrjr/infrastructure/internal/stack"
@@ -58,7 +60,11 @@ func syncN8N(ctx context.Context, dir string, file *config.File, progress io.Wri
 	if n8n.Workflows == "" {
 		return nil
 	}
-	return importN8NWorkflows(ctx, dir, n8n, progress)
+	if err := importN8NWorkflows(ctx, dir, n8n, progress); err != nil {
+		// One line per workflow file that failed; each gets the prefix.
+		return errors.New(strings.ReplaceAll(err.Error(), "\n", "\ndevstack: "))
+	}
+	return nil
 }
 
 // runningN8N is the n8n of the project as it was created, exposed.

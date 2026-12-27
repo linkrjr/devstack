@@ -35,6 +35,9 @@ type Settings struct {
 	// Workflows is config.Resolved.WorkflowsFolder: the folder as devstack.yaml
 	// wrote it, so `config create` can write it back.
 	Workflows string `json:"workflows,omitempty"`
+	// PasswordSet is whether n8n's owner password is not the default one. The
+	// password itself is never recorded (n8n gets only its hash).
+	PasswordSet bool `json:"password_set,omitempty"`
 	// Mail is config.Resolved.Mail.
 	Mail bool `json:"mail,omitempty"`
 	// Routed is the model names litellm was created routing (Values.Routed);
