@@ -99,6 +99,9 @@ func up(args []string, stdout io.Writer) error {
 			specs[i].Replica = slices.Contains(subs["replica"], name)
 			specs[i].Host = slices.Contains(subs["host"], name)
 			specs[i].Cache = slices.Contains(subs["cache"], name)
+			if specs[i].Service.Queue != nil && slices.Contains(subs["queue"], name) {
+				specs[i].Queue, specs[i].Workers = true, 1
+			}
 			if specs[i].Service.Cloud != "" {
 				cloud := catalog.CloudNames()[0]
 				for _, c := range catalog.CloudNames() {

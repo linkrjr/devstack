@@ -19,6 +19,9 @@ import (
 type Service struct {
 	Name        string
 	Description string
+	// Group, when set, lists the service under that heading in the checklist
+	// instead of among the plain services.
+	Group       string
 	Version     string
 	Credentials []Credential
 	Containers  []Container
@@ -73,6 +76,10 @@ type MailMode struct {
 // QueueMode describes a service's optional queue mode: the first container
 // serves and queues work, and one or more worker containers run it.
 type QueueMode struct {
+	// Label is the checklist's sub-option text.
+	Label string
+	// Database is the service's Databases entry that queue mode needs.
+	Database string
 	// Service names the catalog service that holds the job queue; it must be
 	// running or be started with the service.
 	Service string
@@ -1235,6 +1242,7 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 		},
 		{
 			Name:        "n8n",
+			Group:       "AI Agents",
 			Description: "n8n workflow automation: webhooks, schedules and AI agents with a visual editor",
 			Version:     "3.7.6",
 			Credentials: []Credential{{"email", "admin@example.com"}, {"password", "Devstack-admin1"}},
@@ -1282,6 +1290,7 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 				Connection: []Detail{{"Email", "sent to Mailpit"}},
 			},
 			Queue: &QueueMode{
+				Label: "queue mode with Redis workers", Database: "postgres",
 				Service: "redis", MaxWorkers: 8,
 				Env: []EnvVar{
 					{"EXECUTIONS_MODE", "queue"},

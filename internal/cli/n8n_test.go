@@ -189,3 +189,33 @@ func TestStatusShowsTheEmailLineOfAnN8NCreatedWithMailpitOnly(t *testing.T) {
 		t.Errorf("status = %q: n8n was created without mailpit", out)
 	}
 }
+
+func TestUpFromTheChecklistWithQueueModeTickedStartsN8NInQueueModeWithOneWorker(t *testing.T) {
+	call := inProject(t, "")
+	chooseServices = func(io.Writer, map[string]bool) ([]string, map[string][]string, error) {
+		return []string{"postgres", "redis", "n8n"}, map[string][]string{"database:postgres": {"n8n"}, "queue": {"n8n"}}, nil
+	}
+	code, out, errOut := run("up")
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	n := n8nOf(t, call)
+	if !n.Queue || n.Workers != 1 || n.Database != "postgres" || strings.Join(call.names, ",") != "postgres,redis,n8n" {
+		t.Errorf("started %v: queue=%v workers=%d database=%q", call.names, n.Queue, n.Workers, n.Database)
+	}
+	if !strings.Contains(out, "queue mode, 1 worker(s)") {
+		t.Errorf("output:\n%s", out)
+	}
+}
+
+func TestUpFromTheChecklistWithoutQueueModeStartsASingleN8NOnSQLite(t *testing.T) {
+	call := inProject(t, "")
+	chooseServices = func(io.Writer, map[string]bool) ([]string, map[string][]string, error) {
+		return []string{"n8n"}, map[string][]string{"database:sqlite": {"n8n"}}, nil
+	}
+	_, out, _ := run("up")
+	n := n8nOf(t, call)
+	if n.Queue || n.Workers != 0 || n.Database != "sqlite" || strings.Contains(out, "queue mode") {
+		t.Errorf("queue=%v workers=%d database=%q output:\n%s", n.Queue, n.Workers, n.Database, out)
+	}
+}
