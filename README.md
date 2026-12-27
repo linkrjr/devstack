@@ -56,13 +56,15 @@ Every error exits with status 1 and a `devstack:` message.
 2. Otherwise, services listed in `devstack.yaml` in the current folder. The file is not searched for in parent folders.
 3. Otherwise, an interactive checklist. Up and down arrows move, space toggles, enter confirms, and Esc or Ctrl-C cancels. Confirming with nothing checked starts nothing. The checklist needs a terminal on stdin.
 
-   Checking `postgres` or `mysql` shows an indented `setup read-write replication` row right under it. The row is a cursor stop, and space ticks it. Checking `ollama` shows `use Ollama running on the host` (see [Ollama on the host](#ollama-on-the-host)). Checking `floci` shows `(x) AWS`, `( ) GCP` and `( ) Azure`, of which exactly one is picked (AWS at first, space picks another), and `[ ] run two regions` (see [Cloud emulator: floci](#cloud-emulator-floci)). Checking `keycloak`, `openfga`, `nocodb` or `superset` shows a choice between its own store (picked at first) and `( ) use the PostgreSQL database`; picking PostgreSQL also checks `postgres`, without replication, unless it is checked already or the project already runs it (see [Service databases](#service-databases)). Checking `litellm` shows the same database choice (`(x) no database` at first) and `[ ] cache responses in Redis`; ticking the cache row also checks `redis`, unless it is checked already or the project already runs it (see [LiteLLM](#litellm)). Unchecking the service hides the rows and clears the ticks. Ticked rows apply as soon as you confirm, with no further questions.
+   Checking `postgres` or `mysql` shows an indented `setup read-write replication` row right under it. The row is a cursor stop, and space ticks it. Checking `ollama` shows `use Ollama running on the host` (see [Ollama on the host](#ollama-on-the-host)). Checking `floci` shows `(x) AWS`, `( ) GCP` and `( ) Azure`, of which exactly one is picked (AWS at first, space picks another), and `[ ] run two regions` (see [Cloud emulator: floci](#cloud-emulator-floci)). Checking `keycloak`, `openfga`, `nocodb` or `superset` shows a choice between its own store (picked at first) and `( ) use the PostgreSQL database`; picking PostgreSQL also checks `postgres`, without replication, unless it is checked already or the project already runs it (see [Service databases](#service-databases)). Checking `litellm` shows the same database choice (`(x) no database` at first) and `[ ] cache responses in Redis`; ticking the cache row also checks `redis`, unless it is checked already or the project already runs it (see [LiteLLM](#litellm)). Checking `n8n` shows `(x) use the internal SQLite database` (at first) and `( ) use the PostgreSQL database`, of which exactly one is picked, and `[ ] queue mode with Redis workers`. Picking PostgreSQL checks `postgres`, as for the services above; ticking the queue row also picks PostgreSQL and checks `postgres` and `redis`, unless they are checked already or the project already runs them (see [n8n](#n8n)). Unchecking the service hides the rows and clears the ticks. Ticked rows apply as soon as you confirm, with no further questions.
+
+   `n8n` is not in the flat list. It is under a collapsible `▸ AI Agents` row, after the other services. The row starts closed; right arrow or space opens it (`▾ AI Agents`, with `n8n` indented under it), and left arrow closes it. The row itself is never ticked. While it is closed it shows the number of ticked services inside, as `▸ AI Agents (1 selected)`, and up and down arrows skip the hidden rows.
 
 If `devstack.yaml` exists but lists no services, `up` fails instead of showing the checklist.
 
 Unknown service names fail before anything starts. The error lists the unknown names and the valid ones.
 
-`up` runs in this order: check Docker, validate the config and names, check host ports and the proxy, check the host Ollama (if any), build local images, pull missing images, start the services, wait for health, attach the proxy, pull Ollama models, add Superset connections, add LiteLLM models, print connection details.
+`up` runs in this order: check Docker, validate the config and names, check host ports and the proxy, check the host Ollama (if any), build local images, pull missing images, start the services, wait for health, attach the proxy, pull Ollama models, add Superset connections, add LiteLLM models, add n8n credentials, import n8n workflows, print connection details.
 
 - A host port that is already in use, or that two services both want, fails `up` before anything starts. The error names the port, the service and the `devstack.yaml` key to change. The proxy port is checked too, unless the proxy already has it.
 - `up` only reports success once every started service is healthy and every Ollama model is pulled. Image and model pulls do not count toward the timeout. `--timeout` (a Go duration such as `90s` or `5m`) limits the health wait and the host Ollama checks, and defaults to 120s.
@@ -90,13 +92,14 @@ services:
 
 - `services` names catalog services. A service with no settings can be written as `redis:` with nothing after it.
 - Each service accepts `version`, `ports` and `credentials`. Port and credential keys are the names in the table below. Quote versions so YAML reads them as text.
-- `replica` is accepted only by `postgres` and `mysql`, `models` and `host` only by `ollama`, `cloud`, `multi_region` and `regions` only by `floci`, `database` only by `keycloak`, `openfga`, `nocodb`, `superset` and `litellm`, and `cache` and `model_list` only by `litellm`. See [Read replicas](#read-replicas), [Ollama models](#ollama-models), [Ollama on the host](#ollama-on-the-host), [Cloud emulator: floci](#cloud-emulator-floci), [Service databases](#service-databases) and [LiteLLM](#litellm).
+- `replica` is accepted only by `postgres` and `mysql`, `models` and `host` only by `ollama`, `cloud`, `multi_region` and `regions` only by `floci`, `database` only by `keycloak`, `openfga`, `nocodb`, `superset`, `litellm` and `n8n`, `cache` and `model_list` only by `litellm`, and `queue`, `workers` and `workflows` only by `n8n`. See [Read replicas](#read-replicas), [Ollama models](#ollama-models), [Ollama on the host](#ollama-on-the-host), [Cloud emulator: floci](#cloud-emulator-floci), [Service databases](#service-databases), [LiteLLM](#litellm) and [n8n](#n8n).
 - Unknown keys, bad YAML, more than one YAML document, unknown services, unknown port or credential names, empty values, and out-of-range ports (1-65535) fail the command before anything starts.
 - `elk`: the `user` credential cannot be overridden. The `password` must be at least 6 characters and contain no whitespace.
 - `forgejo`: the `password` must be at least 8 characters.
 - `mysql`: the `user` credential is always `root` and cannot be overridden.
 - `nocodb`: the `password` must be at least 8 characters.
 - `litellm`: the `master_key` must start with `sk-`.
+- `n8n`: the `email` must be an email address, and the `password` must be 8 to 64 characters with a digit and an uppercase letter. `database` must be `sqlite` or `postgres`, `workers` a whole number from 1 to 8, and `workflows` an existing folder. See [n8n](#n8n).
 
 ### Saving the running stack
 
@@ -104,19 +107,21 @@ services:
 
 - `version`, `ports` and `credentials` are listed only where they differ from the catalog defaults. A service that uses only defaults is written as `name:`.
 - `replica: true` is set for a service that runs a reader.
-- `database` is set for `keycloak`, `openfga`, `nocodb` and `superset` when they were started with a database other than their own, and for `litellm` when it runs with `postgres`.
+- `database` is set for `keycloak`, `openfga`, `nocodb`, `superset` and `n8n` when they were started with a database other than their own, and for `litellm` when it runs with `postgres`.
+- `n8n` gets `queue: true` when it runs in queue mode, `workers` only when it is not 1, and `workflows` when it imports from a folder.
 - `cache: true` is set for `litellm` when it caches its responses. `model_list` is written as the existing `devstack.yaml` has it, with the entries' `name`, `model`, `api_key_env` and `api_base`; a key value is never written.
 - `floci` gets the `cloud`, `regions` and `multi_region` it was started with, each only where it differs from the default.
 - `models` lists the models the project's Ollama has now. While the `ollama` container is still starting or unhealthy it cannot be asked, so `models` stays as the existing `devstack.yaml` (or the default) has it. A config cannot express an empty list, so an Ollama with no models gets no `models` key, and a later `up` pulls the default model.
 - `host: true` is set for `ollama` when the existing `devstack.yaml` already sets it, there is no `ollama` container, and the host Ollama answers on the `api` port. Its `models` come from the host Ollama. A host Ollama that does not answer is left out of the file.
-- The settings are the ones recorded on the containers when `up` created them, as plain JSON in the `devstack.settings` label of every container, credentials included. Anything that shows container labels (`docker ps --format '{{.Labels}}'`, Portainer, cAdvisor) shows them. The generated `devstack.yaml` holds any non-default password in plain text, so do not commit it blindly. Containers created by an older devstack record none: for those, the overrides in the existing `devstack.yaml` are used.
+- The settings are the ones recorded on the containers when `up` created them, as plain JSON in the `devstack.settings` label of every container, credentials included, except n8n's owner password (see below).
+- n8n's owner password is never recorded, because n8n is given only its bcrypt hash and the plain password must not appear in a container's labels. So when n8n's owner password was overridden, `config create` cannot write it. It still writes the file and exits 0, and prints a note asking you to add `services.n8n.credentials.password` to `devstack.yaml` by hand. A password that an existing `devstack.yaml` already has is kept, with no note. Anything that shows container labels (`docker ps --format '{{.Labels}}'`, Portainer, cAdvisor) shows them. The generated `devstack.yaml` holds any non-default password in plain text, so do not commit it blindly. Containers created by an older devstack record none: for those, the overrides in the existing `devstack.yaml` are used.
 - It fails if `devstack.yaml` exists, unless you pass `--force` (which also replaces a file that fails validation), and it fails without writing a file if no service has a container. It only looks at the current folder.
 
 ### Changing config
 
 Editing `devstack.yaml` does not change containers that are already running, and `up` does not recreate them. After changing ports, version or credentials, run `devstack down` and then `devstack up`.
 
-Credential overrides take effect only when a service's data volume is first created. For a service that already has data, run `devstack down --volumes` and then `devstack up`, or the old credentials stay in the volume. `floci` credentials are only printed for your app to use; the emulators do not check their secrets (see [access control](#cloud-emulator-floci) for what they do check).
+Credential overrides take effect only when a service's data volume is first created. For a service that already has data, run `devstack down --volumes` and then `devstack up`, or the old credentials stay in the volume. The exception is n8n's owner `email` and `password`, which n8n takes from `devstack.yaml` on every start (see [n8n](#n8n)). `floci` credentials are only printed for your app to use; the emulators do not check their secrets (see [access control](#cloud-emulator-floci) for what they do check).
 
 ## Services
 
@@ -142,6 +147,7 @@ Default host ports are published on `127.0.0.1` only. HTTP ports publish no host
 | `superset` | 6.1.0 | none | `superset` | `user`=admin, `password`=admin | yes (SQLite or postgres) |
 | `lgtm` | 0.41.0 | otlp_grpc: 4317, otlp_http: 4318 | `grafana` | `user`=admin, `password`=admin | yes (traces from the last minute or two before `down` can be lost) |
 | `litellm` | v1.113.4 | none | `litellm` | `master_key`=sk-devstack, `user`=admin, `password`=admin (admin UI, with `postgres` only) | no by default (no database); yes with `database: postgres` |
+| `n8n` | 3.7.6 | none | `n8n` | `email`=admin@example.com, `password`=Devstack-admin1 (owner login) | yes (SQLite or postgres) |
 
 - `elk` runs Elasticsearch, Logstash and Kibana as one service. Logstash receives beats on 5044 and sends every event to Elasticsearch (as `elastic`, into the default data stream, for example `logs-generic-default`, which a Kibana data view can find) and to stdout, shown by `devstack logs elk`. A stack started by an older devstack needs `devstack down` and `devstack up` to get the new pipeline.
 - `vault` runs in dev mode with no data volume, so its secrets are lost on `down`.
@@ -160,6 +166,7 @@ Default host ports are published on `127.0.0.1` only. HTTP ports publish no host
   - `env` prints `GRAFANA_URL`, `GRAFANA_ADMIN`, `GRAFANA_ADMIN_PASSWORD`, `OTEL_EXPORTER_OTLP_ENDPOINT` (`http://localhost:<otlp_http>`) and `OTEL_EXPORTER_OTLP_PROTOCOL` (`http/protobuf`).
   - Telemetry, dashboards and Grafana users live in the `lgtm-data` volume: they survive `down` and are removed by `down --volumes`. Traces sent within roughly the last minute or two before `devstack down` can be lost, because Tempo does not flush recent traces when it stops. Logs, metrics, dashboards and users survive.
 - `litellm` runs the LiteLLM AI gateway as one OpenAI-compatible API for Ollama and cloud models. It has its own section, [LiteLLM](#litellm).
+- `n8n` runs the n8n workflow automation editor as one container. It has its own section, [n8n](#n8n).
 
 ### Local images
 
@@ -262,7 +269,7 @@ services:
 
 ## Service databases
 
-`keycloak`, `openfga`, `nocodb` and `superset` keep their data in their own store by default: H2 (in the `keycloak-data` volume) for `keycloak`, and SQLite (in the `openfga-data`, `nocodb-data` and `superset-data` volumes) for the others. The `database` key keeps it in the project's `postgres` instead:
+`keycloak`, `openfga`, `nocodb`, `superset` and `n8n` keep their data in their own store by default: H2 (in the `keycloak-data` volume) for `keycloak`, and SQLite (in the `openfga-data`, `nocodb-data`, `superset-data` and `n8n-data` volumes) for the others. The `database` key keeps it in the project's `postgres` instead:
 
 ```yaml
 services:
@@ -274,12 +281,14 @@ services:
     database: postgres   # or sqlite
   superset:
     database: postgres   # or sqlite
+  n8n:
+    database: postgres   # or sqlite
   litellm:
     database: postgres   # or none
 ```
 
 - `postgres` is added to the stack when it is not listed. Added this way it runs a single node with the defaults, or, when the project already runs it, as it was started (with its reader if it replicates). A `postgres` you list yourself runs as you configure it.
-- Each service gets its own database (`keycloak`, `openfga`, `nocodb`, `superset`) on the writer, owned by the postgres `user`. A one-shot `<service>-db` container creates it if missing before the service starts, and then `openfga-migrate` or `superset-init` runs its migrations. They exit when done; `status` ignores them once they succeed, and `devstack logs <service>` includes them.
+- Each service gets its own database (`keycloak`, `openfga`, `nocodb`, `superset`, `n8n`) on the writer, owned by the postgres `user`. A one-shot `<service>-db` container creates it if missing before the service starts, and then `openfga-migrate` or `superset-init` runs its migrations. n8n runs its own migrations in its main container, so it has no migration container. They exit when done; `status` ignores them once they succeed, and `devstack logs <service>` includes them.
 - Like `replica`, `database` applies only when `up` runs without names: `devstack up keycloak` uses H2. The checklist offers it as a choice under each service.
 - Changing `database` for a running service takes effect only after `devstack down` and `devstack up`. Data is not moved between stores.
 - `status` and `env` show the database a running service was started with, read from its containers' recorded settings, even when `devstack.yaml` says otherwise.
@@ -400,6 +409,43 @@ When an `up` ends with LiteLLM running in postgres mode and the project's Ollama
 The routes, cache and traces are written when the container is created. `up` never recreates a running LiteLLM, so after changing `devstack.yaml` or the stack, run `devstack down` and then `devstack up`. The first start can be slow while LiteLLM creates its tables. If it is not healthy in time, `up` suggests a longer `--timeout`.
 
 `devstack config create` writes `database: postgres` and `cache: true` for LiteLLM when it runs with them, and its `model_list` entries as `devstack.yaml` has them.
+
+## n8n
+
+`n8n` runs the [n8n](https://n8n.io) workflow automation editor (image `docker.n8n.io/n8nio/n8n:3.7.6`) as one container. It is served only through the proxy, at `http://n8n.<project>.localhost` (plus the proxy port when it is not 80), with no host port. `up` waits until n8n's readiness endpoint answers. Its telemetry, diagnostics, version notifications and personalization are turned off.
+
+```yaml
+services:
+  n8n:
+    database: postgres          # sqlite (default) or postgres
+    queue: true                 # default false: queue mode, needs database: postgres
+    workers: 2                  # 1 to 8, default 1: needs queue: true
+    workflows: n8n-workflows    # folder of workflow .json files, relative to the project folder
+    credentials:
+      email: me@example.com     # default admin@example.com
+      password: Myp4ssword      # default Devstack-admin1
+```
+
+- **Owner login.** `email` and `password` are the owner account. On a fresh stack the editor shows a login page, not the owner setup screen. The password must be 8 to 64 characters, with a digit and an uppercase letter, and the email must be an email address; otherwise config validation fails before anything starts, naming the rule. n8n is given only the password's bcrypt hash, so the plain password does not appear in the container's environment or labels.
+- **Owner login applied on every start.** n8n takes the owner email and password from `devstack.yaml` each time its container starts. So after changing them, `devstack down` and `devstack up` (data volume kept) log in with the new ones and the old ones fail. Unlike other credential overrides, this does not need `devstack down --volumes`.
+- **URLs.** The editor links, OAuth callback URLs and webhook URLs use `http://n8n.<project>.localhost`. `up` and `status` print the editor URL, the webhook base URL (`http://n8n.<project>.localhost/webhook`) and the owner login. A webhook path `<path>` of an active workflow is `$N8N_WEBHOOK_URL/<path>`, also from a container on the stack network.
+- **Database.** By default n8n keeps its workflows, credentials and execution history in SQLite, in the `n8n-data` volume. They survive `down` and are deleted by `down --volumes`. With `database: postgres`, they are kept in the `n8n` database of the project's `postgres`, which is created when missing. `postgres` is added to the stack when it is not listed. devstack fixes n8n's encryption key, so credentials saved in n8n still work after `down` and `up`, with either database. `devstack up n8n` with names uses SQLite, as for the other database services.
+- **Queue mode.** `queue: true` runs n8n as the main container plus `workers` worker containers (`n8n-worker-1` and so on), all on the project's `postgres` and `redis`. Runs started in the editor are executed by a worker too. `up` fails before anything starts when `redis` is neither in the stack nor running, naming `redis` and the `queue` key. `devstack status` lists the workers with their state, and `devstack logs n8n` shows the main container and every worker. `up` and `status` print `queue mode, <n> worker(s)`. Like `database`, `queue` and `workers` apply only when `up` runs without names; the checklist's queue row turns queue mode on with one worker (see [Choosing services for `up`](#choosing-services-for-up)).
+- **Email.** When `mailpit` is in the stack at the time n8n's container is created, n8n sends its own email (user invitations, password resets) through Mailpit's SMTP port, so it arrives in Mailpit, and `up` and `status` say that email goes to Mailpit. Without `mailpit`, n8n's email sending is off, and an invitation still works through the copy-link option. Like the other settings of the container, this is fixed at creation.
+- **Pre-created credentials.** Each `up` that ends with n8n running adds a credential to n8n for each of these services running in the project, named after the service. The credentials use the stack-network hostnames and ports and the configured credentials.
+  - `postgres` and `postgres (reader)` (with `replica`), `mysql` and `mysql (reader)`, `redis`, `mongodb`, `rabbitmq`, `kafka`, `mailpit` (SMTP).
+  - `ollama` points at the container, or at `http://host.docker.internal:<api port>` when Ollama runs on the host (`host: true`).
+  - `litellm` is an OpenAI credential with base URL `http://litellm.<project>.localhost/v1` and the master key as its key.
+  - A credential is added only when n8n has no credential with that name and type. devstack never edits or deletes an n8n credential, including ones you changed or ones for services no longer in the stack. This runs whether or not that `up` started n8n, so `devstack up postgres` after n8n adds the `postgres` credential then. Each credential added prints `n8n: added credential "<name>"`.
+  - If a credential cannot be added, `up` exits 1 naming the credential and the reason. The containers keep running, and a later `up` tries again.
+- **Workflow import.** `workflows` names a folder relative to the project folder; it must exist, and `workflows` on another service fails config validation. Each `up` that ends with n8n running imports each `.json` file directly in that folder (subfolders are skipped) whose workflow n8n does not have yet, and prints `n8n: imported workflow "<name>"` for each.
+  - A workflow is present when n8n has one with the file's `id`. A file without an `id` is present when n8n has one with the same name. Workflows that are present are never changed, including ones you edited in n8n. Imported workflows keep the file's `id`.
+  - Imported workflows are inactive, even when the file marks them active.
+  - A file that is not valid JSON, or that lacks a `name`, a `nodes` array or a `connections` object, or whose `id` is not a string, makes `up` exit 1 naming the file and the reason, after the other files are imported. The containers keep running.
+  - The login rate limit of n8n (429) is waited out, both here and for the pre-created credentials.
+- **Environment.** `devstack env` prints `N8N_URL`, `N8N_WEBHOOK_URL`, `N8N_OWNER_EMAIL` and `N8N_OWNER_PASSWORD`. `devstack project compose` prints the same four keys, with the URLs on the proxy hostname and port 80, for the `app` container.
+- **Settings fixed at creation.** The database, queue mode, workers and Mailpit email are set when the container is created. Changing them for a running n8n takes effect only after `devstack down` and `devstack up`, and data is not moved between SQLite and postgres. Pre-created credentials and workflow import are applied on every `up` that ends with n8n running, so they need no `down`.
+- **`config create`.** Writes the settings above, and its limit on the owner password is described in [Saving the running stack](#saving-the-running-stack).
 
 ## Docker Swarm on Lima
 
