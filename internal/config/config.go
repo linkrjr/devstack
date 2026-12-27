@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/mail"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -456,6 +457,11 @@ func (o Override) validate(s catalog.Service) error {
 		if name == "elk" && k == "password" && strings.ContainsFunc(v, unicode.IsSpace) {
 			return fmt.Errorf("%s: credential %q must not contain whitespace", name, k)
 		}
+		if name == "n8n" {
+			if err := validateN8NCredential(k, v); err != nil {
+				return err
+			}
+		}
 		if name == "litellm" && k == "master_key" && !strings.HasPrefix(v, "sk-") {
 			return fmt.Errorf(`litellm: credential "master_key" must start with "sk-"`)
 		}
@@ -464,6 +470,30 @@ func (o Override) validate(s catalog.Service) error {
 		}
 		if name == "mysql" && k == "user" {
 			return fmt.Errorf(`mysql: credential "user" cannot be overridden (the login is always %q); only "password" and "database" can be changed`, d.Cred[k])
+		}
+	}
+	return nil
+}
+
+// validateN8NCredential checks n8n's owner login, whose rules n8n enforces
+// itself when it creates the owner.
+func validateN8NCredential(key, v string) error {
+	switch key {
+	case "email":
+		if a, err := mail.ParseAddress(v); err != nil || a.Address != v || a.Name != "" {
+			return fmt.Errorf(`n8n: credential "email" must be an email address`)
+		}
+	case "password":
+		n := utf8.RuneCountInString(v)
+		switch {
+		case n < 8:
+			return fmt.Errorf(`n8n: credential "password" must be at least 8 characters`)
+		case n > 64:
+			return fmt.Errorf(`n8n: credential "password" must be at most 64 characters`)
+		case !strings.ContainsFunc(v, unicode.IsDigit):
+			return fmt.Errorf(`n8n: credential "password" must contain a digit`)
+		case !strings.ContainsFunc(v, unicode.IsUpper):
+			return fmt.Errorf(`n8n: credential "password" must contain an uppercase letter`)
 		}
 	}
 	return nil

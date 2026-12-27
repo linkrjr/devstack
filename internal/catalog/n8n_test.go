@@ -1,0 +1,118 @@
+package catalog
+
+import (
+	"strings"
+	"testing"
+
+	"golang.org/x/crypto/bcrypt"
+)
+
+func TestN8NIsServedOnlyThroughTheProxyAtItsOwnHostname(t *testing.T) {
+	s := byName(t, "n8n")
+	if s.Version != "3.7.6" || len(s.Ports()) != 0 || s.Description == "" {
+		t.Errorf("version=%q ports=%v description=%q", s.Version, s.Ports(), s.Description)
+	}
+	rs := s.Routes()
+	if len(rs) != 1 || rs[0].Sub != "n8n" || rs[0].Port != 5678 {
+		t.Errorf("routes = %+v", rs)
+	}
+	if got := s.Containers[0].Ref(s.Version); got != "docker.n8n.io/n8nio/n8n:3.7.6" {
+		t.Errorf("image = %q", got)
+	}
+}
+
+func TestN8NHasAnOwnerLoginWithDefaults(t *testing.T) {
+	d := byName(t, "n8n").Defaults()
+	if d.Cred["email"] != "admin@example.com" || d.Cred["password"] != "Devstack-admin1" || len(d.Cred) != 2 {
+		t.Errorf("credentials = %v", d.Cred)
+	}
+}
+
+func n8nEnv(t *testing.T, v Values) map[string]string {
+	t.Helper()
+	s := byName(t, "n8n")
+	v.Expose(s.Routes(), "app", 80)
+	out := map[string]string{}
+	for _, e := range s.Containers[0].Env {
+		got, err := Render(e.Template, v)
+		if err != nil {
+			t.Fatalf("%s: %v", e.Key, err)
+		}
+		out[e.Key] = got
+	}
+	return out
+}
+
+func TestN8NGetsTheOwnerAsABcryptHashOfThePasswordNeverThePassword(t *testing.T) {
+	env := n8nEnv(t, byName(t, "n8n").Defaults())
+	if env["N8N_INSTANCE_OWNER_MANAGED_BY_ENV"] != "true" || env["N8N_INSTANCE_OWNER_EMAIL"] != "admin@example.com" {
+		t.Errorf("owner env = %v", env)
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(env["N8N_INSTANCE_OWNER_PASSWORD_HASH"]), []byte("Devstack-admin1")); err != nil {
+		t.Errorf("hash %q does not match the password: %v", env["N8N_INSTANCE_OWNER_PASSWORD_HASH"], err)
+	}
+	for k, v := range env {
+		if strings.Contains(v, "Devstack-admin1") {
+			t.Errorf("%s holds the plain password", k)
+		}
+	}
+}
+
+func TestN8NUsesTheProxyURLForEditorAndWebhooksAndSendsNoTelemetry(t *testing.T) {
+	v := byName(t, "n8n").Defaults()
+	env := n8nEnv(t, v)
+	for k, want := range map[string]string{
+		"N8N_EDITOR_BASE_URL":               "http://n8n.app.localhost",
+		"WEBHOOK_URL":                       "http://n8n.app.localhost/",
+		"N8N_DIAGNOSTICS_ENABLED":           "false",
+		"N8N_VERSION_NOTIFICATIONS_ENABLED": "false",
+		"N8N_ENCRYPTION_KEY":                env["N8N_ENCRYPTION_KEY"],
+	} {
+		if env[k] != want || want == "" {
+			t.Errorf("%s = %q, want %q", k, env[k], want)
+		}
+	}
+	// The proxy port is part of the URLs when it is not 80.
+	s := byName(t, "n8n")
+	v.Expose(s.Routes(), "app", 8080)
+	got, _ := Render("{{.URL.ui}}", v)
+	if got != "http://n8n.app.localhost:8080" {
+		t.Errorf("URL = %q", got)
+	}
+}
+
+func TestN8NEnvAndConnectionDetails(t *testing.T) {
+	s := byName(t, "n8n")
+	v := exposed(s)
+	want := map[string]string{
+		"N8N_URL":            "http://n8n.app.localhost",
+		"N8N_WEBHOOK_URL":    "http://n8n.app.localhost/webhook",
+		"N8N_OWNER_EMAIL":    "admin@example.com",
+		"N8N_OWNER_PASSWORD": "Devstack-admin1",
+	}
+	if len(s.Env) != len(want) {
+		t.Errorf("env = %v", s.Env)
+	}
+	for _, e := range s.Env {
+		if got, _ := Render(e.Template, v); got != want[e.Key] {
+			t.Errorf("%s = %q, want %q", e.Key, got, want[e.Key])
+		}
+	}
+	var lines []string
+	for _, d := range s.Connection {
+		got, _ := Render(d.Template, v)
+		lines = append(lines, d.Label+": "+got)
+	}
+	all := strings.Join(lines, "\n")
+	for _, w := range []string{"http://n8n.app.localhost (admin@example.com / Devstack-admin1)", "http://n8n.app.localhost/webhook"} {
+		if !strings.Contains(all, w) {
+			t.Errorf("connection lacks %q:\n%s", w, all)
+		}
+	}
+}
+
+func TestN8NKeepsItsDataInAVolume(t *testing.T) {
+	if v := byName(t, "n8n").Containers[0].Volume; v != "/home/node/.n8n" {
+		t.Errorf("volume = %q", v)
+	}
+}

@@ -335,6 +335,10 @@ func notHealthy(specs []config.Resolved, cs []Container, composeFinished bool, w
 		// The first start creates LiteLLM's tables, which can take a minute or more.
 		hint = ". LiteLLM's first start can be slow: try a longer `--timeout`"
 	}
+	if slices.ContainsFunc(names, func(n string) bool { return n == "n8n" || strings.HasPrefix(n, "n8n (") }) && strings.HasPrefix(why, "not healthy within") {
+		// The first start runs n8n's database migrations, slower still on postgres.
+		hint = ". n8n's first start runs its database migrations and can take a minute or more: try a longer `--timeout`"
+	}
 	return fmt.Errorf("%s: %s. Check `devstack logs <service>` and Docker's memory allocation (Docker Desktop, OrbStack or Colima settings)%s", strings.Join(names, ", "), why, hint)
 }
 

@@ -685,3 +685,38 @@ func TestResolveRejectsAnUnknownSupersetDatabase(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestResolveRejectsAnN8NPasswordThatBreaksItsRules(t *testing.T) {
+	tests := map[string]string{
+		"Short1":                 "at least 8",
+		strings.Repeat("A1", 33): "at most 64",
+		"nodigitshere-A":         "a digit",
+		"nouppercase-1":          "an uppercase letter",
+	}
+	for pw, want := range tests {
+		_, err := Resolve(nil, mustLoad(t, "services:\n  n8n:\n    credentials:\n      password: "+pw+"\n"))
+		if err == nil || !strings.Contains(err.Error(), "n8n: credential \"password\"") || !strings.Contains(err.Error(), want) {
+			t.Errorf("password %q: err = %v, want it to name %q", pw, err, want)
+		}
+	}
+}
+
+func TestResolveAcceptsAnN8NPasswordOfEightToSixtyFourCharsWithADigitAndAnUppercaseLetter(t *testing.T) {
+	for _, pw := range []string{"Abcdefg1", strings.Repeat("A1", 32)} {
+		if _, err := Resolve(nil, mustLoad(t, "services:\n  n8n:\n    credentials:\n      password: "+pw+"\n")); err != nil {
+			t.Errorf("password %q: %v", pw, err)
+		}
+	}
+}
+
+func TestResolveRejectsAnN8NEmailThatIsNotAnEmailAddress(t *testing.T) {
+	for _, email := range []string{"admin", "admin@", "a b@example.com", "Me <me@example.com>"} {
+		_, err := Resolve(nil, mustLoad(t, "services:\n  n8n:\n    credentials:\n      email: \""+email+"\"\n"))
+		if err == nil || !strings.Contains(err.Error(), `n8n: credential "email" must be an email address`) {
+			t.Errorf("email %q: err = %v", email, err)
+		}
+	}
+	if _, err := Resolve(nil, mustLoad(t, "services:\n  n8n:\n    credentials:\n      email: me@example.com\n")); err != nil {
+		t.Error(err)
+	}
+}

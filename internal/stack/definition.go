@@ -133,7 +133,7 @@ func volumeName(c catalog.Container) string {
 }
 
 func containerService(project string, sp config.Resolved, c catalog.Container, version string, oneShot map[string]bool) (composeService, error) {
-	st := Settings{Version: sp.Version, Ports: sp.Values.Port, Credentials: sp.Values.Cred, Database: sp.Database, Cache: sp.Cache, Traces: sp.Traces, Routed: sp.Values.Routed}
+	st := Settings{Version: sp.Version, Ports: sp.Values.Port, Credentials: recordedCredentials(sp), Database: sp.Database, Cache: sp.Cache, Traces: sp.Traces, Routed: sp.Values.Routed}
 	if sp.Service.Cloud != "" {
 		st.Cloud, st.Regions, st.MultiRegion = sp.Service.Cloud, sp.Regions, sp.MultiRegion
 	}
@@ -188,6 +188,18 @@ func containerService(project string, sp config.Resolved, c catalog.Container, v
 		svc.DependsOn[d] = composeDependency{Condition: cond}
 	}
 	return svc, nil
+}
+
+// recordedCredentials are the credentials kept in a service's settings label.
+// n8n's password is left out: n8n gets only its hash, and the plain password
+// must not appear on the container; it is read from devstack.yaml instead.
+func recordedCredentials(sp config.Resolved) map[string]string {
+	if sp.Service.Name != "n8n" {
+		return sp.Values.Cred
+	}
+	cred := maps.Clone(sp.Values.Cred)
+	delete(cred, "password")
+	return cred
 }
 
 // dockerSocket is the Docker socket, at the same path on the host (or VM) and in containers.

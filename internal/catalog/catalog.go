@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"text/template"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 // Service is one selectable catalog entry. It may run several containers
@@ -277,8 +279,13 @@ func (s Service) Routes() []Route {
 
 // funcs are available to templates; userinfo percent-escapes credentials
 // so they stay valid inside a URL, json renders a string as a JSON string literal,
-// join joins a string list, query escapes a URL query value.
+// join joins a string list, query escapes a URL query value, bcrypt hashes a
+// password (a new salt each time).
 var funcs = template.FuncMap{
+	"bcrypt": func(s string) (string, error) {
+		b, err := bcrypt.GenerateFromPassword([]byte(s), bcrypt.DefaultCost)
+		return string(b), err
+	},
 	"join":     strings.Join,
 	"json":     func(s string) (string, error) { b, err := json.Marshal(s); return string(b), err },
 	"query":    url.QueryEscape,
@@ -516,6 +523,16 @@ const LiteLLMConfigEnv = "DEVSTACK_LITELLM_CONFIG"
 
 // liteLLMConfigPath is where the entrypoint writes that config.
 const liteLLMConfigPath = "/tmp/devstack-litellm.yaml"
+
+// n8nCommon is the environment every n8n container shares. The encryption key
+// is a fixed devstack value, not a credential, so credentials saved in n8n stay
+// readable across down and up.
+var n8nCommon = []EnvVar{
+	{"N8N_ENCRYPTION_KEY", "devstack-n8n-encryption-key-not-for-production"},
+	{"N8N_DIAGNOSTICS_ENABLED", "false"},
+	{"N8N_VERSION_NOTIFICATIONS_ENABLED", "false"},
+	{"N8N_PERSONALIZATION_ENABLED", "false"},
+}
 
 // All returns the built-in services in display order. Health checks are
 // the literal commands run inside the container, so the compose writer
@@ -1172,6 +1189,41 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 					Setup:      []Container{createDatabase("litellm")},
 					Connection: []Detail{{"Admin UI", "{{.URL.api}}/ui ({{.Cred.user}} / {{.Cred.password}})"}},
 				},
+			},
+		},
+		{
+			Name:        "n8n",
+			Description: "n8n workflow automation: webhooks, schedules and AI agents with a visual editor",
+			Version:     "3.7.6",
+			Credentials: []Credential{{"email", "admin@example.com"}, {"password", "Devstack-admin1"}},
+			Containers: []Container{{
+				Name: "n8n", Image: "docker.n8n.io/n8nio/n8n",
+				Routes:      []Route{{Key: "ui", Sub: "n8n", Port: 5678}},
+				HealthCheck: []string{"CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5678/healthz/readiness"},
+				Env: append(slices.Clone(n8nCommon),
+					// The owner is applied from these on every start; only the
+					// password's bcrypt hash is given, never the password.
+					EnvVar{"N8N_INSTANCE_OWNER_MANAGED_BY_ENV", "true"},
+					EnvVar{"N8N_INSTANCE_OWNER_EMAIL", "{{.Cred.email}}"},
+					EnvVar{"N8N_INSTANCE_OWNER_PASSWORD_HASH", "{{bcrypt .Cred.password}}"},
+					// Links, OAuth callbacks and webhook URLs name the proxy URL.
+					EnvVar{"N8N_EDITOR_BASE_URL", "{{.URL.ui}}"},
+					EnvVar{"WEBHOOK_URL", "{{.URL.ui}}/"},
+					EnvVar{"N8N_PROXY_HOPS", "1"},
+					// The editor is served over plain http.
+					EnvVar{"N8N_SECURE_COOKIE", "false"}),
+				// Holds the SQLite database and n8n's settings.
+				Volume: "/home/node/.n8n",
+			}},
+			Connection: []Detail{
+				{"Editor", "{{.URL.ui}} ({{.Cred.email}} / {{.Cred.password}})"},
+				{"Webhook base URL", "{{.URL.ui}}/webhook"},
+			},
+			Env: []EnvVar{
+				{"N8N_URL", "{{.URL.ui}}"},
+				{"N8N_WEBHOOK_URL", "{{.URL.ui}}/webhook"},
+				{"N8N_OWNER_EMAIL", "{{.Cred.email}}"},
+				{"N8N_OWNER_PASSWORD", "{{.Cred.password}}"},
 			},
 		},
 	}
