@@ -169,6 +169,11 @@ type Resolved struct {
 	// file: queue mode needs the database the file names.
 	Queue   bool
 	Workers int
+	// Mail sends the service's email to another service (see
+	// catalog.Service.Mail). Not a config key: it follows from that service
+	// being in the stack. Callers that start services set it; the stack also
+	// sets it when that service is among those it starts.
+	Mail bool
 }
 
 // SetFloci rebuilds a floci selection for cloud and regions (nil means the
@@ -202,11 +207,15 @@ func (r Resolved) Containers() []catalog.Container {
 	if !r.Queue || queue == nil {
 		queue = nil
 	}
-	if len(db.Env) == 0 && len(db.Setup) == 0 && queue == nil {
+	mail := r.Mail && r.Service.Mail != nil
+	if len(db.Env) == 0 && len(db.Setup) == 0 && queue == nil && !mail {
 		return cs
 	}
 	first := cs[0]
 	first.Env = append(slices.Clone(first.Env), db.Env...)
+	if mail {
+		first.Env = append(first.Env, r.Service.Mail.Env...)
+	}
 	first.DependsOn = slices.Clone(first.DependsOn)
 	for _, c := range db.Setup {
 		first.DependsOn = append(first.DependsOn, c.Name)
@@ -240,6 +249,9 @@ func (r Resolved) Connection() []catalog.Detail {
 	details := append(slices.Clone(r.Service.ConnectionDetails(r.Replica)), r.DatabaseService().Connection...)
 	if r.Queue && r.Service.Queue != nil {
 		details = append(details, catalog.Detail{Label: "Mode", Template: fmt.Sprintf("queue mode, %d worker(s)", r.Workers)})
+	}
+	if r.Mail && r.Service.Mail != nil {
+		details = append(details, r.Service.Mail.Connection...)
 	}
 	if r.Cache && r.Service.Cache != nil {
 		details = append(details, r.Service.Cache.Connection...)

@@ -155,6 +155,9 @@ func useRecordedOptions(r *config.Resolved, recorded map[string]stack.Settings) 
 		if r.Service.Queue != nil {
 			r.Queue, r.Workers = st.Queue, st.Workers
 		}
+		if r.Service.Mail != nil {
+			r.Mail = st.Mail
+		}
 		if r.Service.Name == "litellm" {
 			r.Values.Routed = st.Routed
 		}

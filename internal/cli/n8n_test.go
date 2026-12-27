@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/linkrjr/infrastructure/internal/config"
 	"github.com/linkrjr/infrastructure/internal/stack"
 )
 
@@ -124,5 +125,67 @@ func TestLogsOfN8NNameNoWorkersWhenNoneRun(t *testing.T) {
 	run("logs", "n8n")
 	if want := []string{"n8n"}; !slices.Equal(got, want) {
 		t.Errorf("followed %v, want %v", got, want)
+	}
+}
+
+func n8nOf(t *testing.T, call *startCall) config.Resolved {
+	t.Helper()
+	for _, sp := range call.specs {
+		if sp.Service.Name == "n8n" {
+			return sp
+		}
+	}
+	t.Fatalf("n8n not started: %v", call.names)
+	return config.Resolved{}
+}
+
+func TestUpSaysN8NEmailsGoToMailpitWhenMailpitIsBeingStartedOrAlreadyRuns(t *testing.T) {
+	call := inProject(t, "services:\n  mailpit:\n  n8n:\n")
+	_, out, _ := run("up")
+	if !n8nOf(t, call).Mail || !strings.Contains(out, "Email: sent to Mailpit\n") {
+		t.Errorf("mail %v; output:\n%s", n8nOf(t, call).Mail, out)
+	}
+	call = inProject(t, "")
+	withContainers(healthy("mailpit"))
+	_, out, _ = run("up", "n8n")
+	if !n8nOf(t, call).Mail || !strings.Contains(out, "Email: sent to Mailpit\n") {
+		t.Errorf("running mailpit: mail %v; output:\n%s", n8nOf(t, call).Mail, out)
+	}
+}
+
+func TestUpSendsNoN8NEmailWhenMailpitIsAbsentOrStopped(t *testing.T) {
+	for name, cs := range map[string][]stack.Container{
+		"no mailpit":      nil,
+		"mailpit stopped": {{Service: "mailpit", State: "exited"}},
+	} {
+		call := inProject(t, "")
+		withContainers(cs...)
+		_, out, _ := run("up", "n8n")
+		if n8nOf(t, call).Mail || strings.Contains(out, "Email:") {
+			t.Errorf("%s: mail %v; output:\n%s", name, n8nOf(t, call).Mail, out)
+		}
+	}
+}
+
+func TestUpShowsTheMailSettingAnExistingN8NWasCreatedWith(t *testing.T) {
+	inProject(t, "")
+	withContainers(healthy("n8n"))
+	withRecorded(t, map[string]stack.Settings{"n8n": {Version: "3.7.6"}})
+	// Mailpit starts now, but n8n was created without it and keeps sending nothing.
+	_, out, _ := run("up", "n8n", "mailpit")
+	if strings.Contains(out, "Email:") {
+		t.Errorf("output:\n%s", out)
+	}
+}
+
+func TestStatusShowsTheEmailLineOfAnN8NCreatedWithMailpitOnly(t *testing.T) {
+	inProjectWithContainers(t, healthy("n8n"), healthy("mailpit"))
+	withRecorded(t, map[string]stack.Settings{"n8n": {Version: "3.7.6", Mail: true}})
+	if _, out, _ := run("status"); !strings.Contains(out, "Email: sent to Mailpit") {
+		t.Errorf("status = %q", out)
+	}
+	withRecorded(t, map[string]stack.Settings{"n8n": {Version: "3.7.6"}})
+	if _, out, _ := run("status"); strings.Contains(out, "Email:") {
+		t.Errorf("status = %q: n8n was created without mailpit", out)
 	}
 }

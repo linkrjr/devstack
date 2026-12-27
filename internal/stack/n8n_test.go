@@ -177,3 +177,34 @@ func TestNotHealthyNamesAnUnhealthyN8NWorker(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestDefinitionSendsN8NEmailToMailpitOnlyWhenMailpitIsInTheStack(t *testing.T) {
+	with := definition(t, "p", spec(t, "mailpit"), spec(t, "postgres"), spec(t, "redis"), queuedN8N(t, 1))
+	n := with.Services["n8n"]
+	if n.Environment["N8N_EMAIL_MODE"] != "smtp" || n.Environment["N8N_SMTP_HOST"] != "mailpit" || n.Environment["N8N_SMTP_PORT"] != "1025" {
+		t.Errorf("env = %v", n.Environment)
+	}
+	if got := n.Labels[settingsLabel]; !strings.Contains(got, `"mail":true`) {
+		t.Errorf("settings label = %q", got)
+	}
+	if w := with.Services["n8n-worker-1"]; w.Environment["N8N_SMTP_HOST"] != "" {
+		t.Errorf("worker env = %v", w.Environment)
+	}
+	without := definition(t, "p", n8nSpec(t)).Services["n8n"]
+	for k := range without.Environment {
+		if strings.HasPrefix(k, "N8N_SMTP") || k == "N8N_EMAIL_MODE" {
+			t.Errorf("env has %s without mailpit", k)
+		}
+	}
+	if strings.Contains(without.Labels[settingsLabel], `"mail"`) {
+		t.Errorf("settings label = %q", without.Labels[settingsLabel])
+	}
+}
+
+func TestDefinitionKeepsTheMailSettingOfAnN8NAlreadyCreatedWithIt(t *testing.T) {
+	sp := n8nSpec(t)
+	sp.Mail = true
+	if got := definition(t, "p", sp).Services["n8n"].Environment["N8N_SMTP_HOST"]; got != "mailpit" {
+		t.Errorf("N8N_SMTP_HOST = %q", got)
+	}
+}

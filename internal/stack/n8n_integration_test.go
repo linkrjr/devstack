@@ -135,3 +135,34 @@ func TestN8NQueueModeRunsWorkersOnPostgresAndRedis(t *testing.T) {
 		}
 	}
 }
+
+func TestN8NEmailArrivesInMailpitWhenMailpitIsInTheStack(t *testing.T) {
+	ctx := context.Background()
+	if err := CheckDocker(ctx); err != nil {
+		t.Skip(err)
+	}
+	const project = "itest-n8n-mail"
+	s := Stack{Name: "devstack-" + project, Host: project, run: execDocker}
+	t.Cleanup(func() { _ = s.Down(ctx, true, io.Discard, io.Discard) })
+	upProject(t, s, exposed(project, spec(t, "mailpit"), spec(t, "n8n"))...)
+	req, _ := http.NewRequest(http.MethodPost, "http://127.0.0.1/rest/forgot-password", strings.NewReader(`{"email":"admin@example.com"}`))
+	req.Host = "n8n." + project + ".localhost"
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("forgot-password answered %d: %s", resp.StatusCode, body)
+	}
+	for i := 0; i < 20; i++ {
+		code, list := viaProxy(t, "mailpit."+project+".localhost", "/api/v1/messages")
+		if code == http.StatusOK && strings.Contains(list, "admin@example.com") {
+			return
+		}
+		time.Sleep(time.Second)
+	}
+	t.Error("no email arrived in Mailpit")
+}

@@ -179,3 +179,30 @@ func TestEveryN8NContainerIncludesTheWorkersTheServiceCanRun(t *testing.T) {
 		t.Errorf("workers = %v", workers)
 	}
 }
+
+func TestN8NSendsItsEmailToMailpitsSMTPPortOnTheStackNetwork(t *testing.T) {
+	m := byName(t, "n8n").Mail
+	if m == nil || m.Service != "mailpit" || len(m.Connection) != 1 {
+		t.Fatalf("mail = %+v", m)
+	}
+	got := map[string]string{}
+	for _, e := range m.Env {
+		got[e.Key], _ = Render(e.Template, Values{})
+	}
+	for k, want := range map[string]string{"N8N_EMAIL_MODE": "smtp", "N8N_SMTP_HOST": "mailpit", "N8N_SMTP_PORT": "1025", "N8N_SMTP_SSL": "false"} {
+		if got[k] != want {
+			t.Errorf("%s = %q, want %q", k, got[k], want)
+		}
+	}
+	if got["N8N_SMTP_SENDER"] == "" {
+		t.Error("no sender")
+	}
+}
+
+func TestOnlyN8NSendsMail(t *testing.T) {
+	for _, s := range All() {
+		if (s.Mail != nil) != (s.Name == "n8n") {
+			t.Errorf("%s: mail = %v", s.Name, s.Mail)
+		}
+	}
+}

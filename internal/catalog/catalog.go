@@ -54,6 +54,20 @@ type Service struct {
 	Traces *TraceMode
 	// Queue is non-nil when the service can optionally run workers (n8n).
 	Queue *QueueMode
+	// Mail is non-nil when the service sends its own email to another service
+	// whenever that one is in the stack (n8n to mailpit).
+	Mail *MailMode
+}
+
+// MailMode describes where a service sends its email.
+type MailMode struct {
+	// Service names the catalog service that catches it; the service sends
+	// it when it is created while that one is being started or running.
+	Service string
+	// Env is added to the service's first container.
+	Env []EnvVar
+	// Connection is added to the service's connection details while sending.
+	Connection []Detail
 }
 
 // QueueMode describes a service's optional queue mode: the first container
@@ -1252,6 +1266,18 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 				{"N8N_WEBHOOK_URL", "{{.URL.ui}}/webhook"},
 				{"N8N_OWNER_EMAIL", "{{.Cred.email}}"},
 				{"N8N_OWNER_PASSWORD", "{{.Cred.password}}"},
+			},
+			Mail: &MailMode{
+				Service: "mailpit",
+				// Mailpit's SMTP port on the stack network, which takes any mail.
+				Env: []EnvVar{
+					{"N8N_EMAIL_MODE", "smtp"},
+					{"N8N_SMTP_HOST", "mailpit"},
+					{"N8N_SMTP_PORT", "1025"},
+					{"N8N_SMTP_SSL", "false"},
+					{"N8N_SMTP_SENDER", "n8n@devstack.localhost"},
+				},
+				Connection: []Detail{{"Email", "sent to Mailpit"}},
 			},
 			Queue: &QueueMode{
 				Service: "redis", MaxWorkers: 8,
