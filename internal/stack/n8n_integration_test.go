@@ -284,3 +284,88 @@ func TestN8NCredentialsForOllamaAndLiteLLMPassN8NsTest(t *testing.T) {
 	}
 	testN8NCredentials(t, project)
 }
+
+const itestWebhookWorkflow = `{"id":"abc123","name":"Daily report","active":true,"connections":{},"settings":{"executionOrder":"v1"},
+"nodes":[{"parameters":{"path":"hello","httpMethod":"GET","responseMode":"onReceived"},"id":"11111111-1111-1111-1111-111111111111","name":"Webhook","type":"n8n-nodes-base.webhook","typeVersion":2,"position":[0,0],"webhookId":"22222222-2222-2222-2222-222222222222"}]}`
+
+func TestN8NImportsWorkflowsInactiveAndAQueueWorkerRunsAWebhookOfOne(t *testing.T) {
+	ctx := context.Background()
+	if err := CheckDocker(ctx); err != nil {
+		t.Skip(err)
+	}
+	const project = "itest-n8n-flows"
+	s := Stack{Name: "devstack-" + project, Host: project, run: execDocker}
+	t.Cleanup(func() { _ = s.Down(ctx, true, io.Discard, io.Discard) })
+	dir := workflowFolder(t, map[string]string{"a.json": itestWebhookWorkflow, "b.json": reportNoID, "bad.json": "{nope"})
+	n8n := spec(t, "n8n")
+	n8n.Database, n8n.Queue, n8n.Workers, n8n.Workflows = "postgres", true, 1, dir
+	specs := exposed(project, spec(t, "postgres"), spec(t, "redis"), n8n)
+	upProject(t, s, specs...)
+
+	var out strings.Builder
+	err := s.ImportN8NWorkflows(ctx, specs[len(specs)-1], &out)
+	if err == nil || !strings.Contains(err.Error(), "bad.json") {
+		t.Errorf("err = %v, want one naming bad.json", err)
+	}
+	if want := "n8n: imported workflow \"Daily report\"\nn8n: imported workflow \"Weekly report\"\n"; out.String() != want {
+		t.Errorf("output = %q, want %q", out.String(), want)
+	}
+	var again strings.Builder
+	_ = s.ImportN8NWorkflows(ctx, specs[len(specs)-1], &again)
+	if again.String() != "" {
+		t.Errorf("a second import printed %q", again.String())
+	}
+
+	c := n8nSession(t, project)
+	body, _, err := c.do(ctx, http.MethodGet, "/rest/workflows/abc123", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf struct {
+		Data struct {
+			Active    bool
+			VersionID string `json:"versionId"`
+		}
+	}
+	if err := json.Unmarshal(body, &wf); err != nil || wf.Data.Active {
+		t.Fatalf("workflow %s: active=%v err=%v", body, wf.Data.Active, err)
+	}
+	if _, _, err := c.do(ctx, http.MethodPost, "/rest/workflows/abc123/activate", map[string]any{"versionId": wf.Data.VersionID}); err != nil {
+		t.Fatal(err)
+	}
+	var code int
+	var resp string
+	for i := 0; i < 20; i++ {
+		if code, resp = viaProxy(t, "n8n."+project+".localhost", "/webhook/hello"); code == http.StatusOK {
+			break
+		}
+		time.Sleep(time.Second)
+	}
+	if code != http.StatusOK {
+		t.Fatalf("webhook answered %d %s", code, resp)
+	}
+	// In queue mode only a worker runs an execution, so one that succeeded ran on it.
+	var status string
+	for i := 0; i < 20 && status != "success"; i++ {
+		time.Sleep(time.Second)
+		body, _, err := c.do(ctx, http.MethodGet, "/rest/executions?limit=5", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ex struct {
+			Data struct {
+				Results []struct{ Status, Mode string }
+			}
+		}
+		_ = json.Unmarshal(body, &ex)
+		status = ""
+		for _, r := range ex.Data.Results {
+			if r.Mode == "webhook" {
+				status = r.Status
+			}
+		}
+	}
+	if status != "success" {
+		t.Errorf("execution status = %q", status)
+	}
+}

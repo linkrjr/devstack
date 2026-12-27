@@ -66,6 +66,8 @@ type Override struct {
 	// with catalog.Service.Queue support them. Nodes for the same reason as Replica.
 	Queue   yaml.Node `yaml:"queue"`
 	Workers yaml.Node `yaml:"workers"`
+	// Workflows is n8n's folder of workflow files, relative to the project folder.
+	Workflows *string `yaml:"workflows"`
 }
 
 // models returns the configured model names and whether the key was written.
@@ -174,6 +176,10 @@ type Resolved struct {
 	// being in the stack. Callers that start services set it; the stack also
 	// sets it when that service is among those it starts.
 	Mail bool
+	// Workflows is the absolute path of the folder of workflow files to import
+	// (n8n); empty for none. Unlike Database, Resolve sets it for names given
+	// in args too: it is not a startup choice.
+	Workflows string
 }
 
 // SetFloci rebuilds a floci selection for cloud and regions (nil means the
@@ -354,6 +360,9 @@ func Resolve(args []string, f *File) ([]Resolved, error) {
 				r.Workers = n
 			}
 		}
+		if o.Workflows != nil && f != nil {
+			r.Workflows = workflowsDir(filepath.Dir(f.path), *o.Workflows)
+		}
 		r.ModelList, _ = o.modelList(s.Name) // validated above
 		r.Cache, _, _ = o.cache()            // validated above
 		out = append(out, r)
@@ -420,7 +429,7 @@ func (f *File) validate() error {
 	}
 	for _, s := range catalog.All() {
 		if o, ok := f.Services[s.Name]; ok {
-			if err := o.validate(s); err != nil {
+			if err := o.validate(s, filepath.Dir(f.path)); err != nil {
 				return fmt.Errorf("invalid %s: %w", f.path, err)
 			}
 		}
@@ -432,7 +441,7 @@ func (f *File) validate() error {
 // make it fail to start with no hint of the cause.
 var minPasswordLen = map[string]int{"elk": 6, "forgejo": 8, "nocodb": 8}
 
-func (o Override) validate(s catalog.Service) error {
+func (o Override) validate(s catalog.Service, dir string) error {
 	name := s.Name
 	if err := o.validateFloci(s); err != nil {
 		return err
@@ -476,6 +485,9 @@ func (o Override) validate(s catalog.Service) error {
 		return fmt.Errorf("%s: cache must be true or false", name)
 	}
 	if err := o.validateQueue(s); err != nil {
+		return err
+	}
+	if err := o.validateWorkflows(s, dir); err != nil {
 		return err
 	}
 	if models, set, err := o.models(); set {
@@ -563,6 +575,37 @@ func (o Override) validateQueue(s catalog.Service) error {
 	}
 	if on && (o.Database == nil || *o.Database != "postgres") {
 		return fmt.Errorf("%s: queue mode needs database: postgres", name)
+	}
+	return nil
+}
+
+// workflowsDir is the folder named by the workflows key of a config file in dir.
+func workflowsDir(dir, folder string) string {
+	if filepath.IsAbs(folder) {
+		return folder
+	}
+	return filepath.Join(dir, folder)
+}
+
+// validateWorkflows checks the workflows key: n8n's folder must exist.
+func (o Override) validateWorkflows(s catalog.Service, dir string) error {
+	if o.Workflows == nil {
+		return nil
+	}
+	if s.Name != "n8n" {
+		return fmt.Errorf("%s: workflows is not supported (only n8n)", s.Name)
+	}
+	if strings.TrimSpace(*o.Workflows) == "" {
+		return fmt.Errorf("%s: workflows must not be empty", s.Name)
+	}
+	path := workflowsDir(dir, *o.Workflows)
+	switch info, err := os.Stat(path); {
+	case errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("%s: workflows folder %s does not exist", s.Name, path)
+	case err != nil:
+		return fmt.Errorf("%s: cannot read workflows folder %s: %w", s.Name, path, err)
+	case !info.IsDir():
+		return fmt.Errorf("%s: workflows %s is not a folder", s.Name, path)
 	}
 	return nil
 }

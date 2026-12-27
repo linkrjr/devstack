@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -129,8 +130,11 @@ type fakeN8N struct {
 	added    []map[string]any
 	requests []string
 	failing  string
-	user     string
-	password string
+	// workflows are the ones n8n has (id and name); imported are the ones posted.
+	workflows []map[string]string
+	imported  []map[string]any
+	user      string
+	password  string
 }
 
 func (f *fakeN8N) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -164,6 +168,29 @@ func (f *fakeN8N) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.added = append(f.added, in)
+		_, _ = w.Write([]byte(`{"data":{"id":"1"}}`))
+	case r.URL.Path == "/rest/workflows":
+		if c, err := r.Cookie("n8n-auth"); err != nil || c.Value != "ok" {
+			http.Error(w, `{"message":"Unauthorized"}`, http.StatusUnauthorized)
+			return
+		}
+		if r.Method == http.MethodGet {
+			skip, _ := strconv.Atoi(r.URL.Query().Get("skip"))
+			take, _ := strconv.Atoi(r.URL.Query().Get("take"))
+			page := []map[string]string{}
+			for i := skip; i < len(f.workflows) && (take == 0 || i < skip+take); i++ {
+				page = append(page, f.workflows[i])
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"count": len(f.workflows), "data": page})
+			return
+		}
+		var in map[string]any
+		_ = json.Unmarshal(body, &in)
+		if in["name"] == f.failing {
+			http.Error(w, `{"message":"Workflow is invalid"}`, http.StatusBadRequest)
+			return
+		}
+		f.imported = append(f.imported, in)
 		_, _ = w.Write([]byte(`{"data":{"id":"1"}}`))
 	default:
 		http.NotFound(w, r)

@@ -846,3 +846,73 @@ func TestResolveDoesNotStartN8NInQueueModeWhenNamedOnTheCommandLine(t *testing.T
 		t.Errorf("Resolve = %+v, %v", got, err)
 	}
 }
+
+// projectWith writes a devstack.yaml with body next to the given folders and
+// loads it.
+func projectWith(t *testing.T, body string, folders ...string) (*File, string) {
+	t.Helper()
+	dir := writeConfig(t, body)
+	for _, f := range folders {
+		if err := os.MkdirAll(filepath.Join(dir, f), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f, dir
+}
+
+func TestResolveGivesN8NTheWorkflowsFolderRelativeToTheProjectFolder(t *testing.T) {
+	f, dir := projectWith(t, "services:\n  n8n:\n    workflows: ./n8n\n", "n8n")
+	got, err := Resolve(nil, f)
+	if err != nil || got[0].Workflows != filepath.Join(dir, "n8n") {
+		t.Fatalf("workflows = %q, %v; want %q", got[0].Workflows, err, filepath.Join(dir, "n8n"))
+	}
+	// Also when n8n is named on the command line: the folder is not a startup choice.
+	got, err = Resolve([]string{"n8n"}, f)
+	if err != nil || got[0].Workflows != filepath.Join(dir, "n8n") {
+		t.Errorf("named: workflows = %q, %v", got[0].Workflows, err)
+	}
+	none, _ := Resolve(nil, mustLoad(t, "services:\n  n8n:\n"))
+	if none[0].Workflows != "" {
+		t.Errorf("workflows = %q without the key", none[0].Workflows)
+	}
+}
+
+func TestResolveRejectsAWorkflowsFolderThatDoesNotExist(t *testing.T) {
+	f, _ := projectWith(t, "services:\n  n8n:\n    workflows: ./nope\n")
+	_, err := Resolve(nil, f)
+	if err == nil || !strings.Contains(err.Error(), "n8n: workflows folder") || !strings.Contains(err.Error(), "nope") || !strings.Contains(err.Error(), "does not exist") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestResolveRejectsAWorkflowsFolderThatIsAFile(t *testing.T) {
+	dir := writeConfig(t, "services:\n  n8n:\n    workflows: ./afile\n")
+	if err := os.WriteFile(filepath.Join(dir, "afile"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Resolve(nil, f); err == nil || !strings.Contains(err.Error(), "is not a folder") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestResolveRejectsWorkflowsOnAnyServiceButN8N(t *testing.T) {
+	f, _ := projectWith(t, "services:\n  redis:\n    workflows: ./n8n\n", "n8n")
+	if _, err := Resolve(nil, f); err == nil || !strings.Contains(err.Error(), "redis: workflows is not supported (only n8n)") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestResolveRejectsAnEmptyWorkflowsFolder(t *testing.T) {
+	_, err := Resolve(nil, mustLoad(t, "services:\n  n8n:\n    workflows: \"\"\n"))
+	if err == nil || !strings.Contains(err.Error(), "n8n: workflows must not be empty") {
+		t.Errorf("err = %v", err)
+	}
+}

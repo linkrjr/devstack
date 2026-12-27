@@ -206,3 +206,9 @@ func TestOnlyN8NSendsMail(t *testing.T) {
 		}
 	}
 }
+
+func TestN8NKeepsTheIDsOfImportedWorkflows(t *testing.T) {
+	if got := n8nEnv(t, byName(t, "n8n").Defaults())["N8N_WORKFLOWS_ALLOW_CUSTOM_IDS"]; got != "true" {
+		t.Errorf("N8N_WORKFLOWS_ALLOW_CUSTOM_IDS = %q", got)
+	}
+}

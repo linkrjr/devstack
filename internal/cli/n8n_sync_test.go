@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -131,5 +133,98 @@ func TestUpPointsTheN8NOllamaCredentialAtTheHostOllamaThatDevstackYAMLRunsOnTheH
 	}
 	if base != "http://host.docker.internal:11500" {
 		t.Errorf("credentials %q, ollama baseUrl %v", s.names(), base)
+	}
+}
+
+// n8nImport records what the workflow import step was asked to do.
+type n8nImport struct {
+	calls int
+	n8n   config.Resolved
+}
+
+func withN8NImport(t *testing.T, err error, lines ...string) *n8nImport {
+	t.Helper()
+	s := &n8nImport{}
+	importN8NWorkflows = func(_ context.Context, _ string, n8n config.Resolved, progress io.Writer) error {
+		s.calls++
+		s.n8n = n8n
+		for _, l := range lines {
+			io.WriteString(progress, l+"\n")
+		}
+		return err
+	}
+	t.Cleanup(func() { importN8NWorkflows = realImportN8NWorkflows })
+	return s
+}
+
+func projectWithWorkflows(t *testing.T) {
+	t.Helper()
+	inProject(t, "services:\n  n8n:\n    workflows: ./flows\n")
+	if err := os.Mkdir("flows", 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestUpImportsTheWorkflowsOfTheFolderInDevstackYAMLAfterTheCredentials(t *testing.T) {
+	projectWithWorkflows(t)
+	withContainers(healthy("n8n"), healthy("redis"))
+	withRecorded(t, map[string]stack.Settings{})
+	creds := withN8NSync(t, nil, `n8n: added credential "redis"`)
+	flows := withN8NImport(t, nil, `n8n: imported workflow "Daily report"`)
+	_, out, _ := run("up", "redis")
+	if creds.calls != 1 || flows.calls != 1 {
+		t.Fatalf("credentials %d, workflows %d", creds.calls, flows.calls)
+	}
+	if !strings.HasSuffix(flows.n8n.Workflows, "flows") || !filepath.IsAbs(flows.n8n.Workflows) {
+		t.Errorf("workflows folder = %q", flows.n8n.Workflows)
+	}
+	cred, flow := strings.Index(out, `added credential "redis"`), strings.Index(out, `imported workflow "Daily report"`)
+	if cred < 0 || flow < cred {
+		t.Errorf("output = %q", out)
+	}
+}
+
+func TestUpImportsWorkflowsEvenWithNoCredentialsToAddAndWhenN8NWasNotStartedByIt(t *testing.T) {
+	projectWithWorkflows(t)
+	withContainers(healthy("n8n"))
+	withRecorded(t, map[string]stack.Settings{})
+	creds := withN8NSync(t, nil)
+	flows := withN8NImport(t, nil)
+	if code, _, errOut := run("up", "redis"); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	if creds.calls != 0 || flows.calls != 1 {
+		t.Errorf("credentials %d, workflows %d", creds.calls, flows.calls)
+	}
+}
+
+func TestUpImportsNoWorkflowsWithoutTheWorkflowsKeyOrWhenN8NIsNotRunning(t *testing.T) {
+	inProject(t, "")
+	withContainers(healthy("n8n"), healthy("redis"))
+	withRecorded(t, map[string]stack.Settings{})
+	withN8NSync(t, nil)
+	flows := withN8NImport(t, nil)
+	run("up", "redis")
+	if flows.calls != 0 {
+		t.Error("imported without the workflows key")
+	}
+	projectWithWorkflows(t)
+	withContainers(healthy("redis"))
+	withRecorded(t, map[string]stack.Settings{})
+	run("up", "redis")
+	if flows.calls != 0 {
+		t.Error("imported with no n8n running")
+	}
+}
+
+func TestUpExitsWithAnErrorWhenAWorkflowFileCannotBeImported(t *testing.T) {
+	projectWithWorkflows(t)
+	withContainers(healthy("n8n"), healthy("redis"))
+	withRecorded(t, map[string]stack.Settings{})
+	withN8NSync(t, nil)
+	withN8NImport(t, errors.New("n8n: cannot import workflow file bad.json: not valid JSON"), `n8n: imported workflow "Good"`)
+	code, out, errOut := run("up", "redis")
+	if code != 1 || !strings.Contains(errOut, "devstack: n8n: cannot import workflow file bad.json: not valid JSON") || !strings.Contains(out, `imported workflow "Good"`) {
+		t.Errorf("code=%d stdout=%q stderr=%q", code, out, errOut)
 	}
 }

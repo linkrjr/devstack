@@ -1252,6 +1252,8 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 					EnvVar{"N8N_EDITOR_BASE_URL", "{{.URL.ui}}"},
 					EnvVar{"WEBHOOK_URL", "{{.URL.ui}}/"},
 					EnvVar{"N8N_PROXY_HOPS", "1"},
+					// Imported workflows keep the ids of their files.
+					EnvVar{"N8N_WORKFLOWS_ALLOW_CUSTOM_IDS", "true"},
 					// The editor is served over plain http.
 					EnvVar{"N8N_SECURE_COOKIE", "false"}),
 				// Holds the SQLite database and n8n's settings.
