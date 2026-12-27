@@ -154,6 +154,9 @@ func useRecordedOptions(r *config.Resolved, recorded map[string]stack.Settings) 
 		}
 		if r.Service.Queue != nil {
 			r.Queue, r.Workers = st.Queue, st.Workers
+			if st.Workflows != "" {
+				r.WorkflowsFolder = st.Workflows
+			}
 		}
 		if r.Service.Mail != nil {
 			r.Mail = st.Mail

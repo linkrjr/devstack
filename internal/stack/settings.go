@@ -32,6 +32,9 @@ type Settings struct {
 	// Queue and Workers are config.Resolved.Queue and Workers.
 	Queue   bool `json:"queue,omitempty"`
 	Workers int  `json:"workers,omitempty"`
+	// Workflows is config.Resolved.WorkflowsFolder: the folder as devstack.yaml
+	// wrote it, so `config create` can write it back.
+	Workflows string `json:"workflows,omitempty"`
 	// Mail is config.Resolved.Mail.
 	Mail bool `json:"mail,omitempty"`
 	// Routed is the model names litellm was created routing (Values.Routed);

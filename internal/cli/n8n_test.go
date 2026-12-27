@@ -266,3 +266,12 @@ func TestConfigCreateKeepsN8NsWorkflowsFolderAndPasswordFromTheExistingFile(t *t
 		t.Errorf("file = %q, want %q", got, want)
 	}
 }
+
+func TestConfigCreateWritesTheWorkflowsFolderN8NWasStartedWith(t *testing.T) {
+	dir := inProjectWithContainers(t, healthy("n8n"))
+	withRecorded(t, map[string]stack.Settings{"n8n": {Version: "3.7.6", Workflows: "./wf"}})
+	run("config", "create")
+	if got, want := readConfig(t, dir), "services:\n  n8n:\n    workflows: ./wf\n"; got != want {
+		t.Errorf("file = %q, want %q", got, want)
+	}
+}

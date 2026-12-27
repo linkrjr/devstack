@@ -137,7 +137,7 @@ func volumeName(c catalog.Container) string {
 }
 
 func containerService(project string, sp config.Resolved, c catalog.Container, version string, oneShot map[string]bool) (composeService, error) {
-	st := Settings{Version: sp.Version, Ports: sp.Values.Port, Credentials: recordedCredentials(sp), Database: sp.Database, Queue: sp.Queue, Workers: sp.Workers, Cache: sp.Cache, Traces: sp.Traces, Mail: sp.Mail, Routed: sp.Values.Routed}
+	st := Settings{Version: sp.Version, Ports: sp.Values.Port, Credentials: recordedCredentials(sp), Database: sp.Database, Queue: sp.Queue, Workers: sp.Workers, Workflows: sp.WorkflowsFolder, Cache: sp.Cache, Traces: sp.Traces, Mail: sp.Mail, Routed: sp.Values.Routed}
 	if sp.Service.Cloud != "" {
 		st.Cloud, st.Regions, st.MultiRegion = sp.Service.Cloud, sp.Regions, sp.MultiRegion
 	}
