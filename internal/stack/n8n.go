@@ -228,9 +228,15 @@ func (c *n8nClient) credentials(ctx context.Context) (map[string]bool, error) {
 	return has, nil
 }
 
+// rateLimitDelay is how long to wait before asking again after n8n answered 429:
+// it allows 5 logins per owner per minute, so a few runs of `devstack up` in a
+// row make it refuse until the minute is over.
+var rateLimitDelay = 5 * time.Second
+
 // do sends a JSON request and returns the body of a 2xx answer; anything else
 // is an error carrying n8n's message. The proxy answers 404 or 5xx until it has
-// picked up n8n's route, so those are retried briefly.
+// picked up n8n's route, so those are retried briefly, and n8n's 429 is waited
+// out.
 func (c *n8nClient) do(ctx context.Context, method, path string, body any) ([]byte, int, error) {
 	var payload []byte
 	if body != nil {
@@ -241,13 +247,18 @@ func (c *n8nClient) do(ctx context.Context, method, path string, body any) ([]by
 	var err error
 	for attempt := 0; ; attempt++ {
 		out, status, err = c.once(ctx, method, path, payload)
-		if err == nil || attempt == 15 || (status != http.StatusNotFound && status < 500 && status != 0) {
+		limited := status == http.StatusTooManyRequests
+		if err == nil || attempt == 15 || (!limited && status != http.StatusNotFound && status < 500 && status != 0) {
 			return out, status, err
+		}
+		delay := retryDelay
+		if limited {
+			delay = rateLimitDelay
 		}
 		select {
 		case <-ctx.Done():
 			return nil, 0, ctx.Err()
-		case <-time.After(retryDelay):
+		case <-time.After(delay):
 		}
 	}
 }

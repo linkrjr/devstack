@@ -299,3 +299,23 @@ func TestN8NAPIRetriesWhileTheProxyHasNotPickedUpTheRoute(t *testing.T) {
 		t.Errorf("err = %v, added = %v", err, f.added)
 	}
 }
+
+func TestN8NAPIWaitsOutTheLoginRateLimit(t *testing.T) {
+	old := rateLimitDelay
+	rateLimitDelay = time.Millisecond
+	t.Cleanup(func() { rateLimitDelay = old })
+	f, api := newFakeN8N(t)
+	tries := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if tries++; tries <= 3 {
+			http.Error(w, `{"message":"Too many requests, please try again later."}`, http.StatusTooManyRequests)
+			return
+		}
+		f.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	api.base = srv.URL
+	if err := api.addCredentials(context.Background(), []N8NCredential{{"redis", "redis", nil}}, io.Discard); err != nil || len(f.added) != 1 {
+		t.Errorf("err = %v, added = %v", err, f.added)
+	}
+}
