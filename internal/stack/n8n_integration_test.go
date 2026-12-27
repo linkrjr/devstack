@@ -106,3 +106,32 @@ func TestN8NKeepsItsDataInTheN8NDatabaseOnPostgresAcrossDownAndUp(t *testing.T) 
 		t.Errorf("login after down and up answered %d", code)
 	}
 }
+
+func TestN8NQueueModeRunsWorkersOnPostgresAndRedis(t *testing.T) {
+	ctx := context.Background()
+	if err := CheckDocker(ctx); err != nil {
+		t.Skip(err)
+	}
+	const project = "itest-n8n-queue"
+	s := Stack{Name: "devstack-" + project, Host: project, run: execDocker}
+	t.Cleanup(func() { _ = s.Down(ctx, true, io.Discard, io.Discard) })
+	n8n := spec(t, "n8n")
+	n8n.Database, n8n.Queue, n8n.Workers = "postgres", true, 2
+	upProject(t, s, exposed(project, spec(t, "postgres"), spec(t, "redis"), n8n)...)
+	if code := n8nLogin(t, project, "admin@example.com", "Devstack-admin1"); code != http.StatusOK {
+		t.Errorf("login answered %d", code)
+	}
+	cs, err := s.Containers(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"n8n", "n8n-worker-1", "n8n-worker-2"} {
+		var ok bool
+		for _, c := range cs {
+			ok = ok || (c.Service == name && c.State == "running" && c.Health == "healthy")
+		}
+		if !ok {
+			t.Errorf("%s is not running and healthy: %+v", name, cs)
+		}
+	}
+}

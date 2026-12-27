@@ -52,7 +52,28 @@ type Service struct {
 	// Traces is non-nil when the service sends OpenTelemetry traces to another
 	// service whenever that one is in the stack (litellm to lgtm).
 	Traces *TraceMode
+	// Queue is non-nil when the service can optionally run workers (n8n).
+	Queue *QueueMode
 }
+
+// QueueMode describes a service's optional queue mode: the first container
+// serves and queues work, and one or more worker containers run it.
+type QueueMode struct {
+	// Service names the catalog service that holds the job queue; it must be
+	// running or be started with the service.
+	Service string
+	// MaxWorkers is the most workers the service can run.
+	MaxWorkers int
+	// Env is added to the first container and to every worker.
+	Env []EnvVar
+	// MainEnv is added to the first container only.
+	MainEnv []EnvVar
+	// Worker is the template of a worker, named by WorkerName.
+	Worker Container
+}
+
+// WorkerName is the name of the i-th worker, counting from 1.
+func (q QueueMode) WorkerName(i int) string { return q.Worker.Name + "-" + strconv.Itoa(i) }
 
 // TraceMode describes where a service sends its traces.
 type TraceMode struct {
@@ -367,6 +388,13 @@ func (s Service) Active(replica bool) []Container {
 // once per name.
 func (s Service) Every() []Container {
 	out := s.Active(true)
+	if s.Queue != nil {
+		for i := 1; i <= s.Queue.MaxWorkers; i++ {
+			w := s.Queue.Worker
+			w.Name = s.Queue.WorkerName(i)
+			out = append(out, w)
+		}
+	}
 	for _, d := range s.Databases {
 		for _, c := range d.Setup {
 			if !slices.ContainsFunc(out, func(o Container) bool { return o.Name == c.Name }) {
@@ -1224,6 +1252,25 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 				{"N8N_WEBHOOK_URL", "{{.URL.ui}}/webhook"},
 				{"N8N_OWNER_EMAIL", "{{.Cred.email}}"},
 				{"N8N_OWNER_PASSWORD", "{{.Cred.password}}"},
+			},
+			Queue: &QueueMode{
+				Service: "redis", MaxWorkers: 8,
+				Env: []EnvVar{
+					{"EXECUTIONS_MODE", "queue"},
+					{"QUEUE_BULL_REDIS_HOST", "redis"},
+					{"QUEUE_BULL_REDIS_PORT", "6379"},
+				},
+				// Runs started from the editor go to the workers too.
+				MainEnv: []EnvVar{{"OFFLOAD_MANUAL_EXECUTIONS_TO_WORKERS", "true"}},
+				Worker: Container{
+					Name: "n8n-worker", Image: "docker.n8n.io/n8nio/n8n", Role: "worker",
+					// The worker's health endpoint is off unless asked for.
+					HealthCheck: []string{"CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5678/healthz"},
+					Env:         append(slices.Clone(n8nCommon), EnvVar{"QUEUE_HEALTH_CHECK_ACTIVE", "true"}),
+					Entrypoint:  []string{"tini", "--", "/docker-entrypoint.sh", "worker"},
+					// The main container runs the database migrations first.
+					DependsOn: []string{"n8n"},
+				},
 			},
 			Databases: []Database{
 				{Name: "sqlite", Label: "use the internal SQLite database"},

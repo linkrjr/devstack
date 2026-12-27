@@ -1,8 +1,13 @@
 package cli
 
 import (
+	"context"
+	"io"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/linkrjr/infrastructure/internal/stack"
 )
 
 func TestListShowsN8NWithVersionNoHostPortTheProxyHostnameAndADescription(t *testing.T) {
@@ -60,5 +65,64 @@ func TestProjectComposeHasTheSameN8NKeysAsEnvWithURLsOnPort80(t *testing.T) {
 		if env[k] != want {
 			t.Errorf("%s = %q, want %q", k, env[k], want)
 		}
+	}
+}
+
+func queueSettings() map[string]stack.Settings {
+	return map[string]stack.Settings{"n8n": {Version: "3.7.6", Database: "postgres", Queue: true, Workers: 2}}
+}
+
+func TestStatusListsN8NWorkersWithTheirStateAndTheQueueMode(t *testing.T) {
+	inProjectWithContainers(t, healthy("n8n"), healthy("postgres"), healthy("redis"),
+		healthy("n8n-worker-1"), stack.Container{Service: "n8n-worker-2", State: "running", Health: "unhealthy"})
+	withRecorded(t, queueSettings())
+	code, out, errOut := run("status")
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	for _, want := range []string{"queue mode, 2 worker(s)", "n8n-worker-1: running", "n8n-worker-2: unhealthy"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("status lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestStatusShowsNoQueueModeForN8NStartedWithoutIt(t *testing.T) {
+	inProjectWithContainers(t, healthy("n8n"))
+	withRecorded(t, map[string]stack.Settings{"n8n": {Version: "3.7.6"}})
+	_, out, _ := run("status")
+	if strings.Contains(out, "queue") || strings.Contains(out, "worker") {
+		t.Errorf("status = %s", out)
+	}
+}
+
+func TestStatusShowsTheQueueModeN8NWasStartedWithWhateverTheConfigFileSays(t *testing.T) {
+	dir := inProjectWithContainers(t, healthy("n8n"), healthy("n8n-worker-1"), healthy("postgres"), healthy("redis"))
+	writeConfig(t, dir, "services:\n  n8n:\n")
+	withRecorded(t, map[string]stack.Settings{"n8n": {Version: "3.7.6", Database: "postgres", Queue: true, Workers: 1}})
+	if _, out, _ := run("status"); !strings.Contains(out, "queue mode, 1 worker(s)") {
+		t.Errorf("status = %s", out)
+	}
+}
+
+func TestLogsOfN8NFollowTheMainContainerAndEveryWorkerThatExists(t *testing.T) {
+	inProjectWithContainers(t, healthy("n8n"), healthy("n8n-worker-1"), healthy("n8n-worker-2"))
+	var got []string
+	followLogs = func(_ context.Context, _ string, _ io.Writer, services ...string) error { got = services; return nil }
+	if code, _, errOut := run("logs", "n8n"); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	if want := []string{"n8n", "n8n-worker-1", "n8n-worker-2"}; !slices.Equal(got, want) {
+		t.Errorf("followed %v, want %v", got, want)
+	}
+}
+
+func TestLogsOfN8NNameNoWorkersWhenNoneRun(t *testing.T) {
+	inProjectWithContainers(t, healthy("n8n"))
+	var got []string
+	followLogs = func(_ context.Context, _ string, _ io.Writer, services ...string) error { got = services; return nil }
+	run("logs", "n8n")
+	if want := []string{"n8n"}; !slices.Equal(got, want) {
+		t.Errorf("followed %v, want %v", got, want)
 	}
 }

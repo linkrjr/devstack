@@ -93,6 +93,9 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 	if err := checkLiteLLMCache(specs, running); err != nil {
 		return err
 	}
+	if err := checkQueueService(specs, running); err != nil {
+		return err
+	}
 	if err := checkNoHostContainers(specs, running); err != nil {
 		return err
 	}

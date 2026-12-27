@@ -29,6 +29,9 @@ type Settings struct {
 	Cache bool `json:"cache,omitempty"`
 	// Traces is config.Resolved.Traces.
 	Traces bool `json:"traces,omitempty"`
+	// Queue and Workers are config.Resolved.Queue and Workers.
+	Queue   bool `json:"queue,omitempty"`
+	Workers int  `json:"workers,omitempty"`
 	// Routed is the model names litellm was created routing (Values.Routed);
 	// names only, never a key.
 	Routed []string `json:"routed,omitempty"`

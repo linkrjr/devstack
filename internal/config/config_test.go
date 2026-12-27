@@ -742,3 +742,107 @@ func TestResolveRejectsAnN8NDatabaseThatIsNotSQLiteOrPostgres(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+const n8nQueueYAML = "services:\n  n8n:\n    database: postgres\n    queue: true\n"
+
+func TestResolveStartsN8NInQueueModeWithOneWorkerByDefaultAndTheConfiguredNumber(t *testing.T) {
+	got, err := Resolve(nil, mustLoad(t, n8nQueueYAML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := got[len(got)-1]
+	if n.Service.Name != "n8n" || !n.Queue || n.Workers != 1 {
+		t.Fatalf("n8n = queue %v workers %d", n.Queue, n.Workers)
+	}
+	got, err = Resolve(nil, mustLoad(t, n8nQueueYAML+"    workers: 3\n"))
+	if err != nil || got[len(got)-1].Workers != 3 {
+		t.Fatalf("workers: %v %v", got, err)
+	}
+	for _, r := range got {
+		if r.Service.Name != "n8n" && r.Queue {
+			t.Errorf("%s has queue", r.Service.Name)
+		}
+	}
+}
+
+func TestN8NInQueueModeRunsAWorkerPerWorkerAfterTheMainContainerWithoutRoutes(t *testing.T) {
+	got, _ := Resolve(nil, mustLoad(t, n8nQueueYAML+"    workers: 2\n"))
+	cs := got[len(got)-1].Containers()
+	var names []string
+	for _, c := range cs {
+		names = append(names, c.Name)
+	}
+	if !reflect.DeepEqual(names, []string{"n8n", "n8n-worker-1", "n8n-worker-2", "n8n-db"}) {
+		t.Fatalf("containers = %v", names)
+	}
+	env := func(c catalog.Container) map[string]string {
+		m := map[string]string{}
+		for _, e := range c.Env {
+			m[e.Key] = e.Template
+		}
+		return m
+	}
+	main, w := env(cs[0]), env(cs[1])
+	for _, k := range []string{"EXECUTIONS_MODE", "QUEUE_BULL_REDIS_HOST", "DB_TYPE", "N8N_ENCRYPTION_KEY"} {
+		if main[k] == "" || w[k] != main[k] {
+			t.Errorf("%s: main %q, worker %q", k, main[k], w[k])
+		}
+	}
+	if main["OFFLOAD_MANUAL_EXECUTIONS_TO_WORKERS"] != "true" || w["OFFLOAD_MANUAL_EXECUTIONS_TO_WORKERS"] != "" {
+		t.Errorf("offload: main %q, worker %q", main["OFFLOAD_MANUAL_EXECUTIONS_TO_WORKERS"], w["OFFLOAD_MANUAL_EXECUTIONS_TO_WORKERS"])
+	}
+	if !slices.Equal(cs[1].DependsOn, []string{"n8n"}) || len(cs[1].Routes) != 0 {
+		t.Errorf("worker = %+v", cs[1])
+	}
+}
+
+func TestN8NInQueueModeShowsTheModeAndWorkerCount(t *testing.T) {
+	got, _ := Resolve(nil, mustLoad(t, n8nQueueYAML+"    workers: 2\n"))
+	var found bool
+	for _, d := range got[len(got)-1].Connection() {
+		found = found || d.Template == "queue mode, 2 worker(s)"
+	}
+	if !found {
+		t.Errorf("connection = %+v", got[len(got)-1].Connection())
+	}
+	single, _ := Resolve(nil, mustLoad(t, "services:\n  n8n:\n"))
+	for _, d := range single[0].Connection() {
+		if strings.Contains(d.Template, "queue") {
+			t.Errorf("single n8n shows %+v", d)
+		}
+	}
+}
+
+func TestResolveRejectsInvalidN8NQueueSettings(t *testing.T) {
+	tests := map[string]string{
+		"services:\n  n8n:\n    queue: true\n":                       "n8n: queue mode needs database: postgres",
+		"services:\n  n8n:\n    database: sqlite\n    queue: true\n": "n8n: queue mode needs database: postgres",
+		"services:\n  n8n:\n    queue: maybe\n":                      "n8n: queue must be true or false",
+		"services:\n  n8n:\n    workers: 2\n":                        "n8n: workers needs queue: true",
+		"services:\n  n8n:\n    queue: false\n    workers: 2\n":      "n8n: workers needs queue: true",
+		n8nQueueYAML + "    workers: 0\n":                            "n8n: workers must be a whole number from 1 to 8",
+		n8nQueueYAML + "    workers: 9\n":                            "n8n: workers must be a whole number from 1 to 8",
+		n8nQueueYAML + "    workers: 2.5\n":                          "n8n: workers must be a whole number from 1 to 8",
+		n8nQueueYAML + "    workers: two\n":                          "n8n: workers must be a whole number from 1 to 8",
+		"services:\n  redis:\n    queue: true\n":                     "redis: queue is not supported (only n8n)",
+		"services:\n  redis:\n    workers: 2\n":                      "redis: workers is not supported (only n8n)",
+	}
+	for body, want := range tests {
+		_, err := Resolve(nil, mustLoad(t, body))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: err = %v, want %q", body, err, want)
+		}
+	}
+	for _, ok := range []string{n8nQueueYAML + "    workers: 1\n", n8nQueueYAML + "    workers: 8\n", "services:\n  n8n:\n    queue: false\n"} {
+		if _, err := Resolve(nil, mustLoad(t, ok)); err != nil {
+			t.Errorf("%q: %v", ok, err)
+		}
+	}
+}
+
+func TestResolveDoesNotStartN8NInQueueModeWhenNamedOnTheCommandLine(t *testing.T) {
+	got, err := Resolve([]string{"n8n"}, mustLoad(t, n8nQueueYAML))
+	if err != nil || got[0].Queue || got[0].Workers != 0 || len(got[0].Containers()) != 1 {
+		t.Errorf("Resolve = %+v, %v", got, err)
+	}
+}

@@ -143,3 +143,39 @@ func TestN8NKeepsItsDataInSQLiteOrThePostgresDatabaseNamedN8N(t *testing.T) {
 		}
 	}
 }
+
+func TestN8NQueueModeNeedsRedisAndAllowsOneToEightWorkers(t *testing.T) {
+	q := byName(t, "n8n").Queue
+	if q == nil || q.Service != "redis" || q.MaxWorkers != 8 {
+		t.Fatalf("queue = %+v", q)
+	}
+	if got := q.WorkerName(3); got != "n8n-worker-3" {
+		t.Errorf("worker name = %q", got)
+	}
+	if q.Worker.Role != "worker" || len(q.Worker.Routes) != 0 || len(q.Worker.Ports) != 0 || len(q.Worker.HealthCheck) == 0 {
+		t.Errorf("worker = %+v", q.Worker)
+	}
+	if got := q.Worker.Ref("3.7.6"); got != "docker.n8n.io/n8nio/n8n:3.7.6" {
+		t.Errorf("worker image = %q", got)
+	}
+}
+
+func TestOnlyN8NHasQueueMode(t *testing.T) {
+	for _, s := range All() {
+		if (s.Queue != nil) != (s.Name == "n8n") {
+			t.Errorf("%s: queue = %v", s.Name, s.Queue)
+		}
+	}
+}
+
+func TestEveryN8NContainerIncludesTheWorkersTheServiceCanRun(t *testing.T) {
+	var workers []string
+	for _, c := range byName(t, "n8n").Every() {
+		if c.Role == "worker" {
+			workers = append(workers, c.Name)
+		}
+	}
+	if len(workers) != 8 || workers[0] != "n8n-worker-1" || workers[7] != "n8n-worker-8" {
+		t.Errorf("workers = %v", workers)
+	}
+}
