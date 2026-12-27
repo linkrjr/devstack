@@ -3,6 +3,8 @@ package cli
 import (
 	"context"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -217,5 +219,50 @@ func TestUpFromTheChecklistWithoutQueueModeStartsASingleN8NOnSQLite(t *testing.T
 	n := n8nOf(t, call)
 	if n.Queue || n.Workers != 0 || n.Database != "sqlite" || strings.Contains(out, "queue mode") {
 		t.Errorf("queue=%v workers=%d database=%q output:\n%s", n.Queue, n.Workers, n.Database, out)
+	}
+}
+
+func TestConfigCreateWritesN8NsDatabaseQueueAndWorkersAndCredentialsOnlyWhereTheyDiffer(t *testing.T) {
+	dir := inProjectWithContainers(t, healthy("n8n"), healthy("n8n-worker-1"), healthy("n8n-worker-2"), healthy("postgres"), healthy("redis"))
+	withRecorded(t, map[string]stack.Settings{
+		"n8n": {Version: "3.7.6", Database: "postgres", Queue: true, Workers: 2, Credentials: map[string]string{"email": "me@example.com"}},
+	})
+	if code, _, errOut := run("config", "create"); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	want := "services:\n  postgres:\n  redis:\n  n8n:\n    credentials:\n      email: me@example.com\n    database: postgres\n    queue: true\n    workers: 2\n"
+	if got := readConfig(t, dir); got != want {
+		t.Errorf("file = %q, want %q", got, want)
+	}
+}
+
+func TestConfigCreateWritesNoWorkersForTheDefaultOfOneAndNothingForAPlainN8N(t *testing.T) {
+	dir := inProjectWithContainers(t, healthy("n8n"), healthy("postgres"), healthy("redis"))
+	withRecorded(t, map[string]stack.Settings{"n8n": {Version: "3.7.6", Database: "postgres", Queue: true, Workers: 1}})
+	run("config", "create")
+	if got, want := readConfig(t, dir), "services:\n  postgres:\n  redis:\n  n8n:\n    database: postgres\n    queue: true\n"; got != want {
+		t.Errorf("file = %q, want %q", got, want)
+	}
+	dir = inProjectWithContainers(t, healthy("n8n"))
+	withRecorded(t, map[string]stack.Settings{"n8n": {Version: "3.7.6", Database: "sqlite"}})
+	run("config", "create")
+	if got, want := readConfig(t, dir), "services:\n  n8n:\n"; got != want {
+		t.Errorf("plain: file = %q, want %q", got, want)
+	}
+}
+
+func TestConfigCreateKeepsN8NsWorkflowsFolderAndPasswordFromTheExistingFile(t *testing.T) {
+	dir := inProjectWithContainers(t, healthy("n8n"))
+	if err := os.Mkdir(filepath.Join(dir, "flows"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeConfig(t, dir, "services:\n  n8n:\n    workflows: ./flows\n    credentials:\n      password: Secret-pass1\n")
+	withRecorded(t, map[string]stack.Settings{"n8n": {Version: "3.7.6"}})
+	if code, _, errOut := run("config", "create", "--force"); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	want := "services:\n  n8n:\n    credentials:\n      password: Secret-pass1\n    workflows: ./flows\n"
+	if got := readConfig(t, dir); got != want {
+		t.Errorf("file = %q, want %q", got, want)
 	}
 }

@@ -180,6 +180,8 @@ type Resolved struct {
 	// (n8n); empty for none. Unlike Database, Resolve sets it for names given
 	// in args too: it is not a startup choice.
 	Workflows string
+	// WorkflowsFolder is that folder as devstack.yaml writes it.
+	WorkflowsFolder string
 }
 
 // SetFloci rebuilds a floci selection for cloud and regions (nil means the
@@ -361,7 +363,7 @@ func Resolve(args []string, f *File) ([]Resolved, error) {
 			}
 		}
 		if o.Workflows != nil && f != nil {
-			r.Workflows = workflowsDir(filepath.Dir(f.path), *o.Workflows)
+			r.Workflows, r.WorkflowsFolder = workflowsDir(filepath.Dir(f.path), *o.Workflows), *o.Workflows
 		}
 		r.ModelList, _ = o.modelList(s.Name) // validated above
 		r.Cache, _, _ = o.cache()            // validated above
@@ -720,6 +722,9 @@ type written struct {
 	Database    string            `yaml:"database,omitempty"`
 	ModelList   []ModelEntry      `yaml:"model_list,omitempty"`
 	Cache       bool              `yaml:"cache,omitempty"`
+	Queue       bool              `yaml:"queue,omitempty"`
+	Workers     int               `yaml:"workers,omitempty"`
+	Workflows   string            `yaml:"workflows,omitempty"`
 }
 
 // Marshal returns the devstack.yaml that starts rs again, in the order
@@ -729,7 +734,13 @@ func Marshal(rs []Resolved) ([]byte, error) {
 	services := &yaml.Node{Kind: yaml.MappingNode}
 	for _, r := range rs {
 		d := r.Service.Defaults()
-		w := written{Replica: r.Replica, Host: r.Host, Models: r.Values.Models, MultiRegion: r.MultiRegion, ModelList: r.ModelList, Cache: r.Cache}
+		w := written{Replica: r.Replica, Host: r.Host, Models: r.Values.Models, MultiRegion: r.MultiRegion, ModelList: r.ModelList, Cache: r.Cache, Workflows: r.WorkflowsFolder}
+		if r.Queue {
+			w.Queue = true
+			if r.Workers != 1 {
+				w.Workers = r.Workers
+			}
+		}
 		if c := r.Service.Cloud; c != "" {
 			if c != catalog.CloudNames()[0] {
 				w.Cloud = c

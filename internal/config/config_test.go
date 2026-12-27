@@ -916,3 +916,47 @@ func TestResolveRejectsAnEmptyWorkflowsFolder(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestMarshalWritesN8NsQueueWorkersAndWorkflowsAndResolvesBackToTheSameSettings(t *testing.T) {
+	dir := writeConfig(t, "services:\n  n8n:\n    database: postgres\n    queue: true\n    workers: 3\n    workflows: ./flows\n    credentials:\n      email: me@example.com\n      password: Secret-pass1\n")
+	if err := os.Mkdir(filepath.Join(dir, "flows"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rs, err := Resolve(nil, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Marshal(rs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "services:\n  postgres:\n  n8n:\n    credentials:\n      email: me@example.com\n      password: Secret-pass1\n    database: postgres\n    queue: true\n    workers: 3\n    workflows: ./flows\n"
+	if string(b) != want {
+		t.Fatalf("Marshal = %q, want %q", b, want)
+	}
+	if err := os.WriteFile(filepath.Join(dir, FileName), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, _ = Load(dir)
+	back, err := Resolve(nil, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := back[len(back)-1]
+	if !n.Queue || n.Workers != 3 || n.Database != "postgres" || n.Values.Cred["email"] != "me@example.com" || n.Workflows != filepath.Join(dir, "flows") {
+		t.Errorf("n8n = %+v", n)
+	}
+}
+
+func TestMarshalLeavesOutQueueAndWorkersForN8NWithoutQueueMode(t *testing.T) {
+	rs, _ := Resolve([]string{"n8n"}, nil)
+	rs[0].Workers = 4 // not in queue mode: ignored
+	b, _ := Marshal(rs)
+	if string(b) != "services:\n  n8n:\n" {
+		t.Errorf("Marshal = %q", b)
+	}
+}
