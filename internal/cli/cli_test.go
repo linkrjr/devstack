@@ -263,8 +263,9 @@ func TestCommandHelpPrintsOnlyThatSectionWithoutCheckingDocker(t *testing.T) {
 
 func TestHelpFlagOnlyCountsAsTheFirstArgumentAfterTheCommand(t *testing.T) {
 	ran := withFakeCommand(t, nil)
+	realUp, realSwarm := commands["up"], commands["swarm"]
 	commands["up"], commands["swarm"] = commands["fake"], commands["fake"]
-	t.Cleanup(func() { delete(commands, "up"); delete(commands, "swarm") })
+	t.Cleanup(func() { commands["up"], commands["swarm"] = realUp, realSwarm })
 	for _, args := range [][]string{{"up", "postgres", "-h"}, {"swarm", "create", "-h"}} {
 		*ran = false
 		if code, out, _ := run(args...); code != 0 || !*ran || out != "" {
