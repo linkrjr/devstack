@@ -195,3 +195,47 @@ func TestOllamaLsSubcommandIsNotAffectedByShortcuts(t *testing.T) {
 		t.Fatalf("top-level ls must resolve to list")
 	}
 }
+
+func TestHelpScreenListsEveryCommandInOrderWithShortcutNameAndUsage(t *testing.T) {
+	for _, args := range [][]string{{}, {"help"}, {"-h"}, {"--help"}} {
+		code, out, errOut := run(args...)
+		if code != 0 || errOut != "" || !strings.HasPrefix(out, "Usage: devstack <command> [args]\n") {
+			t.Fatalf("%v: code=%d stderr=%q stdout=%q", args, code, errOut, out)
+		}
+		last := -1
+		for _, h := range []string{
+			"u, up [--timeout 120s] [service...]", "d, down [--volumes]", "s, status", "l, logs [service...]",
+			"e, env", "ls, list", "c, config create [--force]", "ol, ollama ls | pull <model>...",
+			"pr, project compose", "sw, swarm create|start|stop|status|delete",
+		} {
+			i := strings.Index(out, "\n"+h+"\n")
+			if i <= last {
+				t.Errorf("%v: heading %q missing or out of order:\n%s", args, h, out)
+			}
+			last = i
+		}
+	}
+}
+
+func TestHelpScreenListsSubcommandsAndStatesDockerAndFolderScope(t *testing.T) {
+	_, out, _ := run("help")
+	for _, want := range []string{
+		"create [--force]", "ls ", "pull <model>...", "compose", "create ", "start ", "stop ", "status ", "delete ",
+		"Doesn't need Docker", "current folder's stack", "devstack <command> -h",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("help screen is missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Count(out, "Doesn't need Docker") != 2 {
+		t.Errorf("only list and swarm should say they don't need Docker:\n%s", out)
+	}
+}
+
+func TestUnknownCommandPrintsTheHelpScreenToStderrOnly(t *testing.T) {
+	code, out, errOut := run("x")
+	_, help, _ := run("help")
+	if code != 1 || out != "" || errOut != "devstack: unknown command \"x\"\n"+help {
+		t.Errorf("code=%d stdout=%q stderr=%q", code, out, errOut)
+	}
+}

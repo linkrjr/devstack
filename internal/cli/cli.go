@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"sort"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -85,15 +84,6 @@ func expose(specs []config.Resolved, dir string) error {
 		specs[i].Expose(stack.ProxyLabel(dir), global.Proxy.Port)
 	}
 	return nil
-}
-
-func usage(w io.Writer) {
-	names := make([]string, 0, len(commands))
-	for n := range commands {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	fmt.Fprintf(w, "Usage: devstack <command>\n\nCommands: %s\n", strings.Join(names, ", "))
 }
 
 func list(_ []string, stdout io.Writer) error {
