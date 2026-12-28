@@ -44,7 +44,7 @@ The skill is described in [`skills/devstack-init/SKILL.md`](skills/devstack-init
 
 Run `devstack` from the project folder. Commands act only on that folder's stack.
 
-Each command has a shortcut that runs the same command with the same arguments, for example `devstack u --timeout 5m postgres` instead of `devstack up --timeout 5m postgres`. Shortcuts work only as the first argument; subcommands such as `ollama ls` have none. Run `devstack` or `devstack help` for the help screen, and `devstack <command> -h` for one command's help.
+Each command has a shortcut that runs the same command with the same arguments, for example `devstack u --timeout 5m postgres` instead of `devstack up --timeout 5m postgres`. Shortcuts work only as the first argument. Subcommand names have no shortcuts, so `ollama ls` still lists models and `ls` alone means `list`. Run `devstack` or `devstack help` for the help screen, and `devstack <command> -h` for one command's help.
 
 | Shortcut | Command | What it does |
 |---|---|---|
