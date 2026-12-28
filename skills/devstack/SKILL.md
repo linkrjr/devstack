@@ -5,6 +5,10 @@ description: Run a project's local backing services in Docker with the devstack 
 
 `devstack` runs one stack of backing services per project folder and prints how to connect to them. Every command acts on the stack of the current folder, so run it from the project root. Errors exit 1 with a `devstack:` message that names the fix; read it before retrying.
 
+## Shortcuts
+
+Every command has a shortcut that runs the same command with the same arguments: `s` = `status`, `ls` = `list`, `l` = `logs`, `c` = `config`, `d` = `down`, `u` = `up`, `e` = `env`, `ol` = `ollama`, `pr` = `project`, `sw` = `swarm`. They work only as the first argument (`devstack u postgres redis`, `devstack ol pull llama3`). `devstack` prints the help screen and `devstack <command> -h` one command's help, with no Docker needed. Usage and error messages keep the full command name.
+
 ## Starting services
 
 1. `devstack list` shows the catalog: names, default versions, host ports and proxy hostnames.

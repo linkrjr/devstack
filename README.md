@@ -44,19 +44,21 @@ The skill is described in [`skills/devstack-init/SKILL.md`](skills/devstack-init
 
 Run `devstack` from the project folder. Commands act only on that folder's stack.
 
-| Command | What it does |
-|---|---|
-| `devstack list` | Prints each catalog service with its default version, host ports, proxy hostnames and description. Does not need Docker. |
-| `devstack up [--timeout 120s] [service...]` | Starts the named services, or the services in `devstack.yaml`, or the ones you pick in the checklist. Waits for health checks and prints connection details. |
-| `devstack down [--volumes]` | Stops and removes the project's containers. Data is kept unless `--volumes` is given. Removes the shared proxy once no project needs it. |
-| `devstack status` | Lists the project's services with their state (`running`, `starting`, `unhealthy`, `stopped`) and connection details. |
-| `devstack env` | Prints `KEY=VALUE` lines for the project's services, for a `.env` file. |
-| `devstack logs [service...]` | Follows the logs of the named services, or of all the project's services. Ctrl-C stops. |
-| `devstack config create [--force]` | Writes `devstack.yaml` from the project's containers. See [Saving the running stack](#saving-the-running-stack). |
-| `devstack ollama ls` | Lists the models in the project's Ollama as a NAME / SIZE / MODIFIED table, or prints `no models`. |
-| `devstack ollama pull <model>...` | Downloads models into the project's Ollama. See [Ollama models](#ollama-models). |
-| `devstack project compose` | Prints a Compose file with one `app` service that joins the stack's network and reaches the running services. See below. |
-| `devstack swarm create\|start\|stop\|status\|delete` | Runs a local Docker Swarm in Lima VMs. Works from any folder. See [Docker Swarm on Lima](#docker-swarm-on-lima). |
+Each command has a shortcut that runs the same command with the same arguments, for example `devstack u --timeout 5m postgres` instead of `devstack up --timeout 5m postgres`. Shortcuts work only as the first argument. Subcommand names have no shortcuts, so `ollama ls` still lists models and `ls` alone means `list`. Run `devstack` or `devstack help` for the help screen, and `devstack <command> -h` for one command's help.
+
+| Shortcut | Command | What it does |
+|---|---|---|
+| `ls` | `devstack list` | Prints each catalog service with its default version, host ports, proxy hostnames and description. Does not need Docker. |
+| `u` | `devstack up [--timeout 120s] [service...]` | Starts the named services, or the services in `devstack.yaml`, or the ones you pick in the checklist. Waits for health checks and prints connection details. |
+| `d` | `devstack down [--volumes]` | Stops and removes the project's containers. Data is kept unless `--volumes` is given. Removes the shared proxy once no project needs it. |
+| `s` | `devstack status` | Lists the project's services with their state (`running`, `starting`, `unhealthy`, `stopped`) and connection details. |
+| `e` | `devstack env` | Prints `KEY=VALUE` lines for the project's services, for a `.env` file. |
+| `l` | `devstack logs [service...]` | Follows the logs of the named services, or of all the project's services. Ctrl-C stops. |
+| `c` | `devstack config create [--force]` | Writes `devstack.yaml` from the project's containers. See [Saving the running stack](#saving-the-running-stack). |
+| `ol` | `devstack ollama ls` | Lists the models in the project's Ollama as a NAME / SIZE / MODIFIED table, or prints `no models`. |
+| `ol` | `devstack ollama pull <model>...` | Downloads models into the project's Ollama. See [Ollama models](#ollama-models). |
+| `pr` | `devstack project compose` | Prints a Compose file with one `app` service that joins the stack's network and reaches the running services. See below. |
+| `sw` | `devstack swarm create\|start\|stop\|status\|delete` | Runs a local Docker Swarm in Lima VMs. Works from any folder. See [Docker Swarm on Lima](#docker-swarm-on-lima). |
 
 Every error exits with status 1 and a `devstack:` message.
 

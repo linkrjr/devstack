@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"sort"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -31,6 +30,12 @@ var commands = map[string]command{
 	"swarm":   swarmCommand,
 }
 
+// shortcuts maps each top-level shortcut to its full command name.
+var shortcuts = map[string]string{
+	"s": "status", "ls": "list", "l": "logs", "c": "config", "d": "down", "u": "up",
+	"e": "env", "ol": "ollama", "pr": "project", "sw": "swarm",
+}
+
 // checkDocker is swapped in tests.
 var checkDocker = stack.CheckDocker
 
@@ -45,14 +50,27 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		usage(stdout)
 		return 0
 	}
-	cmd, ok := commands[args[0]]
+	name := args[0]
+	if full, ok := shortcuts[name]; ok {
+		name = full
+	}
+	cmd, ok := commands[name]
 	if !ok {
 		fmt.Fprintf(stderr, "devstack: unknown command %q\n", args[0])
 		usage(stderr)
 		return 1
 	}
+	// devstack <command> -h prints that command's help, with no Docker check.
+	if len(args) > 1 && (args[1] == "-h" || args[1] == "--help") {
+		for _, s := range helpSections {
+			if s.name == name {
+				s.print(stdout)
+				return 0
+			}
+		}
+	}
 	// list and swarm do not need a local Docker daemon.
-	if args[0] != "list" && args[0] != "swarm" {
+	if name != "list" && name != "swarm" {
 		if err := checkDocker(context.Background()); err != nil {
 			fmt.Fprintf(stderr, "devstack: %v\n", err)
 			return 1
@@ -75,15 +93,6 @@ func expose(specs []config.Resolved, dir string) error {
 		specs[i].Expose(stack.ProxyLabel(dir), global.Proxy.Port)
 	}
 	return nil
-}
-
-func usage(w io.Writer) {
-	names := make([]string, 0, len(commands))
-	for n := range commands {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	fmt.Fprintf(w, "Usage: devstack <command>\n\nCommands: %s\n", strings.Join(names, ", "))
 }
 
 func list(_ []string, stdout io.Writer) error {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -138,6 +139,137 @@ func TestListShowsSupersetWithNoHostPorts(t *testing.T) {
 		}
 		if strings.HasPrefix(line, "superset") && strings.Contains(line, "8088") {
 			t.Errorf("superset line = %q, must not list a host port", line)
+		}
+	}
+}
+
+func TestShortcutsRunTheSameCommandAsTheFullNameWithArgsUnchanged(t *testing.T) {
+	shortcuts := map[string]string{
+		"s": "status", "ls": "list", "l": "logs", "c": "config", "d": "down", "u": "up",
+		"e": "env", "ol": "ollama", "pr": "project", "sw": "swarm",
+	}
+	for short, full := range shortcuts {
+		old := commands[full]
+		var got []string
+		commands[full] = func(args []string, w io.Writer) error {
+			got = args
+			fmt.Fprintf(w, "ran %s\n", full)
+			return errors.New("usage: devstack " + full)
+		}
+		checkDocker = func(context.Context) error { return nil }
+		code, out, errOut := run(short, "--timeout", "5m", "postgres", "-h")
+		wantCode, wantOut, wantErr := run(full, "--timeout", "5m", "postgres", "-h")
+		commands[full] = old
+		checkDocker = stack.CheckDocker
+		if code != 1 || code != wantCode || out != wantOut || errOut != wantErr {
+			t.Errorf("%s vs %s: (%d,%q,%q) != (%d,%q,%q)", short, full, code, out, errOut, wantCode, wantOut, wantErr)
+		}
+		if strings.Join(got, " ") != "--timeout 5m postgres -h" {
+			t.Errorf("%s: args = %v", short, got)
+		}
+		if !strings.Contains(errOut, "usage: devstack "+full) {
+			t.Errorf("%s: error %q lost the full command name", short, errOut)
+		}
+	}
+}
+
+func TestListAndSwarmShortcutsSkipTheDockerCheckOthersDoNot(t *testing.T) {
+	checkDocker = func(context.Context) error { return errors.New("docker is not running") }
+	t.Cleanup(func() { checkDocker = stack.CheckDocker })
+	if code, out, errOut := run("ls"); code != 0 || strings.Contains(errOut, "docker") || !strings.Contains(out, "NAME") {
+		t.Errorf("ls: code=%d stderr=%q", code, errOut)
+	}
+	if _, _, errOut := run("sw"); strings.Contains(errOut, "docker is not running") {
+		t.Errorf("sw hit the Docker check: %q", errOut)
+	}
+	for _, short := range []string{"s", "l", "c", "d", "u", "e", "ol", "pr"} {
+		code, _, errOut := run(short)
+		if code != 1 || errOut != "devstack: docker is not running\n" {
+			t.Errorf("%s: code=%d stderr=%q", short, code, errOut)
+		}
+	}
+}
+
+func TestOllamaLsSubcommandIsNotAffectedByShortcuts(t *testing.T) {
+	if _, ok := shortcuts["ls"]; !ok || shortcuts["ls"] != "list" {
+		t.Fatalf("top-level ls must resolve to list")
+	}
+}
+
+func TestHelpScreenListsEveryCommandInOrderWithShortcutNameAndUsage(t *testing.T) {
+	for _, args := range [][]string{{}, {"help"}, {"-h"}, {"--help"}} {
+		code, out, errOut := run(args...)
+		if code != 0 || errOut != "" || !strings.HasPrefix(out, "Usage: devstack <command> [args]\n") {
+			t.Fatalf("%v: code=%d stderr=%q stdout=%q", args, code, errOut, out)
+		}
+		last := -1
+		for _, h := range []string{
+			"u, up [--timeout 120s] [service...]", "d, down [--volumes]", "s, status", "l, logs [service...]",
+			"e, env", "ls, list", "c, config create [--force]", "ol, ollama ls | pull <model>...",
+			"pr, project compose", "sw, swarm create|start|stop|status|delete",
+		} {
+			i := strings.Index(out, "\n"+h+"\n")
+			if i <= last {
+				t.Errorf("%v: heading %q missing or out of order:\n%s", args, h, out)
+			}
+			last = i
+		}
+	}
+}
+
+func TestHelpScreenListsSubcommandsAndStatesDockerAndFolderScope(t *testing.T) {
+	_, out, _ := run("help")
+	for _, want := range []string{
+		"create [--force]", "ls ", "pull <model>...", "compose", "create ", "start ", "stop ", "status ", "delete ",
+		"Doesn't need Docker", "current folder's stack", "devstack <command> -h",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("help screen is missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Count(out, "Doesn't need Docker") != 2 {
+		t.Errorf("only list and swarm should say they don't need Docker:\n%s", out)
+	}
+}
+
+func TestUnknownCommandPrintsTheHelpScreenToStderrOnly(t *testing.T) {
+	code, out, errOut := run("x")
+	_, help, _ := run("help")
+	if code != 1 || out != "" || errOut != "devstack: unknown command \"x\"\n"+help {
+		t.Errorf("code=%d stdout=%q stderr=%q", code, out, errOut)
+	}
+}
+
+func TestCommandHelpPrintsOnlyThatSectionWithoutCheckingDocker(t *testing.T) {
+	checkDocker = func(context.Context) error { return errors.New("docker is not running") }
+	t.Cleanup(func() { checkDocker = stack.CheckDocker })
+	_, screen, _ := run("help")
+	for _, sec := range helpSections {
+		var want strings.Builder
+		sec.print(&want)
+		if !strings.Contains(screen, want.String()) {
+			t.Fatalf("section for %s is not part of the help screen", sec.name)
+		}
+		for _, cmd := range []string{sec.name, sec.short} {
+			for _, flag := range []string{"-h", "--help"} {
+				code, out, errOut := run(cmd, flag)
+				if code != 0 || out != want.String() || errOut != "" {
+					t.Errorf("%s %s: code=%d stdout=%q stderr=%q, want section %q", cmd, flag, code, out, errOut, want.String())
+				}
+			}
+		}
+	}
+}
+
+func TestHelpFlagOnlyCountsAsTheFirstArgumentAfterTheCommand(t *testing.T) {
+	ran := withFakeCommand(t, nil)
+	realUp, realSwarm := commands["up"], commands["swarm"]
+	commands["up"], commands["swarm"] = commands["fake"], commands["fake"]
+	t.Cleanup(func() { commands["up"], commands["swarm"] = realUp, realSwarm })
+	for _, args := range [][]string{{"up", "postgres", "-h"}, {"swarm", "create", "-h"}} {
+		*ran = false
+		if code, out, _ := run(args...); code != 0 || !*ran || out != "" {
+			t.Errorf("%v: code=%d ran=%v stdout=%q", args, code, *ran, out)
 		}
 	}
 }
