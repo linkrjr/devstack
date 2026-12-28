@@ -31,6 +31,12 @@ var commands = map[string]command{
 	"swarm":   swarmCommand,
 }
 
+// shortcuts maps each top-level shortcut to its full command name.
+var shortcuts = map[string]string{
+	"s": "status", "ls": "list", "l": "logs", "c": "config", "d": "down", "u": "up",
+	"e": "env", "ol": "ollama", "pr": "project", "sw": "swarm",
+}
+
 // checkDocker is swapped in tests.
 var checkDocker = stack.CheckDocker
 
@@ -45,14 +51,18 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		usage(stdout)
 		return 0
 	}
-	cmd, ok := commands[args[0]]
+	name := args[0]
+	if full, ok := shortcuts[name]; ok {
+		name = full
+	}
+	cmd, ok := commands[name]
 	if !ok {
 		fmt.Fprintf(stderr, "devstack: unknown command %q\n", args[0])
 		usage(stderr)
 		return 1
 	}
 	// list and swarm do not need a local Docker daemon.
-	if args[0] != "list" && args[0] != "swarm" {
+	if name != "list" && name != "swarm" {
 		if err := checkDocker(context.Background()); err != nil {
 			fmt.Fprintf(stderr, "devstack: %v\n", err)
 			return 1

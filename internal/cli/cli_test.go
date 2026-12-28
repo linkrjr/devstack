@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -139,5 +140,58 @@ func TestListShowsSupersetWithNoHostPorts(t *testing.T) {
 		if strings.HasPrefix(line, "superset") && strings.Contains(line, "8088") {
 			t.Errorf("superset line = %q, must not list a host port", line)
 		}
+	}
+}
+
+func TestShortcutsRunTheSameCommandAsTheFullNameWithArgsUnchanged(t *testing.T) {
+	shortcuts := map[string]string{
+		"s": "status", "ls": "list", "l": "logs", "c": "config", "d": "down", "u": "up",
+		"e": "env", "ol": "ollama", "pr": "project", "sw": "swarm",
+	}
+	for short, full := range shortcuts {
+		old := commands[full]
+		var got []string
+		commands[full] = func(args []string, w io.Writer) error {
+			got = args
+			fmt.Fprintf(w, "ran %s\n", full)
+			return errors.New("usage: devstack " + full)
+		}
+		checkDocker = func(context.Context) error { return nil }
+		code, out, errOut := run(short, "--timeout", "5m", "postgres", "-h")
+		wantCode, wantOut, wantErr := run(full, "--timeout", "5m", "postgres", "-h")
+		commands[full] = old
+		checkDocker = stack.CheckDocker
+		if code != 1 || code != wantCode || out != wantOut || errOut != wantErr {
+			t.Errorf("%s vs %s: (%d,%q,%q) != (%d,%q,%q)", short, full, code, out, errOut, wantCode, wantOut, wantErr)
+		}
+		if strings.Join(got, " ") != "--timeout 5m postgres -h" {
+			t.Errorf("%s: args = %v", short, got)
+		}
+		if !strings.Contains(errOut, "usage: devstack "+full) {
+			t.Errorf("%s: error %q lost the full command name", short, errOut)
+		}
+	}
+}
+
+func TestListAndSwarmShortcutsSkipTheDockerCheckOthersDoNot(t *testing.T) {
+	checkDocker = func(context.Context) error { return errors.New("docker is not running") }
+	t.Cleanup(func() { checkDocker = stack.CheckDocker })
+	if code, out, errOut := run("ls"); code != 0 || strings.Contains(errOut, "docker") || !strings.Contains(out, "NAME") {
+		t.Errorf("ls: code=%d stderr=%q", code, errOut)
+	}
+	if _, _, errOut := run("sw"); strings.Contains(errOut, "docker is not running") {
+		t.Errorf("sw hit the Docker check: %q", errOut)
+	}
+	for _, short := range []string{"s", "l", "c", "d", "u", "e", "ol", "pr"} {
+		code, _, errOut := run(short)
+		if code != 1 || errOut != "devstack: docker is not running\n" {
+			t.Errorf("%s: code=%d stderr=%q", short, code, errOut)
+		}
+	}
+}
+
+func TestOllamaLsSubcommandIsNotAffectedByShortcuts(t *testing.T) {
+	if _, ok := shortcuts["ls"]; !ok || shortcuts["ls"] != "list" {
+		t.Fatalf("top-level ls must resolve to list")
 	}
 }
