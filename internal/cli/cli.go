@@ -60,6 +60,15 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		usage(stderr)
 		return 1
 	}
+	// devstack <command> -h prints that command's help, with no Docker check.
+	if len(args) > 1 && (args[1] == "-h" || args[1] == "--help") {
+		for _, s := range helpSections {
+			if s.name == name {
+				s.print(stdout)
+				return 0
+			}
+		}
+	}
 	// list and swarm do not need a local Docker daemon.
 	if name != "list" && name != "swarm" {
 		if err := checkDocker(context.Background()); err != nil {

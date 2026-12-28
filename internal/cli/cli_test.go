@@ -239,3 +239,36 @@ func TestUnknownCommandPrintsTheHelpScreenToStderrOnly(t *testing.T) {
 		t.Errorf("code=%d stdout=%q stderr=%q", code, out, errOut)
 	}
 }
+
+func TestCommandHelpPrintsOnlyThatSectionWithoutCheckingDocker(t *testing.T) {
+	checkDocker = func(context.Context) error { return errors.New("docker is not running") }
+	t.Cleanup(func() { checkDocker = stack.CheckDocker })
+	_, screen, _ := run("help")
+	for _, sec := range helpSections {
+		var want strings.Builder
+		sec.print(&want)
+		if !strings.Contains(screen, want.String()) {
+			t.Fatalf("section for %s is not part of the help screen", sec.name)
+		}
+		for _, cmd := range []string{sec.name, sec.short} {
+			for _, flag := range []string{"-h", "--help"} {
+				code, out, errOut := run(cmd, flag)
+				if code != 0 || out != want.String() || errOut != "" {
+					t.Errorf("%s %s: code=%d stdout=%q stderr=%q, want section %q", cmd, flag, code, out, errOut, want.String())
+				}
+			}
+		}
+	}
+}
+
+func TestHelpFlagOnlyCountsAsTheFirstArgumentAfterTheCommand(t *testing.T) {
+	ran := withFakeCommand(t, nil)
+	commands["up"], commands["swarm"] = commands["fake"], commands["fake"]
+	t.Cleanup(func() { delete(commands, "up"); delete(commands, "swarm") })
+	for _, args := range [][]string{{"up", "postgres", "-h"}, {"swarm", "create", "-h"}} {
+		*ran = false
+		if code, out, _ := run(args...); code != 0 || !*ran || out != "" {
+			t.Errorf("%v: code=%d ran=%v stdout=%q", args, code, *ran, out)
+		}
+	}
+}
