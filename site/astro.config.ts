@@ -20,6 +20,7 @@ export default defineConfig({
         { label: 'Contributing', link: `${README_URL}#testing`, badge: 'GitHub' },
       ],
       customCss: ['./src/styles/hero.css'],
+      components: { PageFrame: './src/components/PageFrame.astro' },
       tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 4 },
     }),
   ],
