@@ -117,3 +117,100 @@ func TestActivepiecesEnvAndConnectionDetails(t *testing.T) {
 		}
 	}
 }
+
+func TestActivepiecesKeepsItsDataInPGliteOrThePostgresDatabaseNamedActivepieces(t *testing.T) { // AC13, AC14
+	s := byName(t, "activepieces")
+	if len(s.Databases) != 2 || s.Databases[0].Name != "pglite" || s.Databases[1].Name != "postgres" {
+		t.Fatalf("databases = %+v", s.Databases)
+	}
+	pg := s.Databases[1]
+	if pg.Service != "postgres" || pg.Label != "use the PostgreSQL database" {
+		t.Fatalf("postgres = %+v", pg)
+	}
+	if len(pg.Setup) != 1 || pg.Setup[0].Name != "activepieces-db" {
+		t.Errorf("setup = %+v", pg.Setup)
+	}
+	v := Values{DB: map[string]string{"host": "postgres", "port": "5432", "user": "u", "password": "p@ss", "database": "postgres"}}
+	got := map[string]string{}
+	for _, e := range pg.Env {
+		got[e.Key], _ = Render(e.Template, v)
+	}
+	for k, want := range map[string]string{
+		"AP_DB_TYPE": "POSTGRES", "AP_POSTGRES_HOST": "postgres", "AP_POSTGRES_PORT": "5432",
+		"AP_POSTGRES_DATABASE": "activepieces", "AP_POSTGRES_USERNAME": "u", "AP_POSTGRES_PASSWORD": "p@ss",
+	} {
+		if got[k] != want {
+			t.Errorf("%s = %q, want %q", k, got[k], want)
+		}
+	}
+}
+
+func TestActivepiecesQueueModeUsesRedisAndAllowsOneToEightWorkers(t *testing.T) { // AC15, AC16
+	q := byName(t, "activepieces").Queue
+	if q == nil || q.Service != "redis" || q.MaxWorkers != 8 || q.Database != "postgres" || q.Label != "queue mode with Redis workers" {
+		t.Fatalf("queue = %+v", q)
+	}
+	if got := q.WorkerName(3); got != "activepieces-worker-3" {
+		t.Errorf("worker name = %q", got)
+	}
+	if q.Worker.Role != "worker" || len(q.Worker.Routes) != 0 || len(q.Worker.Ports) != 0 || len(q.Worker.HealthCheck) == 0 {
+		t.Errorf("worker = %+v", q.Worker)
+	}
+	if got := q.Worker.Ref("0.95.0"); got != "activepieces/activepieces:0.95.0" {
+		t.Errorf("worker image = %q", got)
+	}
+	env := map[string]string{}
+	for _, e := range append(append([]EnvVar{}, q.Env...), q.MainEnv...) {
+		env[e.Key] = e.Template
+	}
+	for k, want := range map[string]string{"AP_REDIS_TYPE": "STANDALONE", "AP_REDIS_HOST": "redis", "AP_REDIS_PORT": "6379", "AP_CONTAINER_TYPE": "APP"} {
+		if env[k] != want {
+			t.Errorf("queue env %s = %q, want %q", k, env[k], want)
+		}
+	}
+	wenv := map[string]string{}
+	for _, e := range q.Worker.Env {
+		wenv[e.Key] = e.Template
+	}
+	// A worker runs only flows: it talks to the main container on the stack network, with the same secrets.
+	if wenv["AP_CONTAINER_TYPE"] != "WORKER" || wenv["AP_FRONTEND_URL"] != "http://activepieces" || wenv["AP_JWT_SECRET"] == "" || wenv["AP_ENCRYPTION_KEY"] == "" {
+		t.Errorf("worker env = %v", wenv)
+	}
+	if len(q.Worker.DependsOn) != 1 || q.Worker.DependsOn[0] != "activepieces" {
+		t.Errorf("worker depends on %v", q.Worker.DependsOn)
+	}
+}
+
+func TestEveryActivepiecesContainerIncludesTheWorkersTheServiceCanRun(t *testing.T) {
+	var workers []string
+	for _, c := range byName(t, "activepieces").Every() {
+		if c.Role == "worker" {
+			workers = append(workers, c.Name)
+		}
+	}
+	if len(workers) != 8 || workers[0] != "activepieces-worker-1" || workers[7] != "activepieces-worker-8" {
+		t.Errorf("workers = %v", workers)
+	}
+}
+
+func TestActivepiecesSendsItsEmailToMailpitsSMTPPortOnTheStackNetwork(t *testing.T) { // AC20
+	m := byName(t, "activepieces").Mail
+	if m == nil || m.Service != "mailpit" || len(m.Connection) != 1 {
+		t.Fatalf("mail = %+v", m)
+	}
+	got := map[string]string{}
+	for _, e := range m.Env {
+		got[e.Key], _ = Render(e.Template, Values{})
+	}
+	for k, want := range map[string]string{"AP_SMTP_HOST": "mailpit", "AP_SMTP_PORT": "1025"} {
+		if got[k] != want {
+			t.Errorf("%s = %q, want %q", k, got[k], want)
+		}
+	}
+	// Activepieces sends only when it has a login for the server too; Mailpit takes any.
+	for _, k := range []string{"AP_SMTP_USERNAME", "AP_SMTP_PASSWORD", "AP_SMTP_SENDER_EMAIL"} {
+		if got[k] == "" {
+			t.Errorf("%s is not set", k)
+		}
+	}
+}

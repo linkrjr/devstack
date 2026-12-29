@@ -1363,10 +1363,60 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 				{"ACTIVEPIECES_ADMIN_EMAIL", "{{.Cred.email}}"},
 				{"ACTIVEPIECES_ADMIN_PASSWORD", "{{.Cred.password}}"},
 			},
+			Mail: &MailMode{
+				Service: "mailpit",
+				// Activepieces sends only when it has a login for the server as well as
+				// its host and port; Mailpit's SMTP port on the stack network takes any.
+				Env: []EnvVar{
+					{"AP_SMTP_HOST", "mailpit"},
+					{"AP_SMTP_PORT", "1025"},
+					{"AP_SMTP_USERNAME", "devstack"},
+					{"AP_SMTP_PASSWORD", "devstack"},
+					{"AP_SMTP_SENDER_EMAIL", "activepieces@devstack.localhost"},
+					{"AP_SMTP_SENDER_NAME", "Activepieces"},
+				},
+				Connection: []Detail{{"Email", "sent to Mailpit"}},
+			},
+			Queue: &QueueMode{
+				Label: "queue mode with Redis workers", Database: "postgres",
+				Service: "redis", MaxWorkers: 8,
+				Env: []EnvVar{
+					{"AP_REDIS_TYPE", "STANDALONE"},
+					{"AP_REDIS_HOST", "redis"},
+					{"AP_REDIS_PORT", "6379"},
+					// n8n's queue is in database 0 of the same Redis.
+					{"AP_REDIS_DB", "1"},
+				},
+				// The main container only serves; the workers run the flows.
+				MainEnv: []EnvVar{{"AP_CONTAINER_TYPE", "APP"}},
+				Worker: Container{
+					Name: "activepieces-worker", Image: "activepieces/activepieces", Role: "worker",
+					// A worker has no UI: it serves only its health check, once it polls for jobs.
+					HealthCheck: []string{"CMD", "curl", "-fsS", "http://127.0.0.1:80/worker/health"},
+					Env: append(slices.Clone(activepiecesCommon),
+						EnvVar{"AP_CONTAINER_TYPE", "WORKER"},
+						// A worker reaches the main container on the stack network.
+						EnvVar{"AP_FRONTEND_URL", "http://activepieces"}),
+					// The main container runs the database migrations first.
+					DependsOn: []string{"activepieces"},
+				},
+			},
 			Databases: []Database{
 				{
 					Name: "pglite", Label: "use the embedded PGlite database",
 					Env: []EnvVar{{"AP_DB_TYPE", "PGLITE"}},
+				},
+				{
+					Name: "postgres", Label: "use the PostgreSQL database", Service: "postgres",
+					Env: []EnvVar{
+						{"AP_DB_TYPE", "POSTGRES"},
+						{"AP_POSTGRES_HOST", "{{.DB.host}}"},
+						{"AP_POSTGRES_PORT", "{{.DB.port}}"},
+						{"AP_POSTGRES_DATABASE", "activepieces"},
+						{"AP_POSTGRES_USERNAME", "{{.DB.user}}"},
+						{"AP_POSTGRES_PASSWORD", "{{.DB.password}}"},
+					},
+					Setup: []Container{createDatabase("activepieces")},
 				},
 			},
 		},

@@ -1,9 +1,13 @@
 package cli
 
 import (
+	"context"
+	"io"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/linkrjr/infrastructure/internal/config"
 	"github.com/linkrjr/infrastructure/internal/stack"
 )
 
@@ -72,5 +76,77 @@ func TestConfigCreateNotesThatActivepiecesOverriddenAdminPasswordIsNotRecorded(t
 	code, out, _ := run("config", "create")
 	if code != 0 || !strings.Contains(out, "activepieces: its admin password is not recorded") || !strings.Contains(out, "services.activepieces.credentials.password") {
 		t.Errorf("code=%d output:\n%s", code, out)
+	}
+}
+
+func TestStatusListsActivepiecesWorkersWithTheirStateAndTheQueueMode(t *testing.T) { // AC19, AC33
+	inProjectWithContainers(t, healthy("activepieces"), healthy("postgres"), healthy("redis"),
+		healthy("activepieces-worker-1"), stack.Container{Service: "activepieces-worker-2", State: "running", Health: "unhealthy"})
+	withRecorded(t, map[string]stack.Settings{"activepieces": {Version: "0.95.0", Database: "postgres", Queue: true, Workers: 2}})
+	code, out, errOut := run("status")
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	for _, want := range []string{"queue mode, 2 worker(s)", "activepieces-worker-1: running", "activepieces-worker-2: unhealthy"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("status lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestLogsOfActivepiecesFollowTheMainContainerAndEveryWorkerThatExists(t *testing.T) { // AC19
+	inProjectWithContainers(t, healthy("activepieces"), healthy("activepieces-worker-1"), healthy("activepieces-worker-2"))
+	var got []string
+	followLogs = func(_ context.Context, _ string, _ io.Writer, services ...string) error { got = services; return nil }
+	if code, _, errOut := run("logs", "activepieces"); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	if want := []string{"activepieces", "activepieces-worker-1", "activepieces-worker-2"}; !slices.Equal(got, want) {
+		t.Errorf("followed %v, want %v", got, want)
+	}
+}
+
+func activepiecesOf(t *testing.T, call *startCall) config.Resolved {
+	t.Helper()
+	for _, sp := range call.specs {
+		if sp.Service.Name == "activepieces" {
+			return sp
+		}
+	}
+	t.Fatalf("activepieces not started: %v", call.names)
+	return config.Resolved{}
+}
+
+func TestUpSaysActivepiecesEmailsGoToMailpitWhenMailpitIsBeingStartedOrAlreadyRuns(t *testing.T) { // AC20, AC33
+	call := inProject(t, "services:\n  mailpit:\n  activepieces:\n")
+	_, out, _ := run("up")
+	if !activepiecesOf(t, call).Mail || !strings.Contains(out, "Email: sent to Mailpit\n") {
+		t.Errorf("mail %v; output:\n%s", activepiecesOf(t, call).Mail, out)
+	}
+	call = inProject(t, "")
+	withContainers(healthy("mailpit"))
+	_, out, _ = run("up", "activepieces")
+	if !activepiecesOf(t, call).Mail || !strings.Contains(out, "Email: sent to Mailpit\n") {
+		t.Errorf("running mailpit: mail %v; output:\n%s", activepiecesOf(t, call).Mail, out)
+	}
+}
+
+func TestUpSendsNoActivepiecesEmailWhenMailpitIsAbsent(t *testing.T) { // AC20
+	call := inProject(t, "")
+	withContainers()
+	_, out, _ := run("up", "activepieces")
+	if activepiecesOf(t, call).Mail || strings.Contains(out, "Email:") {
+		t.Errorf("mail %v; output:\n%s", activepiecesOf(t, call).Mail, out)
+	}
+}
+
+func TestUpShowsTheMailSettingAnExistingActivepiecesWasCreatedWith(t *testing.T) { // AC20
+	inProject(t, "")
+	withContainers(healthy("activepieces"))
+	withRecorded(t, map[string]stack.Settings{"activepieces": {Version: "0.95.0"}})
+	// Mailpit starts now, but Activepieces was created without it and keeps sending nothing.
+	_, out, _ := run("up", "activepieces", "mailpit")
+	if strings.Contains(out, "Email:") {
+		t.Errorf("output:\n%s", out)
 	}
 }

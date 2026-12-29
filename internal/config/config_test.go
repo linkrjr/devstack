@@ -824,8 +824,8 @@ func TestResolveRejectsInvalidN8NQueueSettings(t *testing.T) {
 		n8nQueueYAML + "    workers: 9\n":                            "n8n: workers must be a whole number from 1 to 8",
 		n8nQueueYAML + "    workers: 2.5\n":                          "n8n: workers must be a whole number from 1 to 8",
 		n8nQueueYAML + "    workers: two\n":                          "n8n: workers must be a whole number from 1 to 8",
-		"services:\n  redis:\n    queue: true\n":                     "redis: queue is not supported (only n8n)",
-		"services:\n  redis:\n    workers: 2\n":                      "redis: workers is not supported (only n8n)",
+		"services:\n  redis:\n    queue: true\n":                     "redis: queue is not supported (only n8n, activepieces)",
+		"services:\n  redis:\n    workers: 2\n":                      "redis: workers is not supported (only n8n, activepieces)",
 	}
 	for body, want := range tests {
 		_, err := Resolve(nil, mustLoad(t, body))

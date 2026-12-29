@@ -3,6 +3,7 @@
 package stack
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -139,4 +140,133 @@ func TestActivepiecesAdminIsSignedUpOnceAndAChangedLoginIsOnlyWarnedAbout(t *tes
 	if got := signIn("me@example.com", "Secret-pass1!"); got != http.StatusOK {
 		t.Errorf("the original login answered %d after the warning", got)
 	}
+}
+
+func apSignUp(t *testing.T, project string) string {
+	t.Helper()
+	code, b := apRequest(t, project, http.MethodPost, "/api/v1/authentication/sign-up", "",
+		`{"email":"admin@example.com","password":"Devstack-admin1","firstName":"Devstack","lastName":"Admin","trackEvents":false,"newsLetter":false}`)
+	if code != http.StatusOK {
+		t.Fatalf("sign-up answered %d: %s", code, b)
+	}
+	var user struct{ Token string }
+	if err := json.Unmarshal(b, &user); err != nil || user.Token == "" {
+		t.Fatalf("sign-up body: %v\n%s", err, b)
+	}
+	return user.Token
+}
+
+func healthyContainers(t *testing.T, s Stack, names ...string) {
+	t.Helper()
+	cs, err := s.Containers(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		var ok bool
+		for _, c := range cs {
+			ok = ok || (c.Service == name && c.State == "running" && c.Health == "healthy")
+		}
+		if !ok {
+			t.Errorf("%s is not running and healthy: %+v", name, cs)
+		}
+	}
+}
+
+func TestActivepiecesKeepsItsDataInTheActivepiecesDatabaseOnPostgresAcrossDownAndUp(t *testing.T) { // AC12, AC13
+	ctx := context.Background()
+	if err := CheckDocker(ctx); err != nil {
+		t.Skip(err)
+	}
+	const project = "itest-activepieces-pg"
+	s := Stack{Name: "devstack-" + project, Host: project, run: execDocker}
+	t.Cleanup(func() { _ = s.Down(ctx, true, io.Discard, io.Discard) })
+	specs := func() []config.Resolved {
+		ap := spec(t, "activepieces")
+		ap.Database = "postgres"
+		return exposed(project, spec(t, "postgres"), ap)
+	}
+	upProject(t, s, specs()...)
+	token := apSignUp(t, project)
+	var out bytes.Buffer
+	query := `select count(*) from information_schema.tables where table_name = 'user_identity'`
+	if err := s.Compose(ctx, nil, &out, &out, "exec", "-T", "postgres", "psql", "-U", "postgres", "-d", "activepieces", "-tAc", query); err != nil || strings.TrimSpace(out.String()) != "1" {
+		t.Errorf("Activepieces tables in postgres: %q, %v", out.String(), err)
+	}
+	if err := s.Down(ctx, false, io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	upProject(t, s, specs()...)
+	if got := apFlag(t, project, "USER_CREATED"); got != true {
+		t.Errorf("USER_CREATED after down and up = %v", got)
+	}
+	if code, b := apRequest(t, project, http.MethodGet, "/api/v1/projects", token, ""); code != http.StatusOK {
+		t.Errorf("old token answered %d: %s", code, b)
+	}
+}
+
+func TestActivepiecesQueueModeRunsWorkersOnPostgresAndRedis(t *testing.T) { // AC15, AC19
+	ctx := context.Background()
+	if err := CheckDocker(ctx); err != nil {
+		t.Skip(err)
+	}
+	const project = "itest-activepieces-queue"
+	s := Stack{Name: "devstack-" + project, Host: project, run: execDocker}
+	t.Cleanup(func() { _ = s.Down(ctx, true, io.Discard, io.Discard) })
+	ap := spec(t, "activepieces")
+	ap.Database, ap.Queue, ap.Workers = "postgres", true, 2
+	upProject(t, s, exposed(project, spec(t, "postgres"), spec(t, "redis"), ap)...)
+	apSignUp(t, project)
+	healthyContainers(t, s, "activepieces", "activepieces-worker-1", "activepieces-worker-2")
+}
+
+func TestActivepiecesEmailArrivesInMailpitWhenMailpitIsInTheStack(t *testing.T) { // AC20
+	ctx := context.Background()
+	if err := CheckDocker(ctx); err != nil {
+		t.Skip(err)
+	}
+	const project = "itest-activepieces-mail"
+	s := Stack{Name: "devstack-" + project, Host: project, run: execDocker}
+	t.Cleanup(func() { _ = s.Down(ctx, true, io.Discard, io.Discard) })
+	upProject(t, s, exposed(project, spec(t, "mailpit"), spec(t, "activepieces"))...)
+	token := apSignUp(t, project)
+	if code, b := apRequest(t, project, http.MethodPost, "/api/v1/user-invitations", token,
+		`{"email":"guest@example.com","type":"PLATFORM","platformRole":"MEMBER"}`); code != http.StatusCreated {
+		t.Fatalf("invitation answered %d: %s", code, b)
+	}
+	var found bool
+	for i := 0; i < 20 && !found; i++ {
+		req, _ := http.NewRequest(http.MethodGet, "http://127.0.0.1/api/v1/messages", nil)
+		req.Host = "mailpit." + project + ".localhost"
+		if resp, err := http.DefaultClient.Do(req); err == nil {
+			b, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			found = strings.Contains(string(b), "guest@example.com") && strings.Contains(string(b), "invited")
+		}
+		if !found {
+			time.Sleep(time.Second)
+		}
+	}
+	if !found {
+		t.Error("the invitation email did not arrive in Mailpit")
+	}
+}
+
+func TestActivepiecesAndN8NRunInQueueModeSideBySideOnTheSameRedis(t *testing.T) { // AC37
+	ctx := context.Background()
+	if err := CheckDocker(ctx); err != nil {
+		t.Skip(err)
+	}
+	const project = "itest-ap-n8n-queue"
+	s := Stack{Name: "devstack-" + project, Host: project, run: execDocker}
+	t.Cleanup(func() { _ = s.Down(ctx, true, io.Discard, io.Discard) })
+	ap, n8n := spec(t, "activepieces"), spec(t, "n8n")
+	ap.Database, ap.Queue, ap.Workers = "postgres", true, 1
+	n8n.Database, n8n.Queue, n8n.Workers = "postgres", true, 1
+	upProject(t, s, exposed(project, spec(t, "postgres"), spec(t, "redis"), n8n, ap)...)
+	apSignUp(t, project)
+	if code := n8nLogin(t, project, "admin@example.com", "Devstack-admin1"); code != http.StatusOK {
+		t.Errorf("n8n login answered %d", code)
+	}
+	healthyContainers(t, s, "n8n", "n8n-worker-1", "activepieces", "activepieces-worker-1")
 }
