@@ -1,0 +1,51 @@
+/*
+ * Landing page hero background. Only the splash hero of the home page has
+ * [data-has-hero], so docs pages and the sections below the hero are untouched.
+ *
+ * The image is a CSS background on a pseudo-element, so it is not in the
+ * accessibility tree (decorative). Layers, top to bottom: a translucent
+ * theme-tinted overlay, the image, the theme background colour. If the image
+ * fails to load, the overlay sits on the theme background and text stays readable.
+ */
+:root {
+  /* Dark theme (Starlight's default). */
+  --hero-overlay: rgba(5, 8, 30, 0.74);
+}
+
+:root[data-theme='light'] {
+  --hero-overlay: rgba(240, 242, 255, 0.8);
+}
+
+[data-has-hero] .hero {
+  position: relative;
+  isolation: isolate;
+}
+
+/* Full-bleed band behind the hero, starting right under the header. */
+[data-has-hero] .hero::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: -1.5rem;
+  bottom: 0;
+  left: 50%;
+  width: 100vw;
+  margin-left: -50vw;
+  background-color: var(--sl-color-bg);
+  background-image:
+    linear-gradient(var(--hero-overlay), var(--hero-overlay)),
+    url('../assets/hero/hero-background.webp');
+  background-size: cover;
+  background-position: center bottom;
+  background-repeat: no-repeat;
+}
+
+/* 100vw includes the scrollbar; clip the spill instead of adding a horizontal scrollbar. */
+[data-has-hero] body {
+  overflow-x: clip;
+}
+
+/* Minimal button text and tagline keep AA contrast on the tinted overlay in light mode. */
+:root[data-theme='light'] [data-has-hero] .hero {
+  --sl-color-text-accent: var(--sl-color-accent-high);
+}

@@ -1,0 +1,201 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="2400" height="1200" viewBox="0 0 2400 1200">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#050a26"/>
+      <stop offset="0.5" stop-color="#0d0f40"/>
+      <stop offset="1" stop-color="#220d4d"/>
+    </linearGradient>
+    <radialGradient id="glowViolet" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#7c3aed" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#7c3aed" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowBlue" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#2563eb" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#2563eb" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="calm" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#050a26" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#050a26" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="slab" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4338ca" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#1e1b6b" stop-opacity="0.55"/>
+    </linearGradient>
+    <linearGradient id="cloudFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8b7cff" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#3b3fd8" stop-opacity="0.55"/>
+    </linearGradient>
+    <pattern id="isogrid" width="40" height="40" patternUnits="userSpaceOnUse" patternTransform="matrix(0.866 0.5 -0.866 0.5 0 0)">
+      <path d="M0,0 H40 M0,0 V40" fill="none" stroke="#8ea2ff" stroke-width="1.2" stroke-opacity="0.35"/>
+    </pattern>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="14"/>
+    </filter>
+
+    <!-- Server rack: origin at the top vertex of the top face. -->
+    <g id="rack">
+      <path d="M-35,20 L0,40 L0,160 L-35,140Z" fill="currentColor"/>
+      <path d="M-35,20 L0,40 L0,160 L-35,140Z" fill="#000" fill-opacity="0.3"/>
+      <path d="M35,20 L0,40 L0,160 L35,140Z" fill="currentColor"/>
+      <path d="M35,20 L0,40 L0,160 L35,140Z" fill="#000" fill-opacity="0.55"/>
+      <path d="M0,0 L35,20 L0,40 L-35,20Z" fill="currentColor"/>
+      <path d="M0,0 L35,20 L0,40 L-35,20Z" fill="#fff" fill-opacity="0.2"/>
+      <g fill="#02051a" fill-opacity="0.65">
+        <path d="M-30,32 L-5,46 L-5,52 L-30,38Z"/>
+        <path d="M-30,52 L-5,66 L-5,72 L-30,58Z"/>
+        <path d="M-30,72 L-5,86 L-5,92 L-30,78Z"/>
+        <path d="M-30,92 L-5,106 L-5,112 L-30,98Z"/>
+        <path d="M-30,112 L-5,126 L-5,132 L-30,118Z"/>
+      </g>
+      <g stroke="#5eead4" stroke-width="2" stroke-linecap="round" stroke-opacity="0.9">
+        <path d="M-27,36 L-14,43.5"/>
+        <path d="M-27,56 L-20,60"/>
+        <path d="M-27,76 L-10,85.8"/>
+        <path d="M-27,96 L-16,102.4"/>
+        <path d="M-27,116 L-12,124.6"/>
+      </g>
+      <g fill="#93c5fd">
+        <circle cx="-9" cy="49" r="1.8"/>
+        <circle cx="-9" cy="69" r="1.8"/>
+        <circle cx="-9" cy="89" r="1.8" fill="#f0abfc"/>
+        <circle cx="-9" cy="109" r="1.8"/>
+        <circle cx="-9" cy="129" r="1.8"/>
+      </g>
+      <path d="M0,0 L35,20 L35,140 L0,160 L-35,140 L-35,20Z M0,40 V160" fill="none" stroke="#c7d2fe" stroke-opacity="0.4" stroke-width="1.2"/>
+    </g>
+
+    <!-- Docker container: a ribbed shipping-container block, 2 x 1 units, 44 high. -->
+    <g id="crate">
+      <path d="M-35,20 L35,60 L35,104 L-35,64Z" fill="currentColor"/>
+      <path d="M-35,20 L35,60 L35,104 L-35,64Z" fill="#000" fill-opacity="0.28"/>
+      <path d="M35,60 L70,40 L70,84 L35,104Z" fill="currentColor"/>
+      <path d="M35,60 L70,40 L70,84 L35,104Z" fill="#000" fill-opacity="0.5"/>
+      <path d="M0,0 L70,40 L35,60 L-35,20Z" fill="currentColor"/>
+      <path d="M0,0 L70,40 L35,60 L-35,20Z" fill="#fff" fill-opacity="0.22"/>
+      <path d="M-25,25.7 V69.7 M-15,31.4 V75.4 M-5,37.1 V81.1 M5,42.9 V86.9 M15,48.6 V92.6 M25,54.3 V98.3" stroke="#000" stroke-opacity="0.3" stroke-width="2.4" fill="none"/>
+      <path d="M42,62 L63,50" stroke="#67e8f9" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M0,0 L70,40 L70,84 L35,104 L-35,64 L-35,20Z M35,60 V104" fill="none" stroke="#c7d2fe" stroke-opacity="0.45" stroke-width="1.2"/>
+    </g>
+
+    <!-- Database cylinder: origin at the centre of the top ellipse. -->
+    <g id="db">
+      <path d="M-32,0 L-32,52 A32,16 0 0 0 32,52 L32,0Z" fill="currentColor"/>
+      <path d="M-32,0 L-32,52 A32,16 0 0 0 32,52 L32,0Z" fill="#000" fill-opacity="0.38"/>
+      <path d="M-32,17 A32,16 0 0 0 32,17 M-32,34 A32,16 0 0 0 32,34" fill="none" stroke="#67e8f9" stroke-width="2" stroke-opacity="0.85"/>
+      <ellipse cx="0" cy="0" rx="32" ry="16" fill="currentColor"/>
+      <ellipse cx="0" cy="0" rx="32" ry="16" fill="#fff" fill-opacity="0.25"/>
+      <ellipse cx="0" cy="0" rx="32" ry="16" fill="none" stroke="#c7d2fe" stroke-opacity="0.5" stroke-width="1.2"/>
+    </g>
+
+    <!-- Flat cloud with a little thickness. -->
+    <g id="cloud">
+      <path d="M-100,44 A28,28 0 0 1 -92,-10 A42,42 0 0 1 -20,-34 A36,36 0 0 1 50,-16 A30,30 0 0 1 100,44Z" fill="#1b1260" fill-opacity="0.8" transform="translate(0,12)"/>
+      <path d="M-100,30 A28,28 0 0 1 -92,-24 A42,42 0 0 1 -20,-48 A36,36 0 0 1 50,-30 A30,30 0 0 1 100,30Z" fill="url(#cloudFill)" stroke="#c4b5fd" stroke-opacity="0.8" stroke-width="2.5"/>
+      <path d="M-60,12 H60" stroke="#e0e7ff" stroke-opacity="0.35" stroke-width="2" stroke-linecap="round"/>
+    </g>
+  </defs>
+
+  <!-- Background -->
+  <rect width="2400" height="1200" fill="url(#bg)"/>
+  <ellipse cx="380" cy="360" rx="620" ry="420" fill="url(#glowViolet)"/>
+  <ellipse cx="2060" cy="700" rx="680" ry="460" fill="url(#glowBlue)"/>
+  <ellipse cx="1200" cy="1180" rx="700" ry="260" fill="url(#glowViolet)" fill-opacity="0.7"/>
+  <rect width="2400" height="1200" fill="url(#isogrid)" fill-opacity="0.22"/>
+  <g fill="#c7d2fe">
+    <circle cx="140" cy="120" r="2" fill-opacity="0.7"/><circle cx="560" cy="70" r="1.6" fill-opacity="0.6"/>
+    <circle cx="930" cy="190" r="1.8" fill-opacity="0.5"/><circle cx="1330" cy="90" r="2" fill-opacity="0.6"/>
+    <circle cx="1620" cy="210" r="1.6" fill-opacity="0.5"/><circle cx="2260" cy="110" r="2" fill-opacity="0.7"/>
+    <circle cx="2330" cy="420" r="1.6" fill-opacity="0.5"/><circle cx="90" cy="520" r="1.8" fill-opacity="0.6"/>
+    <circle cx="1060" cy="40" r="1.4" fill-opacity="0.5"/><circle cx="1880" cy="60" r="1.8" fill-opacity="0.6"/>
+  </g>
+
+  <!-- Floor slabs -->
+  <g stroke="#a5b4fc" stroke-opacity="0.45" stroke-width="2">
+    <path d="M500,606 L940,860 L500,1114 L60,860Z" fill="url(#slab)"/>
+    <path d="M500,606 L940,860 L500,1114 L60,860Z" fill="url(#isogrid)" fill-opacity="0.55" stroke="none"/>
+    <path d="M1900,566 L2340,820 L1900,1074 L1460,820Z" fill="url(#slab)"/>
+    <path d="M1900,566 L2340,820 L1900,1074 L1460,820Z" fill="url(#isogrid)" fill-opacity="0.55" stroke="none"/>
+    <path d="M1200,930 L1440,1068 L1200,1206 L960,1068Z" fill="url(#slab)"/>
+    <path d="M1200,930 L1440,1068 L1200,1206 L960,1068Z" fill="url(#isogrid)" fill-opacity="0.55" stroke="none"/>
+  </g>
+
+  <!-- Glowing data lines (behind the objects) -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)">
+    <g stroke="#38bdf8" stroke-width="3">
+      <path d="M360,300 V690"/>
+      <path d="M760,208 V430 L900,510"/>
+      <path d="M2040,282 V640"/>
+      <path d="M1700,170 V380 L1560,460"/>
+      <path d="M940,860 L1185,1000 L1465,838"/>
+      <path d="M1200,930 V700"/>
+    </g>
+    <g stroke="#c084fc" stroke-width="3">
+      <path d="M470,300 L470,420 L657,528 V800"/>
+      <path d="M2150,290 V470 L2290,550"/>
+      <path d="M720,1010 L880,1100 L1010,1025"/>
+      <path d="M1680,1000 L1530,1086 L1390,1005"/>
+    </g>
+  </g>
+  <g fill="#e0f2fe" filter="url(#glow)">
+    <circle cx="360" cy="400" r="5"/><circle cx="360" cy="560" r="5"/>
+    <circle cx="760" cy="350" r="5"/><circle cx="2040" cy="400" r="5"/>
+    <circle cx="2040" cy="560" r="5"/><circle cx="1700" cy="300" r="5"/>
+    <circle cx="1080" cy="930" r="5"/><circle cx="1325" cy="920" r="5"/>
+    <circle cx="1200" cy="800" r="5"/><circle cx="470" cy="380" r="5" fill="#f5d0fe"/>
+    <circle cx="2150" cy="400" r="5" fill="#f5d0fe"/><circle cx="880" cy="1100" r="5" fill="#f5d0fe"/>
+    <circle cx="1530" cy="1086" r="5" fill="#f5d0fe"/>
+  </g>
+
+  <!-- Clouds -->
+  <use xlink:href="#cloud" transform="translate(415,250) scale(1.35)"/>
+  <use xlink:href="#cloud" x="760" y="170"/>
+  <use xlink:href="#cloud" x="2095" y="235" color="#fff"/>
+  <use xlink:href="#cloud" x="1700" y="140"/>
+
+  <!-- Left cluster: back rack row, front rack row, containers, databases -->
+  <g>
+    <use xlink:href="#rack" x="316" y="610" color="#4f46e5"/>
+    <use xlink:href="#rack" x="361" y="636" color="#3b6cf0"/>
+    <use xlink:href="#rack" x="406" y="662" color="#6d4cf0"/>
+    <use xlink:href="#rack" x="451" y="688" color="#3b6cf0"/>
+    <use xlink:href="#rack" x="266" y="700" color="#3b6cf0"/>
+    <use xlink:href="#rack" x="311" y="726" color="#6d4cf0"/>
+    <use xlink:href="#rack" x="356" y="752" color="#4f46e5"/>
+    <use xlink:href="#crate" x="640" y="840" color="#1d8fe8"/>
+    <use xlink:href="#crate" x="640" y="796" color="#7c4dff"/>
+    <use xlink:href="#crate" x="718" y="884" color="#7c4dff"/>
+    <use xlink:href="#crate" x="560" y="900" color="#2563eb"/>
+    <use xlink:href="#db" x="820" y="900" color="#6d5bf0"/>
+    <use xlink:href="#db" x="790" y="990" color="#3b82f6"/>
+    <use xlink:href="#db" x="700" y="1030" color="#8b5cf6"/>
+  </g>
+
+  <!-- Bottom centre: a small platform with two containers -->
+  <g>
+    <use xlink:href="#crate" x="1165" y="940" color="#2563eb"/>
+    <use xlink:href="#crate" x="1165" y="896" color="#6d4cf0"/>
+  </g>
+
+  <!-- Right cluster -->
+  <g>
+    <use xlink:href="#rack" x="1834" y="630" color="#3b6cf0"/>
+    <use xlink:href="#rack" x="1789" y="656" color="#6d4cf0"/>
+    <use xlink:href="#rack" x="1744" y="682" color="#4f46e5"/>
+    <use xlink:href="#rack" x="1990" y="720" color="#6d4cf0"/>
+    <use xlink:href="#rack" x="1945" y="746" color="#3b6cf0"/>
+    <use xlink:href="#rack" x="1900" y="772" color="#4f46e5"/>
+    <use xlink:href="#db" x="1640" y="860" color="#3b82f6"/>
+    <use xlink:href="#db" x="1700" y="920" color="#6d5bf0"/>
+    <use xlink:href="#crate" x="2030" y="900" color="#7c4dff"/>
+    <use xlink:href="#crate" x="2030" y="856" color="#1d8fe8"/>
+    <use xlink:href="#crate" x="1860" y="930" color="#1d8fe8"/>
+    <use xlink:href="#crate" x="2150" y="810" color="#2563eb"/>
+  </g>
+
+  <!-- Calm the centre, where the page title sits -->
+  <ellipse cx="1200" cy="560" rx="760" ry="420" fill="url(#calm)"/>
+</svg>
