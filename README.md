@@ -606,7 +606,7 @@ The swarm tests boot real Lima VMs and are slow. They need `limactl` and `docker
 
 ### Documentation site
 
-The documentation site at https://linkrjr.github.io/devstack/ is built from this README: each `##` section except `Testing` becomes a page, so edit the README and never the generated pages. To preview it locally with [Bun](https://bun.sh):
+The documentation site at https://devstack.rgomes.me/ is built from this README: each `##` section except `Testing` becomes a page, so edit the README and never the generated pages. To preview it locally with [Bun](https://bun.sh):
 
 ```sh
 cd site && bun install && bun run dev
