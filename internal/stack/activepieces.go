@@ -124,11 +124,13 @@ func (c *apClient) do(ctx context.Context, method, path string, body any) ([]byt
 func activepiecesMessage(body []byte) string {
 	var e struct {
 		Code   string
-		Params *struct{ Message string }
+		Params map[string]any
 	}
 	if json.Unmarshal(body, &e) == nil && e.Code != "" {
-		if e.Params != nil && e.Params.Message != "" {
-			return e.Code + ": " + e.Params.Message
+		for _, k := range []string{"message", "error"} {
+			if s, ok := e.Params[k].(string); ok && s != "" {
+				return e.Code + ": " + s
+			}
 		}
 		return e.Code
 	}

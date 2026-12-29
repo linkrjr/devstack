@@ -270,3 +270,59 @@ func TestActivepiecesAndN8NRunInQueueModeSideBySideOnTheSameRedis(t *testing.T) 
 	}
 	healthyContainers(t, s, "n8n", "n8n-worker-1", "activepieces", "activepieces-worker-1")
 }
+
+func TestActivepiecesGetsOneConnectionPerRunningServiceAndAddsThemOnlyOnce(t *testing.T) { // AC21, AC22, AC23, AC24
+	ctx := context.Background()
+	if err := CheckDocker(ctx); err != nil {
+		t.Skip(err)
+	}
+	const project = "itest-activepieces-conns"
+	s := Stack{Name: "devstack-" + project, Host: project, run: execDocker}
+	t.Cleanup(func() { _ = s.Down(ctx, true, io.Discard, io.Discard) })
+	ap := spec(t, "activepieces")
+	specs := exposed(project, spec(t, "postgres"), spec(t, "rabbitmq"), spec(t, "mailpit"), spec(t, "redis"), ap)
+	upProject(t, s, specs...)
+	apSpec := specs[len(specs)-1]
+	if ok, err := s.EnsureActivepiecesAdmin(ctx, apSpec, io.Discard); err != nil || !ok {
+		t.Fatalf("ok=%v err=%v", ok, err)
+	}
+	cs, err := s.Containers(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conns := ActivepiecesConnections(cs, nil)
+	var names []string
+	for _, c := range conns {
+		names = append(names, c.Name)
+	}
+	if got := strings.Join(names, ","); got != "postgres,rabbitmq,mailpit" {
+		t.Fatalf("connections = %q", got)
+	}
+	// Activepieces downloads its pieces from the internet on its first start, so this can take minutes.
+	var out strings.Builder
+	if err := s.AddActivepiecesConnections(ctx, apSpec, conns, &out); err != nil {
+		t.Fatalf("add: %v\n%s", err, out.String())
+	}
+	for _, name := range names {
+		if !strings.Contains(out.String(), "activepieces: added connection \""+name+"\"\n") {
+			t.Errorf("no added line for %s in %q", name, out.String())
+		}
+	}
+	// Add-only: a second run finds them all and prints nothing.
+	out.Reset()
+	if err := s.AddActivepiecesConnections(ctx, apSpec, conns, &out); err != nil || out.String() != "" {
+		t.Errorf("second run: err=%v output=%q", err, out.String())
+	}
+	// Activepieces itself lists them, and validated each by connecting to the service.
+	code, b := apRequest(t, project, http.MethodPost, "/api/v1/authentication/sign-in", "", `{"email":"admin@example.com","password":"Devstack-admin1"}`)
+	var login struct{ Token, ProjectID string }
+	if err := json.Unmarshal(b, &login); err != nil || code != http.StatusOK {
+		t.Fatalf("sign-in %d: %v\n%s", code, err, b)
+	}
+	_, b = apRequest(t, project, http.MethodGet, "/api/v1/app-connections?limit=100&projectId="+login.ProjectID, login.Token, "")
+	for _, name := range names {
+		if !strings.Contains(string(b), `"displayName":"`+name+`"`) {
+			t.Errorf("Activepieces does not list %q: %s", name, b)
+		}
+	}
+}

@@ -15,8 +15,16 @@ func realEnsureActivepiecesAdmin(ctx context.Context, dir string, ap config.Reso
 	return stack.ForDir(dir).EnsureActivepiecesAdmin(ctx, ap, progress)
 }
 
+// addActivepiecesConnections is swapped in tests.
+var addActivepiecesConnections = realAddActivepiecesConnections
+
+func realAddActivepiecesConnections(ctx context.Context, dir string, ap config.Resolved, conns []stack.ActivepiecesConnection, progress io.Writer) error {
+	return stack.ForDir(dir).AddActivepiecesConnections(ctx, ap, conns, progress)
+}
+
 // syncActivepieces brings the Activepieces that runs in the project up to date
-// with the project: it creates the admin when Activepieces has no user yet. It
+// with the project: it creates the admin when Activepieces has no user yet, then
+// adds the connections it lacks to the services that run. It
 // does nothing, and prints nothing, when no Activepieces runs. The Activepieces
 // is read from what runs: its recorded settings hold the admin email it was
 // created with; the password is devstack.yaml's, since the container is never
@@ -41,6 +49,11 @@ func syncActivepieces(ctx context.Context, dir string, file *config.File, progre
 	signedIn, err := ensureActivepiecesAdmin(ctx, dir, ap, progress)
 	if err != nil || !signedIn {
 		return err
+	}
+	if conns := stack.ActivepiecesConnections(cs, recorded); len(conns) > 0 {
+		if err := addActivepiecesConnections(ctx, dir, ap, conns, progress); err != nil {
+			return err
+		}
 	}
 	return nil
 }

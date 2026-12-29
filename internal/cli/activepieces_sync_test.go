@@ -97,3 +97,102 @@ func TestUpExitsWithAnErrorWhenTheActivepiecesAdminCannotBeCreated(t *testing.T)
 		t.Errorf("code=%d stderr=%q", code, errOut)
 	}
 }
+
+// apConnections records what the Activepieces connections step was asked to add.
+type apConnections struct {
+	calls int
+	ap    config.Resolved
+	conns []stack.ActivepiecesConnection
+}
+
+func (s *apConnections) names() string {
+	var out []string
+	for _, c := range s.conns {
+		out = append(out, c.Name)
+	}
+	return strings.Join(out, ",")
+}
+
+func withActivepiecesConnections(t *testing.T, err error, lines ...string) *apConnections {
+	t.Helper()
+	s := &apConnections{}
+	addActivepiecesConnections = func(_ context.Context, _ string, ap config.Resolved, conns []stack.ActivepiecesConnection, progress io.Writer) error {
+		s.calls++
+		s.ap, s.conns = ap, conns
+		for _, l := range lines {
+			io.WriteString(progress, l+"\n")
+		}
+		return err
+	}
+	t.Cleanup(func() { addActivepiecesConnections = realAddActivepiecesConnections })
+	return s
+}
+
+func TestUpAddsActivepiecesConnectionsForTheRunningServicesWhenActivepiecesRuns(t *testing.T) { // AC21, AC24
+	inProject(t, "")
+	withContainers(healthy("activepieces"), healthy("postgres"), healthy("redis"))
+	withRecorded(t, map[string]stack.Settings{"activepieces": {Version: "0.95.0", Credentials: map[string]string{"email": "me@example.com"}}})
+	withActivepiecesAdmin(t, true, nil)
+	s := withActivepiecesConnections(t, nil, `activepieces: added connection "postgres"`)
+	code, out, errOut := run("up", "postgres", "redis")
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+	// Redis gets no connection.
+	if s.calls != 1 || s.names() != "postgres" {
+		t.Errorf("calls=%d connections=%q", s.calls, s.names())
+	}
+	if !strings.Contains(out, "activepieces: added connection \"postgres\"\n") {
+		t.Errorf("output = %q", out)
+	}
+	if s.ap.Values.Cred["email"] != "me@example.com" || !strings.HasPrefix(s.ap.Values.URL["ui"], "http://activepieces.") {
+		t.Errorf("activepieces = %+v", s.ap.Values)
+	}
+}
+
+func TestUpAddsActivepiecesConnectionsEvenWhenThatUpDidNotStartActivepieces(t *testing.T) { // AC24
+	call := inProject(t, "")
+	withContainers(healthy("activepieces"), healthy("postgres"))
+	withRecorded(t, map[string]stack.Settings{})
+	withActivepiecesAdmin(t, true, nil)
+	s := withActivepiecesConnections(t, nil)
+	run("up", "postgres")
+	if len(call.names) != 1 || call.names[0] != "postgres" || s.calls != 1 {
+		t.Errorf("started %v, connections step ran %d times", call.names, s.calls)
+	}
+}
+
+func TestUpSkipsActivepiecesConnectionsWhenTheAdminLoginNoLongerSignsIn(t *testing.T) { // AC9
+	inProject(t, "")
+	withContainers(healthy("activepieces"), healthy("postgres"))
+	withRecorded(t, map[string]stack.Settings{})
+	withActivepiecesAdmin(t, false, nil)
+	s := withActivepiecesConnections(t, nil)
+	if code, _, _ := run("up", "postgres"); code != 0 || s.calls != 0 {
+		t.Errorf("code=%d, connections step ran %d times", code, s.calls)
+	}
+}
+
+func TestUpExitsWithAnErrorWhenAnActivepiecesConnectionCannotBeAdded(t *testing.T) { // AC25
+	inProject(t, "")
+	withContainers(healthy("activepieces"), healthy("postgres"))
+	withRecorded(t, map[string]stack.Settings{})
+	withActivepiecesAdmin(t, true, nil)
+	withActivepiecesConnections(t, errors.New(`activepieces: cannot add connection "postgres": boom`))
+	code, _, errOut := run("up", "postgres")
+	if code != 1 || !strings.Contains(errOut, `devstack: activepieces: cannot add connection "postgres": boom`) {
+		t.Errorf("code=%d stderr=%q", code, errOut)
+	}
+}
+
+func TestUpAddsNoActivepiecesConnectionsWhenActivepiecesIsNotRunning(t *testing.T) {
+	inProject(t, "")
+	withContainers(healthy("postgres"))
+	withRecorded(t, map[string]stack.Settings{})
+	withActivepiecesAdmin(t, true, nil)
+	s := withActivepiecesConnections(t, nil)
+	run("up", "postgres")
+	if s.calls != 0 {
+		t.Error("connections step ran")
+	}
+}

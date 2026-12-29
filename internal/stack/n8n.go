@@ -31,22 +31,7 @@ type N8NCredential struct {
 func N8NCredentials(cs []Container, settings map[string]Settings, project string, hostOllama int) []N8NCredential {
 	var out []N8NCredential
 	for _, svc := range catalog.All() {
-		cred := svc.Defaults().Cred
-		for k, v := range settings[svc.Name].Credentials {
-			cred[k] = v
-		}
-		first := svc.Containers[0]
-		running := isRunning(cs, first.Name)
-		host, port := first.Name, 0
-		switch {
-		case len(first.Ports) > 0:
-			port = first.Ports[0].Container
-			if p, ok := svc.InternalPorts[first.Ports[0].Name]; ok {
-				port = p
-			}
-		case len(first.Routes) > 0:
-			port = first.Routes[0].Port
-		}
+		cred, host, port, running := serviceEndpoint(svc, cs, settings)
 		add := func(name, typ string, data map[string]any) { out = append(out, N8NCredential{name, typ, data}) }
 		switch svc.Name {
 		case "postgres":
@@ -124,6 +109,30 @@ func N8NCredentials(cs []Container, settings map[string]Settings, project string
 		}
 	}
 	return out
+}
+
+// serviceEndpoint is how a service that runs in cs is reached from another
+// container on the stack network: the credentials it was started with (the
+// recorded settings', else the catalog's defaults), its first container's
+// hostname, its first port (the network's own port where the service names one,
+// else the first route's) and whether that container runs.
+func serviceEndpoint(svc catalog.Service, cs []Container, settings map[string]Settings) (cred map[string]string, host string, port int, running bool) {
+	cred = svc.Defaults().Cred
+	for k, v := range settings[svc.Name].Credentials {
+		cred[k] = v
+	}
+	first := svc.Containers[0]
+	host = first.Name
+	switch {
+	case len(first.Ports) > 0:
+		port = first.Ports[0].Container
+		if p, ok := svc.InternalPorts[first.Ports[0].Name]; ok {
+			port = p
+		}
+	case len(first.Routes) > 0:
+		port = first.Routes[0].Port
+	}
+	return cred, host, port, isRunning(cs, first.Name)
 }
 
 // userinfoPart is s as it may appear in a URL's user or password.

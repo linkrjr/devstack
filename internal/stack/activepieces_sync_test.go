@@ -3,8 +3,10 @@ package stack
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +20,14 @@ type fakeActivepieces struct {
 	email, password string // the one user, "" while there is none
 	requests        []string
 	signedUp        []map[string]any
+	// connections: has are the ones the project has, added the ones posted; failing
+	// names a connection it refuses and unloaded how many posts answer that the piece
+	// is not loaded yet.
+	has      []map[string]any
+	added    []map[string]any
+	failing  string
+	unloaded int
+	pageSize int
 }
 
 func (f *fakeActivepieces) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -43,6 +53,37 @@ func (f *fakeActivepieces) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_, _ = w.Write([]byte(`{"token":"t-in","projectId":"proj1"}`))
+	case "GET /api/v1/app-connections":
+		if r.Header.Get("Authorization") != "Bearer t-in" || r.URL.Query().Get("projectId") != "proj1" {
+			http.Error(w, `{"code":"INVALID_BEARER_TOKEN","params":null}`, http.StatusUnauthorized)
+			return
+		}
+		start, _ := strconv.Atoi(r.URL.Query().Get("cursor"))
+		end := len(f.has)
+		if f.pageSize > 0 && start+f.pageSize < end {
+			end = start + f.pageSize
+		}
+		page := map[string]any{"data": f.has[start:end], "next": nil, "previous": nil}
+		if end < len(f.has) {
+			page["next"] = strconv.Itoa(end)
+		}
+		_ = json.NewEncoder(w).Encode(page)
+	case "POST /api/v1/app-connections":
+		if r.Header.Get("Authorization") != "Bearer t-in" {
+			http.Error(w, `{"code":"INVALID_BEARER_TOKEN","params":null}`, http.StatusUnauthorized)
+			return
+		}
+		if f.unloaded > 0 {
+			f.unloaded--
+			http.Error(w, `{"code":"ENTITY_NOT_FOUND","params":{"message":"piece_metadata_not_found pieceName=`+fmt.Sprint(in["pieceName"])+`"}}`, http.StatusNotFound)
+			return
+		}
+		if in["displayName"] == f.failing {
+			http.Error(w, `{"code":"INVALID_APP_CONNECTION","params":{"error":"password authentication failed"}}`, http.StatusBadRequest)
+			return
+		}
+		f.added = append(f.added, in)
+		_, _ = w.Write([]byte(`{"id":"c1"}`))
 	default:
 		http.NotFound(w, r)
 	}
