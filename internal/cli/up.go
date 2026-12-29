@@ -153,6 +153,10 @@ func up(args []string, stdout io.Writer) error {
 	if err := syncN8N(ctx, dir, file, stdout); err != nil {
 		return err
 	}
+	// Then Activepieces gets its admin, whether or not this up started it.
+	if err := syncActivepieces(ctx, dir, file, stdout); err != nil {
+		return err
+	}
 	// A litellm or n8n that existed before this up is what it was created as; one
 	// this up creates is what the stack and file say.
 	var recorded map[string]stack.Settings

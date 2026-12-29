@@ -101,3 +101,42 @@ func TestActivepiecesKeepsItsUsersAndSessionsAcrossDownAndUpAndLosesThemWithVolu
 		t.Errorf("USER_CREATED after down --volumes and up = %v", got)
 	}
 }
+
+func TestActivepiecesAdminIsSignedUpOnceAndAChangedLoginIsOnlyWarnedAbout(t *testing.T) { // AC7, AC8, AC9
+	ctx := context.Background()
+	if err := CheckDocker(ctx); err != nil {
+		t.Skip(err)
+	}
+	const project = "itest-activepieces-admin"
+	s := Stack{Name: "devstack-" + project, Host: project, run: execDocker}
+	t.Cleanup(func() { _ = s.Down(ctx, true, io.Discard, io.Discard) })
+	ap := exposed(project, spec(t, "activepieces"))[0]
+	ap.Values.Cred["email"], ap.Values.Cred["password"] = "me@example.com", "Secret-pass1!"
+	upProject(t, s, ap)
+
+	var out strings.Builder
+	if ok, err := s.EnsureActivepiecesAdmin(ctx, ap, &out); err != nil || !ok || out.String() != "" {
+		t.Fatalf("ok=%v err=%v output=%q", ok, err, out.String())
+	}
+	signIn := func(email, password string) int {
+		code, _ := apRequest(t, project, http.MethodPost, "/api/v1/authentication/sign-in", "", `{"email":"`+email+`","password":"`+password+`"}`)
+		return code
+	}
+	if got := signIn("me@example.com", "Secret-pass1!"); got != http.StatusOK {
+		t.Errorf("the configured login answered %d", got)
+	}
+	if got := signIn("admin@example.com", "Devstack-admin1"); got == http.StatusOK {
+		t.Error("the default login signs in")
+	}
+	// A second run signs in only; a changed password is warned about and nothing is changed.
+	if ok, err := s.EnsureActivepiecesAdmin(ctx, ap, &out); err != nil || !ok || out.String() != "" {
+		t.Errorf("second run: ok=%v err=%v output=%q", ok, err, out.String())
+	}
+	ap.Values.Cred["password"] = "Other-pass2!"
+	if ok, err := s.EnsureActivepiecesAdmin(ctx, ap, &out); err != nil || ok || !strings.Contains(out.String(), "applies only to a new data volume") {
+		t.Errorf("changed login: ok=%v err=%v output=%q", ok, err, out.String())
+	}
+	if got := signIn("me@example.com", "Secret-pass1!"); got != http.StatusOK {
+		t.Errorf("the original login answered %d after the warning", got)
+	}
+}

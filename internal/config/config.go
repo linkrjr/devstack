@@ -538,6 +538,11 @@ func (o Override) validate(s catalog.Service, dir string) error {
 				return err
 			}
 		}
+		if name == "activepieces" {
+			if err := validateActivepiecesCredential(k, v); err != nil {
+				return err
+			}
+		}
 		if name == "litellm" && k == "master_key" && !strings.HasPrefix(v, "sk-") {
 			return fmt.Errorf(`litellm: credential "master_key" must start with "sk-"`)
 		}
@@ -631,6 +636,36 @@ func validateN8NCredential(key, v string) error {
 			return fmt.Errorf(`n8n: credential "password" must contain a digit`)
 		case !strings.ContainsFunc(v, unicode.IsUpper):
 			return fmt.Errorf(`n8n: credential "password" must contain an uppercase letter`)
+		}
+	}
+	return nil
+}
+
+// validateActivepiecesCredential checks Activepieces' admin login. Activepieces
+// itself only needs an email address and 8 to 64 characters; devstack asks for
+// more, so that the login also meets the usual password policy.
+func validateActivepiecesCredential(key, v string) error {
+	switch key {
+	case "email":
+		if a, err := mail.ParseAddress(v); err != nil || a.Address != v || a.Name != "" {
+			return fmt.Errorf(`activepieces: credential "email" must be an email address`)
+		}
+	case "password":
+		n := utf8.RuneCountInString(v)
+		special := func(r rune) bool { return unicode.IsPunct(r) || unicode.IsSymbol(r) }
+		switch {
+		case n < 8:
+			return fmt.Errorf(`activepieces: credential "password" must be at least 8 characters`)
+		case n > 64:
+			return fmt.Errorf(`activepieces: credential "password" must be at most 64 characters`)
+		case !strings.ContainsFunc(v, unicode.IsLower):
+			return fmt.Errorf(`activepieces: credential "password" must contain a lowercase letter`)
+		case !strings.ContainsFunc(v, unicode.IsUpper):
+			return fmt.Errorf(`activepieces: credential "password" must contain an uppercase letter`)
+		case !strings.ContainsFunc(v, unicode.IsDigit):
+			return fmt.Errorf(`activepieces: credential "password" must contain a digit`)
+		case !strings.ContainsFunc(v, special):
+			return fmt.Errorf(`activepieces: credential "password" must contain a special character`)
 		}
 	}
 	return nil

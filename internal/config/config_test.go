@@ -960,3 +960,51 @@ func TestMarshalLeavesOutQueueAndWorkersForN8NWithoutQueueMode(t *testing.T) {
 		t.Errorf("Marshal = %q", b)
 	}
 }
+
+func activepiecesPasswordYAML(pw string) string {
+	return "services:\n  activepieces:\n    credentials:\n      password: \"" + pw + "\"\n"
+}
+
+func TestResolveRejectsAnActivepiecesPasswordThatBreaksItsRules(t *testing.T) { // AC10
+	tests := map[string]string{
+		"Sh0rt!":                   "at least 8 characters",
+		strings.Repeat("Aa1!", 17): "at most 64 characters",
+		"NOLOWERCASE-1":            "a lowercase letter",
+		"nouppercase-1":            "an uppercase letter",
+		"NoDigitsHere-":            "a digit",
+		"NoSpecial1Chars":          "a special character",
+	}
+	for pw, want := range tests {
+		_, err := Resolve(nil, mustLoad(t, activepiecesPasswordYAML(pw)))
+		if err == nil || !strings.Contains(err.Error(), `activepieces: credential "password"`) || !strings.Contains(err.Error(), want) {
+			t.Errorf("password %q: err = %v, want it to name %q", pw, err, want)
+		}
+	}
+}
+
+func TestResolveAcceptsAnActivepiecesPasswordOfEightToSixtyFourCharsWithEveryKindOfCharacter(t *testing.T) {
+	for _, pw := range []string{"Abcdef1!", "Devstack-admin1", "Secret-pass1!", strings.Repeat("Aa1!", 16)} {
+		if _, err := Resolve(nil, mustLoad(t, activepiecesPasswordYAML(pw))); err != nil {
+			t.Errorf("password %q: %v", pw, err)
+		}
+	}
+}
+
+func TestResolveRejectsAnActivepiecesEmailThatIsNotAnEmailAddress(t *testing.T) { // AC10
+	for _, email := range []string{"admin", "admin@", "a b@example.com", "Me <me@example.com>"} {
+		_, err := Resolve(nil, mustLoad(t, "services:\n  activepieces:\n    credentials:\n      email: \""+email+"\"\n"))
+		if err == nil || !strings.Contains(err.Error(), `activepieces: credential "email" must be an email address`) {
+			t.Errorf("email %q: err = %v", email, err)
+		}
+	}
+	if _, err := Resolve(nil, mustLoad(t, "services:\n  activepieces:\n    credentials:\n      email: me@example.com\n")); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestResolveGivesActivepiecesTheOverriddenAdminLogin(t *testing.T) { // AC8
+	got, err := Resolve(nil, mustLoad(t, "services:\n  activepieces:\n    credentials:\n      email: me@example.com\n      password: \"Secret-pass1!\"\n"))
+	if err != nil || got[0].Values.Cred["email"] != "me@example.com" || got[0].Values.Cred["password"] != "Secret-pass1!" {
+		t.Errorf("got %+v, err %v", got, err)
+	}
+}
