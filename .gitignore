@@ -19,3 +19,11 @@ graphify-out/20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]/
 
 # Graphify - large visual export (easy to regenerate locally)
 graphify-out/graph.html
+
+# Documentation site: build output and pages generated from README.md
+site/node_modules/
+site/dist/
+site/.astro/
+site/src/content/docs/*
+!site/src/content/docs/index.mdx
+!site/src/content/docs/404.mdx
