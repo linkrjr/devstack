@@ -12,6 +12,7 @@ export const REPO_URL = 'https://github.com/linkrjr/devstack';
 export const README_URL = `${REPO_URL}/blob/main/README.md`;
 export const EDIT_URL = `${REPO_URL}/edit/main/README.md`;
 export const EXCLUDED_SECTION = 'Testing';
+// Starlight's own pages (src/content/docs/index.mdx and 404.mdx) use these URLs.
 const RESERVED_SLUGS = ['index', '404'];
 
 export interface Page {
@@ -152,6 +153,7 @@ export function parseReadme(
     const t = targets.get(name);
     if (!t) return null;
     const s = sections[t.section];
+    // Testing has no page, so its anchors stay on the README on GitHub.
     if (s.excluded) return `${README_URL}#${t.github}`;
     const page = `${BASE}${s.slug}/`;
     if (t.id === null) return page;
@@ -196,7 +198,8 @@ export function parseReadme(
       replacement = `${REPO_URL}/${kind}/main/${path.replace(/\/$/, '')}${fragment ? `#${fragment}` : ''}`;
     }
 
-    // Find the URL inside the node's source text.
+    // mdast gives the node's position but not the position of its URL, so find the
+    // URL in the node's source text.
     const idx = n.type === 'definition' ? raw.lastIndexOf(url) : raw.lastIndexOf(`](${url}`) + 2;
     if (idx < (n.type === 'definition' ? 0 : 2) || !raw.startsWith(url, idx)) {
       return fail('cannot locate the link target in the README source');
@@ -209,6 +212,7 @@ export function parseReadme(
   sections.forEach((s, i) => {
     if (s.excluded) return;
     let body = source.slice(s.start, s.end);
+    // Last edit first, so the offsets of the earlier edits stay valid.
     for (const e of edits[i].sort((a, b) => b.offset - a.offset)) {
       const o = e.offset - s.start;
       body = body.slice(0, o) + e.text + body.slice(o + e.length);

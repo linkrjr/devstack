@@ -28,6 +28,7 @@ export function generate(dir = docsDir) {
   if (errors.length) {
     const n = errors.length;
     console.error(`\nREADME.md has ${n} broken link${n === 1 ? '' : 's'}:\n\n${formatErrors(errors)}\n`);
+    // Annotations make each broken link show on the workflow run, not only in the log.
     if (process.env.GITHUB_ACTIONS) {
       for (const e of errors) {
         console.error(`::error file=README.md,line=${e.line}::${e.text ?? e.link}: ${e.reason} (${e.section})`);
