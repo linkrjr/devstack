@@ -583,6 +583,16 @@ var n8nCommon = []EnvVar{
 	{"N8N_PERSONALIZATION_ENABLED", "false"},
 }
 
+// activepiecesCommon is the environment every Activepieces container shares.
+// The encryption key (32 raw bytes, as Activepieces uses it for AES-256) and the
+// JWT secret are fixed devstack values, not credentials, so connections saved in
+// Activepieces stay readable and browser sessions stay valid across down and up.
+var activepiecesCommon = []EnvVar{
+	{"AP_ENCRYPTION_KEY", "devstackactivepiecesencryptkey32"},
+	{"AP_JWT_SECRET", "devstack-activepieces-jwt-secret-not-for-production"},
+	{"AP_TELEMETRY_ENABLED", "false"},
+}
+
 // All returns the built-in services in display order. Health checks are
 // the literal commands run inside the container, so the compose writer
 // must escape any "$".
@@ -1322,6 +1332,41 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 						{"DB_POSTGRESDB_PASSWORD", "{{.DB.password}}"},
 					},
 					Setup: []Container{createDatabase("n8n")},
+				},
+			},
+		},
+		{
+			Name:        "activepieces",
+			Group:       "AI Agents",
+			Description: "Activepieces workflow automation: no-code flows with webhooks, schedules and AI agents",
+			Version:     "0.95.0",
+			Credentials: []Credential{{"email", "admin@example.com"}, {"password", "Devstack-admin1"}},
+			Containers: []Container{{
+				Name: "activepieces", Image: "activepieces/activepieces",
+				Routes:      []Route{{Key: "ui", Sub: "activepieces", Port: 80}},
+				HealthCheck: []string{"CMD", "curl", "-fsS", "http://127.0.0.1:80/api/v1/health"},
+				Env: append(slices.Clone(activepiecesCommon),
+					// Links, OAuth redirects and webhook URLs name the proxy URL.
+					EnvVar{"AP_FRONTEND_URL", "{{.URL.ui}}"},
+					// Without a queue service the queue lives in memory.
+					EnvVar{"AP_REDIS_TYPE", "MEMORY"}),
+				// Holds the PGlite database and Activepieces' own files.
+				Volume: "/root/.activepieces",
+			}},
+			Connection: []Detail{
+				{"UI", "{{.URL.ui}} ({{.Cred.email}} / {{.Cred.password}})"},
+				{"Webhook base URL", "{{.URL.ui}}/api/v1/webhooks"},
+			},
+			Env: []EnvVar{
+				{"ACTIVEPIECES_URL", "{{.URL.ui}}"},
+				{"ACTIVEPIECES_WEBHOOK_URL", "{{.URL.ui}}/api/v1/webhooks"},
+				{"ACTIVEPIECES_ADMIN_EMAIL", "{{.Cred.email}}"},
+				{"ACTIVEPIECES_ADMIN_PASSWORD", "{{.Cred.password}}"},
+			},
+			Databases: []Database{
+				{
+					Name: "pglite", Label: "use the embedded PGlite database",
+					Env: []EnvVar{{"AP_DB_TYPE", "PGLITE"}},
 				},
 			},
 		},

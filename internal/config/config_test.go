@@ -625,7 +625,7 @@ func TestResolveKeepsServicesNamedOnTheCommandLineInTheirEmbeddedDatabase(t *tes
 
 func TestResolveRejectsInvalidDatabases(t *testing.T) {
 	tests := map[string]string{
-		"services:\n  redis:\n    database: postgres\n": "redis: database is not supported (only keycloak, openfga, nocodb, superset, litellm, n8n)",
+		"services:\n  redis:\n    database: postgres\n": "redis: database is not supported (only keycloak, openfga, nocodb, superset, litellm, n8n, activepieces)",
 		"services:\n  keycloak:\n    database: mysql\n": `keycloak: unknown database "mysql" (valid: h2, postgres)`,
 		"services:\n  openfga:\n    database: \"\"\n":   `openfga: unknown database "" (valid: sqlite, postgres)`,
 	}
