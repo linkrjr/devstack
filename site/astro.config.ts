@@ -19,6 +19,7 @@ export default defineConfig({
         ...pages.map((p) => ({ label: p.title, slug: p.slug })),
         { label: 'Contributing', link: `${README_URL}#testing`, badge: 'GitHub' },
       ],
+      customCss: ['./src/styles/hero.css'],
       tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 4 },
     }),
   ],
