@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/linkrjr/infrastructure/internal/config"
+	"github.com/linkrjr/devstack/internal/config"
 )
 
 // TestMain keeps the tests away from the user's own ~/.config/devstack.

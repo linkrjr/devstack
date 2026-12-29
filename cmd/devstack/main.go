@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"github.com/linkrjr/infrastructure/internal/cli"
+	"github.com/linkrjr/devstack/internal/cli"
 )
 
 func main() {

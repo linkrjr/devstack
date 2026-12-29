@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/linkrjr/infrastructure/internal/catalog"
+	"github.com/linkrjr/devstack/internal/catalog"
 )
 
 const (

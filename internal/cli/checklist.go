@@ -10,7 +10,7 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/linkrjr/infrastructure/internal/catalog"
+	"github.com/linkrjr/devstack/internal/catalog"
 )
 
 // subOption is a choice shown under a service once the service is checked.

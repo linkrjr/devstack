@@ -6,7 +6,7 @@ import (
 	"io"
 	neturl "net/url"
 
-	"github.com/linkrjr/infrastructure/internal/config"
+	"github.com/linkrjr/devstack/internal/config"
 )
 
 // Models lists the models in the project's ollama container, through the

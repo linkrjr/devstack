@@ -6,8 +6,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/linkrjr/infrastructure/internal/config"
-	"github.com/linkrjr/infrastructure/internal/stack"
+	"github.com/linkrjr/devstack/internal/config"
+	"github.com/linkrjr/devstack/internal/stack"
 )
 
 // ensureActivepiecesAdmin is swapped in tests.

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/linkrjr/infrastructure/internal/config"
-	"github.com/linkrjr/infrastructure/internal/stack"
+	"github.com/linkrjr/devstack/internal/config"
+	"github.com/linkrjr/devstack/internal/stack"
 )
 
 // n8nSync records what the n8n credentials step was asked to add.

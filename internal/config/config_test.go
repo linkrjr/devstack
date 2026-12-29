@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/linkrjr/infrastructure/internal/catalog"
+	"github.com/linkrjr/devstack/internal/catalog"
 )
 
 func writeConfig(t *testing.T, body string) string {

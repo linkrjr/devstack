@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/linkrjr/infrastructure/internal/config"
-	"github.com/linkrjr/infrastructure/internal/swarm"
+	"github.com/linkrjr/devstack/internal/config"
+	"github.com/linkrjr/devstack/internal/swarm"
 )
 
 // The swarm's Arcane runs in a VM and is reached on the Mac at 127.0.0.1, so

@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/linkrjr/infrastructure/internal/config"
-	"github.com/linkrjr/infrastructure/internal/stack"
-	"github.com/linkrjr/infrastructure/internal/swarm"
+	"github.com/linkrjr/devstack/internal/config"
+	"github.com/linkrjr/devstack/internal/stack"
+	"github.com/linkrjr/devstack/internal/swarm"
 )
 
 // fakeSwarm stubs the Lima check and the cluster, and counts the calls.

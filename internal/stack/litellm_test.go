@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/linkrjr/infrastructure/internal/catalog"
-	"github.com/linkrjr/infrastructure/internal/config"
+	"github.com/linkrjr/devstack/internal/catalog"
+	"github.com/linkrjr/devstack/internal/config"
 )
 
 // liteLLMRoutes is the model_list of the config the litellm service of specs is created with.

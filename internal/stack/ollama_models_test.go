@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/linkrjr/infrastructure/internal/config"
+	"github.com/linkrjr/devstack/internal/config"
 )
 
 // tagsJSON is /api/tags with a model per entry of (name, size in bytes, age).

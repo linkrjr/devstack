@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/linkrjr/infrastructure/internal/config"
+	"github.com/linkrjr/devstack/internal/config"
 )
 
 // sqlLab logs in to the superset of project through the proxy on port 80 and

@@ -20,7 +20,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/linkrjr/infrastructure/internal/catalog"
+	"github.com/linkrjr/devstack/internal/catalog"
 )
 
 // FileName is the project config file, looked up in the project root.

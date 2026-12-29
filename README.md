@@ -12,13 +12,17 @@
 
 ## Install
 
-From the repository root:
+```sh
+go install github.com/linkrjr/devstack/cmd/devstack@latest
+```
+
+From a checkout of the repository, run this from the repository root instead:
 
 ```sh
 go install ./cmd/devstack
 ```
 
-This puts the `devstack` binary in `$(go env GOPATH)/bin`.
+Either way this puts the `devstack` binary in `$(go env GOPATH)/bin`.
 
 ### Claude Code skill
 
