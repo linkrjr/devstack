@@ -1,6 +1,8 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -148,5 +150,73 @@ func TestN8NAndActivepiecesCanBothRunInQueueModeSharingRedis(t *testing.T) { // 
 		if !seen[want] {
 			t.Errorf("no container %q in %v", want, seen)
 		}
+	}
+}
+
+func TestResolveGivesActivepiecesTheFlowsFolderRelativeToTheProjectFolder(t *testing.T) { // AC26
+	f, dir := projectWith(t, "services:\n  activepieces:\n    flows: ./flows\n", "flows")
+	for _, args := range [][]string{nil, {"activepieces"}} {
+		got, err := Resolve(args, f)
+		if err != nil || got[0].Workflows != filepath.Join(dir, "flows") || got[0].WorkflowsFolder != "./flows" {
+			t.Errorf("Resolve(%v) = %q, %q, %v", args, got[0].Workflows, got[0].WorkflowsFolder, err)
+		}
+	}
+	none, _ := Resolve(nil, mustLoad(t, "services:\n  activepieces:\n"))
+	if none[0].Workflows != "" {
+		t.Errorf("flows = %q without the key", none[0].Workflows)
+	}
+}
+
+func TestResolveRejectsAFlowsFolderThatDoesNotExistOrIsEmptyOrAFile(t *testing.T) { // AC30
+	f, _ := projectWith(t, "services:\n  activepieces:\n    flows: ./nope\n")
+	if _, err := Resolve(nil, f); err == nil || !strings.Contains(err.Error(), "activepieces: flows folder") || !strings.Contains(err.Error(), "does not exist") {
+		t.Errorf("missing folder: %v", err)
+	}
+	if _, err := Resolve(nil, mustLoad(t, "services:\n  activepieces:\n    flows: \"\"\n")); err == nil || !strings.Contains(err.Error(), "activepieces: flows must not be empty") {
+		t.Errorf("empty: %v", err)
+	}
+	dir := writeConfig(t, "services:\n  activepieces:\n    flows: ./afile\n")
+	if err := os.WriteFile(filepath.Join(dir, "afile"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Resolve(nil, f); err == nil || !strings.Contains(err.Error(), "activepieces: flows") || !strings.Contains(err.Error(), "is not a folder") {
+		t.Errorf("file: %v", err)
+	}
+}
+
+func TestResolveRejectsFlowsOnAnyServiceButActivepiecesAndWorkflowsOnActivepieces(t *testing.T) { // AC30
+	f, _ := projectWith(t, "services:\n  n8n:\n    flows: ./flows\n", "flows")
+	if _, err := Resolve(nil, f); err == nil || !strings.Contains(err.Error(), "n8n: flows is not supported (only activepieces)") {
+		t.Errorf("flows on n8n: %v", err)
+	}
+	f, _ = projectWith(t, "services:\n  activepieces:\n    workflows: ./flows\n", "flows")
+	if _, err := Resolve(nil, f); err == nil || !strings.Contains(err.Error(), "activepieces: workflows is not supported (only n8n)") {
+		t.Errorf("workflows on activepieces: %v", err)
+	}
+}
+
+func TestMarshalWritesActivepiecesFlowsAndResolvesBackToTheSameFolder(t *testing.T) { // AC36
+	f, dir := projectWith(t, "services:\n  activepieces:\n    flows: ./flows\n", "flows")
+	rs, err := Resolve(nil, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Marshal(rs)
+	if err != nil || !strings.Contains(string(b), "flows: ./flows\n") || strings.Contains(string(b), "workflows") {
+		t.Fatalf("Marshal = %q, %v", b, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "devstack.yaml"), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err = Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rs, err = Resolve(nil, f); err != nil || rs[0].Workflows != filepath.Join(dir, "flows") {
+		t.Errorf("resolved back = %q, %v", rs[0].Workflows, err)
 	}
 }

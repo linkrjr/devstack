@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -194,5 +196,103 @@ func TestUpAddsNoActivepiecesConnectionsWhenActivepiecesIsNotRunning(t *testing.
 	run("up", "postgres")
 	if s.calls != 0 {
 		t.Error("connections step ran")
+	}
+}
+
+// apImport records what the flow import step was asked to do.
+type apImport struct {
+	calls int
+	ap    config.Resolved
+}
+
+func withActivepiecesImport(t *testing.T, err error, lines ...string) *apImport {
+	t.Helper()
+	s := &apImport{}
+	importActivepiecesFlows = func(_ context.Context, _ string, ap config.Resolved, progress io.Writer) error {
+		s.calls++
+		s.ap = ap
+		for _, l := range lines {
+			io.WriteString(progress, l+"\n")
+		}
+		return err
+	}
+	t.Cleanup(func() { importActivepiecesFlows = realImportActivepiecesFlows })
+	return s
+}
+
+func projectWithFlows(t *testing.T) {
+	t.Helper()
+	inProject(t, "services:\n  activepieces:\n    flows: ./flows\n")
+	if err := os.Mkdir("flows", 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestUpImportsTheFlowsOfTheFolderInDevstackYAMLAfterTheConnections(t *testing.T) { // AC26
+	projectWithFlows(t)
+	withContainers(healthy("activepieces"), healthy("postgres"))
+	withRecorded(t, map[string]stack.Settings{})
+	withActivepiecesAdmin(t, true, nil)
+	conns := withActivepiecesConnections(t, nil, `activepieces: added connection "postgres"`)
+	flows := withActivepiecesImport(t, nil, `activepieces: imported flow "Daily report"`)
+	code, out, errOut := run("up", "postgres")
+	if code != 0 || conns.calls != 1 || flows.calls != 1 {
+		t.Fatalf("code=%d stderr=%q connections %d, flows %d", code, errOut, conns.calls, flows.calls)
+	}
+	if !strings.HasSuffix(flows.ap.Workflows, "flows") || !filepath.IsAbs(flows.ap.Workflows) {
+		t.Errorf("flows folder = %q", flows.ap.Workflows)
+	}
+	conn, flow := strings.Index(out, `added connection "postgres"`), strings.Index(out, `imported flow "Daily report"`)
+	if conn < 0 || flow < conn {
+		t.Errorf("output = %q", out)
+	}
+}
+
+func TestUpImportsFlowsEvenWithNoConnectionsToAddAndWhenActivepiecesWasNotStartedByIt(t *testing.T) { // AC26
+	projectWithFlows(t)
+	withContainers(healthy("activepieces"), healthy("redis"))
+	withRecorded(t, map[string]stack.Settings{})
+	withActivepiecesAdmin(t, true, nil)
+	conns := withActivepiecesConnections(t, nil)
+	flows := withActivepiecesImport(t, nil)
+	if code, _, errOut := run("up", "redis"); code != 0 || conns.calls != 0 || flows.calls != 1 {
+		t.Errorf("code=%d stderr=%q connections %d, flows %d", code, errOut, conns.calls, flows.calls)
+	}
+}
+
+func TestUpImportsNoFlowsWithoutTheFlowsKeyOrWhenActivepiecesIsNotRunningOrTheLoginIsRefused(t *testing.T) { // AC9, AC26
+	inProject(t, "")
+	withContainers(healthy("activepieces"), healthy("redis"))
+	withRecorded(t, map[string]stack.Settings{})
+	withActivepiecesAdmin(t, true, nil)
+	flows := withActivepiecesImport(t, nil)
+	run("up", "redis")
+	if flows.calls != 0 {
+		t.Error("imported without the flows key")
+	}
+	projectWithFlows(t)
+	withContainers(healthy("redis"))
+	run("up", "redis")
+	if flows.calls != 0 {
+		t.Error("imported while Activepieces is not running")
+	}
+	withContainers(healthy("activepieces"), healthy("redis"))
+	withActivepiecesAdmin(t, false, nil)
+	run("up", "redis")
+	if flows.calls != 0 {
+		t.Error("imported although the admin login is refused")
+	}
+}
+
+func TestUpExitsWithAnErrorPerFlowFileThatCannotBeImported(t *testing.T) { // AC29
+	projectWithFlows(t)
+	withContainers(healthy("activepieces"), healthy("redis"))
+	withRecorded(t, map[string]stack.Settings{})
+	withActivepiecesAdmin(t, true, nil)
+	withActivepiecesImport(t, errors.New("activepieces: cannot import flow file a.json: bad\nactivepieces: cannot import flow file b.json: worse"), `activepieces: imported flow "Good"`)
+	code, out, errOut := run("up", "redis")
+	want := "devstack: activepieces: cannot import flow file a.json: bad\ndevstack: activepieces: cannot import flow file b.json: worse\n"
+	if code != 1 || !strings.Contains(errOut, want) || !strings.Contains(out, `imported flow "Good"`) {
+		t.Errorf("code=%d stderr=%q stdout=%q", code, errOut, out)
 	}
 }

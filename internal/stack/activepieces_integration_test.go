@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -324,5 +326,76 @@ func TestActivepiecesGetsOneConnectionPerRunningServiceAndAddsThemOnlyOnce(t *te
 		if !strings.Contains(string(b), `"displayName":"`+name+`"`) {
 			t.Errorf("Activepieces does not list %q: %s", name, b)
 		}
+	}
+}
+
+func TestActivepiecesImportsFlowFilesDisabledAndOnlyOnce(t *testing.T) { // AC26, AC27, AC28, AC29
+	ctx := context.Background()
+	if err := CheckDocker(ctx); err != nil {
+		t.Skip(err)
+	}
+	const project = "itest-activepieces-flows"
+	s := Stack{Name: "devstack-" + project, Host: project, run: execDocker}
+	t.Cleanup(func() { _ = s.Down(ctx, true, io.Discard, io.Discard) })
+	specs := exposed(project, spec(t, "activepieces"))
+	upProject(t, s, specs...)
+	ap := specs[0]
+	if ok, err := s.EnsureActivepiecesAdmin(ctx, ap, io.Discard); err != nil || !ok {
+		t.Fatalf("ok=%v err=%v", ok, err)
+	}
+	// An export of an enabled webhook flow, as Activepieces' Export writes it.
+	export := `{"name":"Hook","type":"SHARED","metadata":{"externalId":"OLDEXT"},"status":"PUBLISHED","flows":[{"displayName":"Hook","valid":true,"schemaVersion":"28","notes":[],
+	"trigger":{"name":"trigger","valid":true,"displayName":"Catch Webhook","type":"PIECE_TRIGGER","lastUpdatedDate":"2026-01-01T00:00:00.000Z",
+	"settings":{"pieceName":"@activepieces/piece-webhook","pieceVersion":"~0.1.0","triggerName":"catch_webhook","input":{"authType":"none","authFields":{}},"propertySettings":{}},
+	"nextAction":{"name":"step_1","type":"CODE","valid":true,"displayName":"Code","lastUpdatedDate":"2026-01-01T00:00:00.000Z","settings":{"input":{},"sourceCode":{"code":"export const code = async (inputs) => { return true; };","packageJson":"{}"},"errorHandlingOptions":{"continueOnFailure":{"value":false},"retryOnFailure":{"value":false}}}}}}]}`
+	dir := t.TempDir()
+	for name, content := range map[string]string{"hook.json": export, "broken.json": `{"flows": [`} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ap.Workflows = dir
+	var out strings.Builder
+	err := s.ImportActivepiecesFlows(ctx, ap, &out)
+	if out.String() != "activepieces: imported flow \"Hook\"\n" {
+		t.Errorf("output = %q", out.String())
+	}
+	if err == nil || !strings.Contains(err.Error(), "cannot import flow file broken.json: not valid JSON") {
+		t.Errorf("err = %v", err)
+	}
+	code, b := apRequest(t, project, http.MethodPost, "/api/v1/authentication/sign-in", "", `{"email":"admin@example.com","password":"Devstack-admin1"}`)
+	var login struct{ Token, ProjectID string }
+	if err := json.Unmarshal(b, &login); err != nil || code != http.StatusOK {
+		t.Fatalf("sign-in %d: %v\n%s", code, err, b)
+	}
+	listed := func() []struct {
+		ID, Status string
+		Version    struct{ DisplayName string }
+	} {
+		_, b := apRequest(t, project, http.MethodGet, "/api/v1/flows?limit=100&projectId="+login.ProjectID, login.Token, "")
+		var page struct {
+			Data []struct {
+				ID, Status string
+				Version    struct{ DisplayName string }
+			}
+		}
+		if err := json.Unmarshal(b, &page); err != nil {
+			t.Fatalf("flows: %v\n%s", err, b)
+		}
+		return page.Data
+	}
+	flows := listed()
+	if len(flows) != 1 || flows[0].Version.DisplayName != "Hook" || flows[0].Status != "DISABLED" {
+		t.Fatalf("flows = %+v", flows)
+	}
+	// The imported flow keeps its steps.
+	_, b = apRequest(t, project, http.MethodGet, "/api/v1/flows/"+flows[0].ID+"/template", login.Token, "")
+	if !strings.Contains(string(b), "catch_webhook") || !strings.Contains(string(b), "step_1") {
+		t.Errorf("template = %s", b)
+	}
+	// A second run finds the flow present and imports nothing.
+	out.Reset()
+	if err := s.ImportActivepiecesFlows(ctx, ap, &out); out.String() != "" || err == nil || len(listed()) != 1 {
+		t.Errorf("second run: output=%q err=%v flows=%d", out.String(), err, len(listed()))
 	}
 }

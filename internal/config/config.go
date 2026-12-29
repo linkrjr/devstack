@@ -68,6 +68,8 @@ type Override struct {
 	Workers yaml.Node `yaml:"workers"`
 	// Workflows is n8n's folder of workflow files, relative to the project folder.
 	Workflows *string `yaml:"workflows"`
+	// Flows is Activepieces' folder of flow files, relative to the project folder.
+	Flows *string `yaml:"flows"`
 }
 
 // models returns the configured model names and whether the key was written.
@@ -365,6 +367,9 @@ func Resolve(args []string, f *File) ([]Resolved, error) {
 		if o.Workflows != nil && f != nil {
 			r.Workflows, r.WorkflowsFolder = workflowsDir(filepath.Dir(f.path), *o.Workflows), *o.Workflows
 		}
+		if o.Flows != nil && f != nil {
+			r.Workflows, r.WorkflowsFolder = workflowsDir(filepath.Dir(f.path), *o.Flows), *o.Flows
+		}
 		r.ModelList, _ = o.modelList(s.Name) // validated above
 		r.Cache, _, _ = o.cache()            // validated above
 		out = append(out, r)
@@ -489,7 +494,10 @@ func (o Override) validate(s catalog.Service, dir string) error {
 	if err := o.validateQueue(s); err != nil {
 		return err
 	}
-	if err := o.validateWorkflows(s, dir); err != nil {
+	if err := validateWorkflowsFolder(s, dir, "workflows", o.Workflows, "n8n"); err != nil {
+		return err
+	}
+	if err := validateWorkflowsFolder(s, dir, "flows", o.Flows, "activepieces"); err != nil {
 		return err
 	}
 	if models, set, err := o.models(); set {
@@ -594,25 +602,26 @@ func workflowsDir(dir, folder string) string {
 	return filepath.Join(dir, folder)
 }
 
-// validateWorkflows checks the workflows key: n8n's folder must exist.
-func (o Override) validateWorkflows(s catalog.Service, dir string) error {
-	if o.Workflows == nil {
+// validateWorkflowsFolder checks a key (workflows or flows) naming a folder of
+// files to import into the service only: the folder must exist.
+func validateWorkflowsFolder(s catalog.Service, dir, key string, value *string, only string) error {
+	if value == nil {
 		return nil
 	}
-	if s.Name != "n8n" {
-		return fmt.Errorf("%s: workflows is not supported (only n8n)", s.Name)
+	if s.Name != only {
+		return fmt.Errorf("%s: %s is not supported (only %s)", s.Name, key, only)
 	}
-	if strings.TrimSpace(*o.Workflows) == "" {
-		return fmt.Errorf("%s: workflows must not be empty", s.Name)
+	if strings.TrimSpace(*value) == "" {
+		return fmt.Errorf("%s: %s must not be empty", s.Name, key)
 	}
-	path := workflowsDir(dir, *o.Workflows)
+	path := workflowsDir(dir, *value)
 	switch info, err := os.Stat(path); {
 	case errors.Is(err, fs.ErrNotExist):
-		return fmt.Errorf("%s: workflows folder %s does not exist", s.Name, path)
+		return fmt.Errorf("%s: %s folder %s does not exist", s.Name, key, path)
 	case err != nil:
-		return fmt.Errorf("%s: cannot read workflows folder %s: %w", s.Name, path, err)
+		return fmt.Errorf("%s: cannot read %s folder %s: %w", s.Name, key, path, err)
 	case !info.IsDir():
-		return fmt.Errorf("%s: workflows %s is not a folder", s.Name, path)
+		return fmt.Errorf("%s: %s %s is not a folder", s.Name, key, path)
 	}
 	return nil
 }
@@ -760,6 +769,7 @@ type written struct {
 	Queue       bool              `yaml:"queue,omitempty"`
 	Workers     int               `yaml:"workers,omitempty"`
 	Workflows   string            `yaml:"workflows,omitempty"`
+	Flows       string            `yaml:"flows,omitempty"`
 }
 
 // Marshal returns the devstack.yaml that starts rs again, in the order
@@ -769,7 +779,12 @@ func Marshal(rs []Resolved) ([]byte, error) {
 	services := &yaml.Node{Kind: yaml.MappingNode}
 	for _, r := range rs {
 		d := r.Service.Defaults()
-		w := written{Replica: r.Replica, Host: r.Host, Models: r.Values.Models, MultiRegion: r.MultiRegion, ModelList: r.ModelList, Cache: r.Cache, Workflows: r.WorkflowsFolder}
+		w := written{Replica: r.Replica, Host: r.Host, Models: r.Values.Models, MultiRegion: r.MultiRegion, ModelList: r.ModelList, Cache: r.Cache}
+		if r.Service.Name == "activepieces" {
+			w.Flows = r.WorkflowsFolder
+		} else {
+			w.Workflows = r.WorkflowsFolder
+		}
 		if r.Queue {
 			w.Queue = true
 			if r.Workers != 1 {

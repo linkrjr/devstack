@@ -53,7 +53,9 @@ func jsonRequestOnce(ctx context.Context, hc *http.Client, base, host, bearer, m
 		return nil, 0, err
 	}
 	req.Host = host
-	req.Header.Set("Content-Type", "application/json")
+	if len(payload) > 0 { // Activepieces refuses an empty body that claims to be JSON
+		req.Header.Set("Content-Type", "application/json")
+	}
 	if bearer != "" {
 		req.Header.Set("Authorization", "Bearer "+bearer)
 	}

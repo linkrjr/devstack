@@ -28,6 +28,12 @@ type fakeActivepieces struct {
 	failing  string
 	unloaded int
 	pageSize int
+	// flows: the ones the project has, then what was created, imported into
+	// (by flow id) and deleted. importFailing names a flow whose import it refuses.
+	flows         []map[string]any
+	imported      map[string]map[string]any
+	deleted       []string
+	importFailing string
 }
 
 func (f *fakeActivepieces) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -85,8 +91,62 @@ func (f *fakeActivepieces) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.added = append(f.added, in)
 		_, _ = w.Write([]byte(`{"id":"c1"}`))
 	default:
-		http.NotFound(w, r)
+		if !f.serveFlows(w, r, in) {
+			http.NotFound(w, r)
+		}
 	}
+}
+
+// serveFlows answers the flow endpoints and reports whether the request was one.
+func (f *fakeActivepieces) serveFlows(w http.ResponseWriter, r *http.Request, in map[string]any) bool {
+	if r.URL.Path != "/api/v1/flows" && !strings.HasPrefix(r.URL.Path, "/api/v1/flows/") {
+		return false
+	}
+	if r.Header.Get("Authorization") != "Bearer t-in" {
+		http.Error(w, `{"code":"INVALID_BEARER_TOKEN","params":null}`, http.StatusUnauthorized)
+		return true
+	}
+	id := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, "/api/v1/flows"), "/")
+	switch {
+	case r.Method == http.MethodGet && id == "":
+		start, _ := strconv.Atoi(r.URL.Query().Get("cursor"))
+		end := len(f.flows)
+		if f.pageSize > 0 && start+f.pageSize < end {
+			end = start + f.pageSize
+		}
+		page := map[string]any{"data": f.flows[start:end], "next": nil, "previous": nil}
+		if end < len(f.flows) {
+			page["next"] = strconv.Itoa(end)
+		}
+		_ = json.NewEncoder(w).Encode(page)
+	case r.Method == http.MethodPost && id == "":
+		n := strconv.Itoa(len(f.flows) + 1)
+		f.flows = append(f.flows, map[string]any{"id": "flow" + n, "externalId": "ext" + n, "status": "DISABLED", "version": map[string]any{"displayName": in["displayName"]}})
+		_, _ = w.Write([]byte(`{"id":"flow` + n + `","externalId":"ext` + n + `"}`))
+	case r.Method == http.MethodPost:
+		req, _ := in["request"].(map[string]any)
+		if in["type"] != "IMPORT_FLOW" || req["displayName"] == f.importFailing {
+			http.Error(w, `{"statusCode":400,"code":"FST_ERR_VALIDATION","error":"Bad Request","message":"body/request/trigger Invalid input"}`, http.StatusBadRequest)
+			return true
+		}
+		if f.imported == nil {
+			f.imported = map[string]map[string]any{}
+		}
+		f.imported[id] = req
+		_, _ = w.Write([]byte(`{}`))
+	case r.Method == http.MethodDelete:
+		f.deleted = append(f.deleted, id)
+		for i, fl := range f.flows {
+			if fl["id"] == id {
+				f.flows = append(f.flows[:i], f.flows[i+1:]...)
+				break
+			}
+		}
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		return false
+	}
+	return true
 }
 
 func newFakeActivepieces(t *testing.T) (*fakeActivepieces, apAPI) {

@@ -123,14 +123,18 @@ func (c *apClient) do(ctx context.Context, method, path string, body any) ([]byt
 // else the body.
 func activepiecesMessage(body []byte) string {
 	var e struct {
-		Code   string
-		Params map[string]any
+		Code    string
+		Message string
+		Params  map[string]any
 	}
 	if json.Unmarshal(body, &e) == nil && e.Code != "" {
 		for _, k := range []string{"message", "error"} {
 			if s, ok := e.Params[k].(string); ok && s != "" {
 				return e.Code + ": " + s
 			}
+		}
+		if e.Message != "" { // the web framework's own errors, such as a body that fails validation
+			return e.Code + ": " + e.Message
 		}
 		return e.Code
 	}
