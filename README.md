@@ -603,3 +603,13 @@ go test -tags swarm -timeout 40m ./internal/cli
 ```
 
 The swarm tests boot real Lima VMs and are slow. They need `limactl` and `docker` on the PATH and fail if a `devstack-swarm` VM already exists. They delete the VMs, the `devstack-swarm` context and the recorded node counts when they end. `-tags integration` does not run them.
+
+### Documentation site
+
+The documentation site at https://linkrjr.github.io/devstack/ is built from this README: each `##` section except `Testing` becomes a page, so edit the README and never the generated pages. To preview it locally with [Bun](https://bun.sh):
+
+```sh
+cd site && bun install && bun run dev
+```
+
+Pushing a README or `site/` change to `main` republishes the site (`.github/workflows/pages.yml`). `bun run build` also fails on any README link to a missing anchor or file.
