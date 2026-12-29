@@ -44,9 +44,9 @@ func contains(rows []string, want string) bool {
 	return false
 }
 
-func TestN8NIsInTheAIAgentsGroupOfTheCatalog(t *testing.T) {
+func TestN8NAndActivepiecesAreInTheAIAgentsGroupOfTheCatalog(t *testing.T) {
 	for _, s := range catalog.All() {
-		if want := map[bool]string{true: "AI Agents"}[s.Name == "n8n"]; s.Group != want {
+		if want := map[bool]string{true: "AI Agents"}[s.Name == "n8n" || s.Name == "activepieces"]; s.Group != want {
 			t.Errorf("%s: group = %q, want %q", s.Name, s.Group, want)
 		}
 	}

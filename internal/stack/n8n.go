@@ -1,7 +1,6 @@
 package stack
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -32,22 +31,7 @@ type N8NCredential struct {
 func N8NCredentials(cs []Container, settings map[string]Settings, project string, hostOllama int) []N8NCredential {
 	var out []N8NCredential
 	for _, svc := range catalog.All() {
-		cred := svc.Defaults().Cred
-		for k, v := range settings[svc.Name].Credentials {
-			cred[k] = v
-		}
-		first := svc.Containers[0]
-		running := isRunning(cs, first.Name)
-		host, port := first.Name, 0
-		switch {
-		case len(first.Ports) > 0:
-			port = first.Ports[0].Container
-			if p, ok := svc.InternalPorts[first.Ports[0].Name]; ok {
-				port = p
-			}
-		case len(first.Routes) > 0:
-			port = first.Routes[0].Port
-		}
+		cred, host, port, running := serviceEndpoint(svc, cs, settings)
 		add := func(name, typ string, data map[string]any) { out = append(out, N8NCredential{name, typ, data}) }
 		switch svc.Name {
 		case "postgres":
@@ -125,6 +109,30 @@ func N8NCredentials(cs []Container, settings map[string]Settings, project string
 		}
 	}
 	return out
+}
+
+// serviceEndpoint is how a service that runs in cs is reached from another
+// container on the stack network: the credentials it was started with (the
+// recorded settings', else the catalog's defaults), its first container's
+// hostname, its first port (the network's own port where the service names one,
+// else the first route's) and whether that container runs.
+func serviceEndpoint(svc catalog.Service, cs []Container, settings map[string]Settings) (cred map[string]string, host string, port int, running bool) {
+	cred = svc.Defaults().Cred
+	for k, v := range settings[svc.Name].Credentials {
+		cred[k] = v
+	}
+	first := svc.Containers[0]
+	host = first.Name
+	switch {
+	case len(first.Ports) > 0:
+		port = first.Ports[0].Container
+		if p, ok := svc.InternalPorts[first.Ports[0].Name]; ok {
+			port = p
+		}
+	case len(first.Routes) > 0:
+		port = first.Routes[0].Port
+	}
+	return cred, host, port, isRunning(cs, first.Name)
 }
 
 // userinfoPart is s as it may appear in a URL's user or password.
@@ -228,58 +236,10 @@ func (c *n8nClient) credentials(ctx context.Context) (map[string]bool, error) {
 	return has, nil
 }
 
-// rateLimitDelay is how long to wait before asking again after n8n answered 429:
-// it allows 5 logins per owner per minute, so a few runs of `devstack up` in a
-// row make it refuse until the minute is over.
-var rateLimitDelay = 5 * time.Second
-
 // do sends a JSON request and returns the body of a 2xx answer; anything else
-// is an error carrying n8n's message. The proxy answers 404 or 5xx until it has
-// picked up n8n's route, so those are retried briefly, and n8n's 429 is waited
-// out.
+// is an error carrying n8n's message (see jsonRequest).
 func (c *n8nClient) do(ctx context.Context, method, path string, body any) ([]byte, int, error) {
-	var payload []byte
-	if body != nil {
-		payload, _ = json.Marshal(body)
-	}
-	var out []byte
-	var status int
-	var err error
-	for attempt := 0; ; attempt++ {
-		out, status, err = c.once(ctx, method, path, payload)
-		limited := status == http.StatusTooManyRequests
-		if err == nil || attempt == 15 || (!limited && status != http.StatusNotFound && status < 500 && status != 0) {
-			return out, status, err
-		}
-		delay := retryDelay
-		if limited {
-			delay = rateLimitDelay
-		}
-		select {
-		case <-ctx.Done():
-			return nil, 0, ctx.Err()
-		case <-time.After(delay):
-		}
-	}
-}
-
-func (c *n8nClient) once(ctx context.Context, method, path string, payload []byte) ([]byte, int, error) {
-	req, err := http.NewRequestWithContext(ctx, method, c.base+path, bytes.NewReader(payload))
-	if err != nil {
-		return nil, 0, err
-	}
-	req.Host = c.host
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer resp.Body.Close()
-	b, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode/100 != 2 {
-		return b, resp.StatusCode, fmt.Errorf("%s %s answered %s: %s", method, path, resp.Status, n8nMessage(b))
-	}
-	return b, resp.StatusCode, nil
+	return jsonRequest(ctx, c.http, c.base, c.host, "", method, path, body, n8nMessage)
 }
 
 // n8nMessage is the reason in an error answer: its message, else the body.

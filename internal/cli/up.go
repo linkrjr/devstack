@@ -153,6 +153,10 @@ func up(args []string, stdout io.Writer) error {
 	if err := syncN8N(ctx, dir, file, stdout); err != nil {
 		return err
 	}
+	// Then Activepieces gets its admin, whether or not this up started it.
+	if err := syncActivepieces(ctx, dir, file, stdout); err != nil {
+		return err
+	}
 	// A litellm or n8n that existed before this up is what it was created as; one
 	// this up creates is what the stack and file say.
 	var recorded map[string]stack.Settings
@@ -262,7 +266,7 @@ func setRouted(specs, stackSpecs []config.Resolved, recorded map[string]stack.Se
 	}
 }
 
-// createdServiceExists reports whether the project has a litellm or n8n
+// createdServiceExists reports whether the project has a litellm, n8n or activepieces
 // container, in any state: up starts them as they were created, not as the
 // stack and file say now.
 func createdServiceExists(ctx context.Context, dir string) (bool, error) {
@@ -273,7 +277,8 @@ func createdServiceExists(ctx context.Context, dir string) (bool, error) {
 	states := serviceStates(cs)
 	_, litellm := states["litellm"]
 	_, n8n := states["n8n"]
-	return litellm || n8n, nil
+	_, activepieces := states["activepieces"]
+	return litellm || n8n || activepieces, nil
 }
 
 // useRunningDatabases makes each database service that is in specs only

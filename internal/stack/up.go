@@ -342,6 +342,10 @@ func notHealthy(specs []config.Resolved, cs []Container, composeFinished bool, w
 		// The first start runs n8n's database migrations, slower still on postgres.
 		hint = ". n8n's first start runs its database migrations and can take a minute or more: try a longer `--timeout`"
 	}
+	if slices.ContainsFunc(names, func(n string) bool { return n == "activepieces" || strings.HasPrefix(n, "activepieces (") }) && strings.HasPrefix(why, "not healthy within") {
+		// The first start runs Activepieces' database migrations and loads its pieces.
+		hint = ". Activepieces' first start runs its database migrations and loads its pieces and can take a minute or more: try a longer `--timeout`"
+	}
 	return fmt.Errorf("%s: %s. Check `devstack logs <service>` and Docker's memory allocation (Docker Desktop, OrbStack or Colima settings)%s", strings.Join(names, ", "), why, hint)
 }
 

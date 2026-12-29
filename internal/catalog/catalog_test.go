@@ -16,7 +16,7 @@ func TestAllReturnsEveryV1ServiceInOrder(t *testing.T) {
 	for _, s := range All() {
 		got = append(got, s.Name)
 	}
-	want := []string{"floci", "postgres", "mysql", "mongodb", "redis", "rabbitmq", "mailpit", "elk", "vault", "kafka", "forgejo", "ollama", "keycloak", "openfga", "nocodb", "superset", "lgtm", "litellm", "n8n"}
+	want := []string{"floci", "postgres", "mysql", "mongodb", "redis", "rabbitmq", "mailpit", "elk", "vault", "kafka", "forgejo", "ollama", "keycloak", "openfga", "nocodb", "superset", "lgtm", "litellm", "n8n", "activepieces"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("service names = %v, want %v", got, want)
 	}

@@ -48,7 +48,7 @@ func syncN8N(ctx context.Context, dir string, file *config.File, progress io.Wri
 		return err
 	}
 	creds := stack.N8NCredentials(cs, recorded, stack.ProxyLabel(dir), hostOllama)
-	n8n, err := runningN8N(dir, file, recorded)
+	n8n, err := runningLoginService("n8n", dir, file, recorded)
 	if err != nil {
 		return err
 	}
@@ -67,15 +67,16 @@ func syncN8N(ctx context.Context, dir string, file *config.File, progress io.Wri
 	return nil
 }
 
-// runningN8N is the n8n of the project as it was created, exposed.
-func runningN8N(dir string, file *config.File, recorded map[string]stack.Settings) (config.Resolved, error) {
-	found, err := config.Resolve([]string{"n8n"}, file)
+// runningLoginService is the n8n or activepieces of the project as it was created
+// (its recorded login email), exposed.
+func runningLoginService(name, dir string, file *config.File, recorded map[string]stack.Settings) (config.Resolved, error) {
+	found, err := config.Resolve([]string{name}, file)
 	if err != nil {
 		return config.Resolved{}, err
 	}
-	n8n := found[0]
-	maps.Copy(n8n.Values.Cred, recorded["n8n"].Credentials)
-	exposed := []config.Resolved{n8n}
+	svc := found[0]
+	maps.Copy(svc.Values.Cred, recorded[name].Credentials)
+	exposed := []config.Resolved{svc}
 	if err := expose(exposed, dir); err != nil {
 		return config.Resolved{}, err
 	}

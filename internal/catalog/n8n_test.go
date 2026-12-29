@@ -160,9 +160,9 @@ func TestN8NQueueModeNeedsRedisAndAllowsOneToEightWorkers(t *testing.T) {
 	}
 }
 
-func TestOnlyN8NHasQueueMode(t *testing.T) {
+func TestOnlyN8NAndActivepiecesHaveQueueMode(t *testing.T) {
 	for _, s := range All() {
-		if (s.Queue != nil) != (s.Name == "n8n") {
+		if (s.Queue != nil) != (s.Name == "n8n" || s.Name == "activepieces") {
 			t.Errorf("%s: queue = %v", s.Name, s.Queue)
 		}
 	}
@@ -199,9 +199,9 @@ func TestN8NSendsItsEmailToMailpitsSMTPPortOnTheStackNetwork(t *testing.T) {
 	}
 }
 
-func TestOnlyN8NSendsMail(t *testing.T) {
+func TestOnlyN8NAndActivepiecesSendMail(t *testing.T) {
 	for _, s := range All() {
-		if (s.Mail != nil) != (s.Name == "n8n") {
+		if (s.Mail != nil) != (s.Name == "n8n" || s.Name == "activepieces") {
 			t.Errorf("%s: mail = %v", s.Name, s.Mail)
 		}
 	}

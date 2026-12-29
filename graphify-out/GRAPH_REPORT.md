@@ -1,35 +1,35 @@
-# Graph Report - infrastructure  (2026-12-27)
+# Graph Report - activepieces  (2026-12-29)
 
 ## Corpus Check
-- 172 files · ~174,760 words
+- 665 files · ~227,966 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 1 file(s) not represented in the graph (top: (none) 1)
+- Unclassified: 18 file(s) not represented in the graph (top: (none) 11, .example 5, .toml 1)
 
 ## Summary
-- 2364 nodes · 10235 edges · 81 communities (80 shown, 1 thin omitted)
-- Extraction: 82% EXTRACTED · 18% INFERRED · 0% AMBIGUOUS · INFERRED: 1889 edges (avg confidence: 0.85)
-- Token cost: 84,452 input · 21,113 output
+- 3581 nodes · 13302 edges · 534 communities (135 shown, 399 thin omitted)
+- Extraction: 81% EXTRACTED · 19% INFERRED · 0% AMBIGUOUS · INFERRED: 2517 edges (avg confidence: 0.85)
+- Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `3deef7f4`
+- Built from commit: `a5f95da2`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- inProjectWithContainers
+- healthy
 - Package Imports And Entry
 - config/config_test.go
-- HTTP And Ollama Host Tests
+- up
 - Config Compose Host Ollama Docs
 - Service Additions Intents
 - catalog_test.go
-- definition_test.go
+- spec
 - runChecklist
 - checkLima
 - hostOllama
 - devstack: Arcane on the local Swarm cluster
 - Floci And Hostnames
-- Options
+- Cluster
 - run
 - withFakeOllama
 - createCluster
@@ -40,26 +40,26 @@
 - arcane_repair_test.go
 - create_test.go
 - time.Duration
-- All
+- generate.ts
 - Module Root
-- startstop_test.go
-- withRecorded
+- integration
+- withContainers
 - Intent: `devstack swarm` command, Lima checks, status and delete
-- projectServices
+- up
 - context.Context
 - swarm_vm_test.go
 - devstack
-- .AgentIDs
-- Stack
+- node-ts/project/package.json
+- stack/up_test.go
 - testing.T
 - .Down
 - route_test.go
-- down
+- Detailed behaviour
 - Detailed behaviour
 - Intent: Local image build support in up
 - Values
 - label
-- env
+- api/package.json
 - serveSuperset
 - Intent: Arcane agents with automatic enrollment
 - Intent: Arcane manager on create, password and --no-arcane
@@ -72,55 +72,138 @@
 - Intent: Build superset from a local image with the MySQL driver
 - .Compose
 - Intent: Arcane route on the devstack proxy
-- .Down
-- stack/litellm_sync_test.go
+- TestLGTMStackServesGrafanaAndStoresOTLPTelemetry
+- signedInFake
 - io.Writer
 - litellmWith
-- catalog.go
+- Service
 - Intent: Keycloak, OpenFGA and NocoDB services with a database choice
 - Marshal
 - .validate
-- up
-- checklist_group_test.go
-- Container
+- decoy/project/package.json
+- worker/package.json
+- All
 - devstack: n8n workflow automation service
-- n8nClient
+- n8nAPI
 - devstack: LiteLLM AI gateway service
 - supersetConnections
 - N8NCredentials
-- File
-- cachingLiteLLM
+- cache.ts
+- tasks.py
 - .addConnections
 - Intent: `devstack swarm create` builds a new cluster
 - Intent: `swarm create` on an existing cluster
 - Intent: lgtm integration tests
-- inHostOllamaProject
+- apAPI
 - runReaderEntrypoint
-- CheckModelList
+- liteLLMRoutes
+- spring
+- test
+- devstack: Activepieces workflow automation service
+- runMySQLReaderEntrypoint
+- ActivepiecesConnections
+- simLima
+- db
+- monorepo/project/package.json
+- steps
+- datasource
+- go/project/main.go
+- n8nSpec
+- busy
+- devstack command shortcuts and help
+- devstack-init: set up a project's local services from its code
+- api/src/index.ts
+- Answer key: go
+- Detection signals
+- devstack/SKILL.md
+- approval-decoy-baseline/case.yaml
+- approval-decoy/case.yaml
+- approval-go-baseline/case.yaml
+- approval-go/case.yaml
+- approval-monorepo-baseline/case.yaml
+- approval-monorepo/case.yaml
+- approval-node-ts-baseline/case.yaml
+- approval-node-ts/case.yaml
+- approval-nothing-baseline/case.yaml
+- approval-nothing/case.yaml
+- approval-python-baseline/case.yaml
+- approval-python/case.yaml
+- approval-spring-baseline/case.yaml
+- approval-spring/case.yaml
+- e2e-decoy-baseline/case.yaml
+- e2e-decoy/case.yaml
+- e2e-node-ts-baseline/case.yaml
+- e2e-node-ts/case.yaml
+- Answer key: decoy
+- Answer key: node-ts
+- Answer key: python
+- Answer key: spring
+- devstack-init/SKILL.md
+- LiteLLM
+- analytics.ts
+- Answer key: monorepo
+- startMySQLReplica
+- liteLLMAPI
+- exposedOllama
+- Docker Swarm on Lima
+- clickhouse
+- Manual steps
+- OrdersApplication.java
+- logger/package.json
+- turbo.json
+- Answer key: nothing
+- TestResolveAcceptsAnActivepiecesPasswordOfEightToSixtyFourCharsWithEveryKindOfCharacter
+- Project config: `devstack.yaml`
+- Install
+- Services
+- .swarmNodeNames
+- approval-decoy-baseline/scaffold.sh
+- approval-decoy/scaffold.sh
+- approval-go-baseline/scaffold.sh
+- approval-go/scaffold.sh
+- approval-monorepo-baseline/scaffold.sh
+- approval-monorepo/scaffold.sh
+- approval-node-ts-baseline/scaffold.sh
+- approval-node-ts/scaffold.sh
+- approval-nothing-baseline/scaffold.sh
+- approval-nothing/scaffold.sh
+- approval-python-baseline/scaffold.sh
+- approval-python/scaffold.sh
+- approval-spring-baseline/scaffold.sh
+- approval-spring/scaffold.sh
+- e2e-decoy-baseline/scaffold.sh
+- e2e-decoy/scaffold.sh
+- e2e-node-ts-baseline/scaffold.sh
+- e2e-node-ts/scaffold.sh
+- project/README.md
+- com.example:orders-service
+- example.com/eventsink
+- example.com/wordcount
+- ledger
 
 ## God Nodes (most connected - your core abstractions)
-1. `run()` - 270 edges
-2. `inProjectWithContainers()` - 136 edges
-3. `spec()` - 109 edges
-4. `Resolve()` - 104 edges
-5. `createCluster()` - 93 edges
-6. `newSim()` - 91 edges
-7. `byName()` - 89 edges
-8. `inProject()` - 83 edges
-9. `Resolved` - 77 edges
-10. `definition()` - 72 edges
+1. `run()` - 308 edges
+2. `healthy()` - 175 edges
+3. `inProjectWithContainers()` - 148 edges
+4. `spec()` - 125 edges
+5. `Resolve()` - 120 edges
+6. `Resolved` - 118 edges
+7. `byName()` - 100 edges
+8. `inProject()` - 100 edges
+9. `createCluster()` - 93 edges
+10. `newSim()` - 91 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Affected users and systems` --references--> `status()`  [INFERRED]
-  intent/2026-11-12-swarm-command-status-delete.md → internal/cli/inspect.go
-- `list` --references--> `grafana`  [INFERRED]
-  docs/specs/grafana-lgtm.md → internal/stack/lgtm_integration_test.go
 - `Business rules` --references--> `grafana`  [INFERRED]
   docs/specs/grafana-lgtm.md → internal/stack/lgtm_integration_test.go
-- `Affected users and systems` --references--> `down()`  [INFERRED]
-  intent/2026-11-16-arcane-proxy-route.md → internal/cli/down.go
-- `Proposed outcome` --references--> `status()`  [INFERRED]
-  intent/2026-11-12-swarm-command-status-delete.md → internal/cli/inspect.go
+- `list` --references--> `grafana`  [INFERRED]
+  docs/specs/grafana-lgtm.md → internal/stack/lgtm_integration_test.go
+- `Constraints` --references--> `grafana`  [INFERRED]
+  intent/2026-11-20-lgtm-catalog-service.md → internal/stack/lgtm_integration_test.go
+- `Services` --references--> `grafana`  [INFERRED]
+  skills/devstack/devstack-readme.md → internal/stack/lgtm_integration_test.go
+- `Acceptance criteria` --references--> `grafana`  [INFERRED]
+  docs/specs/grafana-lgtm.md → internal/stack/lgtm_integration_test.go
 
 ## Import Cycles
 - None detected.
@@ -133,159 +216,159 @@
 - **Ollama model management** — intent_2026_11_02_add_ollama_service_and_models_key_models_config_key, intent_2026_11_02_pull_ollama_models_during_up_model_pull_during_up, intent_2026_11_03_ollama_ls_and_pull_ollama_command, intent_2026_11_03_ollama_ls_and_pull_ollama_go_client [INFERRED 0.85]
 - **Hostname routing through shared Traefik proxy** — readme_devstack_proxy, docs_specs_floci_clouds_and_proxy_traefik_proxy, docs_specs_floci_clouds_and_proxy_localhost_hostnames, readme_project_compose, readme_global_config [INFERRED 0.85]
 
-## Communities (81 total, 1 thin omitted)
+## Communities (534 total, 399 thin omitted)
 
-### Community 0 - "inProjectWithContainers"
-Cohesion: 0.09
-Nodes (64): TestConfigCreateLeavesOutHostOllamaWhenItDoesNotAnswer(), TestConfigCreatePrefersARunningOllamaContainerOverHostTrue(), TestConfigCreateSetsHostTrueAndListsTheHostModelsWhenTheFileSetsItAndTheHostOllamaAnswers(), healthy(), inProjectWithContainers(), TestEnvAddsTheReaderURLWhenTheProjectRunsAReader(), TestEnvPrintsKeyValueLinesOfEachRunningService(), TestEnvPrintsNothingAndSucceedsWhenNothingIsRunning() (+56 more)
+### Community 0 - "healthy"
+Cohesion: 0.06
+Nodes (114): TestConfigCreateKeepsActivepiecesFlowsFolderAndPasswordFromTheExistingFile(), TestConfigCreateWritesActivepiecesDatabaseQueueAndWorkersAndCredentialsOnlyWhereTheyDiffer(), TestConfigCreateWritesNoWorkersForTheDefaultOfOneAndNothingForAPlainActivepieces(), TestConfigCreateWritesTheFlowsFolderActivepiecesWasStartedWith(), TestConfigCreateWritesTheVersionWhenItDiffers(), TestConfigCreateNotesThatActivepiecesOverriddenAdminPasswordIsNotRecorded(), TestEnvPrintsAConfiguredActivepiecesAdmin(), TestStatusListsActivepiecesWorkersWithTheirStateAndTheQueueMode() (+106 more)
 
 ### Community 1 - "Package Imports And Entry"
-Cohesion: 0.18
-Nodes (12): command, TestMain(), arcaneRouteDefinition(), TestArcaneRouteDefinitionServesTheArcaneHostnameFromTheHostPort(), TestMain(), newPassword(), pick(), composeDependency (+4 more)
+Cohesion: 0.21
+Nodes (17): command, TestMain(), resolveFile(), TestResolveKeepsTheCloudButRunsOneRegionForFlociNamedOnTheCommandLine(), TestResolveRejectsBadFlociSettings(), TestResolveRejectsTheRemovedHTTPPortKeys(), TestResolveRunsFlociForAWSInOneRegionByDefault(), TestResolveRunsFlociForTheConfiguredCloudInTwoRegions() (+9 more)
 
 ### Community 2 - "config/config_test.go"
-Cohesion: 0.10
-Nodes (46): TestConfigCreateWritesTheModelListEntriesAndNeverAKeyValue(), TestStatusAndEnvNeverShowTheKeyValueAndStatusListsTheModelListNames(), TestStatusShowsNoModelsForAHostOllamaThatDoesNotAnswer(), TestStatusShowsTheModelsLiteLLMRoutesWhenOllamaRuns(), TestStatusShowsTheModelsOfAHostOllamaThatAnswers(), TestEnvPrintsAConfiguredN8NOwner(), Load(), TestLoadFailsWhenTheFileIsUnreadable() (+38 more)
+Cohesion: 0.15
+Nodes (37): Load(), TestLoadFailsWhenTheFileIsUnreadable(), TestLoadRejectsAFileWithMoreThanOneYAMLDocument(), TestLoadRejectsInvalidFilesNamingTheFile(), TestLoadReturnsNilWhenThereIsNoConfigFile(), TestLoadTreatsAnEmptyFileAsNoServices(), TestMarshalWritesN8NsQueueWorkersAndWorkflowsAndResolvesBackToTheSameSettings(), TestResolveAcceptsAForgejoPasswordOfExactlyTheMinimumLength() (+29 more)
 
-### Community 3 - "HTTP And Ollama Host Tests"
-Cohesion: 0.09
-Nodes (69): TestUpFailsBeforeStartingAnythingNamingRedisWhenCacheHasNoRedis(), TestUpFailsBeforeStartingAnythingNamingRedisAndQueueWhenQueueModeHasNoRedis(), exposedOllama(), tagsJSON(), TestHostModelsListsTheModelsOfTheHostOllama(), TestModelsIsEmptyWhenTheServerHasNoModels(), TestModelsListsNameSizeAndModifiedLikeOllamaListThroughTheProxy(), TestPullModelsPullsOnlyTheRequestedModelsIntoTheSpecsOllama() (+61 more)
+### Community 3 - "up"
+Cohesion: 0.11
+Nodes (38): TestUpFailsBeforeStartingAnythingNamingRedisAndQueueWhenActivepiecesQueueModeHasNoRedis(), TestUpAcceptsCacheWhenRedisIsBeingStartedOrAlreadyRunning(), TestUpDoesNotRequireRedisWithoutCache(), TestUpFailsBeforeStartingAnythingNamingRedisWhenCacheHasNoRedis(), TestUpFailsForCacheWhenRedisExistsButIsStopped(), TestUpStillFailsNamingRedisForCacheWhenLiteLLMAlreadyExistsAndRedisIsNotInTheStack(), TestUpDoesNotSuggestALongerTimeoutForOtherServices(), TestUpDoesNotNoteNoModelsWhenAnAlreadyRunningOllamaIsRouted() (+30 more)
 
 ### Community 4 - "Config Compose Host Ollama Docs"
-Cohesion: 0.06
-Nodes (67): Checklist sub-option rows, config create, Host Ollama mode, Host API and in-container reachability checks, Kafka second in-network listener, ollama ls / ollama pull, project compose, Spec: config create, checklist sub-options, project compose, host Ollama (+59 more)
+Cohesion: 0.05
+Nodes (69): Checklist sub-option rows, config create, Host Ollama mode, Host API and in-container reachability checks, Kafka second in-network listener, ollama ls / ollama pull, project compose, Spec: config create, checklist sub-options, project compose, host Ollama (+61 more)
 
 ### Community 5 - "Service Additions Intents"
-Cohesion: 0.07
-Nodes (48): Intent: Add mongodb catalog service, mongodb catalog service, MONGODB_URL env key, docs/specs/more-services.md, Intent: Add mysql catalog service (single node), mysql catalog service, MYSQL_URL env key, Intent: Add ollama catalog service and models config key (+40 more)
+Cohesion: 0.06
+Nodes (53): Intent: Add mongodb catalog service, mongodb catalog service, MONGODB_URL env key, docs/specs/more-services.md, Intent: Add mysql catalog service (single node), mysql catalog service, MYSQL_URL env key, Intent: Add ollama catalog service and models config key (+45 more)
 
 ### Community 6 - "catalog_test.go"
-Cohesion: 0.06
-Nodes (83): Render(), byName(), containerByName(), containerEnv(), exposed(), logstashEnv(), TestActiveContainersAreAWriterAndAReaderWhenReplicating(), TestActiveContainersAreTheSingleNodeOnesWhenNotReplicating() (+75 more)
+Cohesion: 0.05
+Nodes (98): TestActivepiecesEnvAndConnectionDetails(), TestActivepiecesHasAnAdminLoginWithDefaults(), TestActivepiecesIsServedOnlyThroughTheProxyAtItsOwnHostname(), TestActivepiecesKeepsItsDataInAVolume(), TestActivepiecesKeepsItsDataInPGliteOrThePostgresDatabaseNamedActivepieces(), TestActivepiecesQueueModeUsesRedisAndAllowsOneToEightWorkers(), TestActivepiecesSendsItsEmailToMailpitsSMTPPortOnTheStackNetwork(), TestEveryActivepiecesContainerIncludesTheWorkersTheServiceCanRun() (+90 more)
 
-### Community 7 - "definition_test.go"
+### Community 7 - "spec"
 Cohesion: 0.06
-Nodes (80): definition(), replicating(), spec(), TestDefinitionAddsAReaderWithItsOwnVolumeAndPortWhenReplicating(), TestDefinitionAdvertisesKafkaToTheHostAndToTheStackNetwork(), TestDefinitionContainsOnlyTheRequestedServices(), TestDefinitionCreatesOneComposeServiceForEveryContainerOfAService(), TestDefinitionCreatesTheSupersetAdminFromTheCredentials() (+72 more)
+Nodes (85): activepiecesSpec(), queuedActivepieces(), TestDefinitionGivesActivepiecesFixedSecretsThatDoNotChangeBetweenRuns(), TestDefinitionGivesActivepiecesNoWorkersOutsideQueueMode(), TestDefinitionKeepsTheMailSettingOfAnActivepiecesAlreadyCreatedWithIt(), TestDefinitionNeverPutsTheActivepiecesPasswordInTheContainerEnvironmentOrLabels(), TestDefinitionPointsActivepiecesAtTheActivepiecesDatabaseOnPostgresAfterCreatingIt(), TestDefinitionRunsActivepiecesBehindTheProxyWithNoHostPort() (+77 more)
 
 ### Community 8 - "runChecklist"
-Cohesion: 0.08
-Nodes (44): keyReader, row, subOption, cloudKey(), databaseKey(), fit(), TestGroupRowsNeverWrapOnNarrowTerminals(), indent() (+36 more)
+Cohesion: 0.06
+Nodes (66): keyReader, row, subOption, aiAgentSvcs(), TestActivepiecesHasNoRowsForWorkersOrFlows(), TestCheckingActivepiecesShowsItsDatabaseChoiceAndQueueModeRightUnderIt(), TestPickingPostgreSQLForActivepiecesChecksPostgres(), TestTheAIAgentsGroupHoldsN8NThenActivepieces() (+58 more)
 
 ### Community 9 - "checkLima"
-Cohesion: 0.22
-Nodes (11): realSwarm(), CheckLima(), checkLima(), execRunner(), execStdinRunner(), New(), TestCheckLimaFailsWithInstallHintWhenLimactlIsMissing(), TestCheckLimaFailsWithUpgradeHintWhenLimaIsOlderThanOne() (+3 more)
+Cohesion: 0.20
+Nodes (12): parseCreateFlags(), parseStartFlags(), realSwarm(), swarmCommand(), CheckLima(), checkLima(), execRunner(), execStdinRunner() (+4 more)
 
 ### Community 10 - "hostOllama"
-Cohesion: 0.09
-Nodes (21): expose(), realListModels(), lastLine(), Model, hostOllama(), HostOllamaReachable(), humanAge(), humanBytes() (+13 more)
+Cohesion: 0.14
+Nodes (14): realListModels(), hostOllama(), HostOllamaReachable(), humanAge(), humanBytes(), HostModels(), pullFailed(), TestOllamaAPIHasReportsWhetherTheModelIsDownloaded() (+6 more)
 
 ### Community 11 - "devstack: Arcane on the local Swarm cluster"
-Cohesion: 0.25
-Nodes (7): Access and permissions, Business rules, Detailed behaviour, devstack: Arcane on the local Swarm cluster, Problem, Scope, User stories
+Cohesion: 0.22
+Nodes (8): Acceptance criteria, Access and permissions, Business rules, Detailed behaviour, devstack: Arcane on the local Swarm cluster, Problem, Scope, User stories
 
 ### Community 12 - "Floci And Hostnames"
-Cohesion: 0.14
-Nodes (18): CloudByName(), Clouds(), Floci(), flociDash(), flociUI(), RegionEnvKey(), routeAddr(), routeURL() (+10 more)
-
-### Community 13 - "Options"
 Cohesion: 0.11
-Nodes (15): nodesOf(), arcaneChoice(), Cluster, plural(), Cluster, vmsByName(), formatMemory(), Cluster (+7 more)
+Nodes (23): TestFlociWritesItsStateToDiskInsteadOfMemory(), CloudByName(), Clouds(), Floci(), flociDash(), flociUI(), RegionEnvKey(), routeAddr() (+15 more)
+
+### Community 13 - "Cluster"
+Cohesion: 0.11
+Nodes (12): parseSize(), arcaneChoice(), plural(), vmsByName(), formatMemory(), arcaneView, Cluster, node (+4 more)
 
 ### Community 14 - "run"
-Cohesion: 0.05
-Nodes (100): startCall, run(), TestHelpFlagsPrintUsageToStdoutAndExitZero(), TestListNotesThatTheMySQLReaderPortIsUsedOnlyWithReplication(), TestListNotesThatTheReaderPortIsUsedOnlyWithReplication(), TestListShowsSupersetWithNoHostPorts(), TestNoArgumentsPrintsUsageAndExitsZero(), TestUnknownCommandFailsNamingItAndShowingUsage() (+92 more)
+Cohesion: 0.06
+Nodes (76): startCall, TestUpFromTheChecklistWithoutTheDatabaseTickedStartsActivepiecesOnPGlite(), TestUpFromTheChecklistWithQueueModeTickedStartsActivepiecesInQueueModeWithOneWorker(), activepiecesOf(), TestUpSaysActivepiecesEmailsGoToMailpitWhenMailpitIsBeingStartedOrAlreadyRuns(), TestUpSendsNoActivepiecesEmailWhenMailpitIsAbsent(), run(), TestUpStartsFlociForTheCloudAndRegionsPickedInTheChecklist() (+68 more)
 
 ### Community 15 - "withFakeOllama"
-Cohesion: 0.12
-Nodes (27): litellmOn(), pullAndLs(), TestOllamaLsNeverSyncs(), TestOllamaPullAndLsPrintExactlyWhatTheyDidWhenLiteLLMIsNotRunningOrHasNoDatabase(), TestOllamaPullDoesNotSyncWhenAPullFails(), TestOllamaPullFailsWithTheSyncErrorAfterThePullsSucceeded(), TestOllamaPullSyncsTheModelsAfterAllPullsSucceed(), TestUpDoesNotSyncWhenLiteLLMIsNotRunningOrHasNoDatabase() (+19 more)
+Cohesion: 0.11
+Nodes (28): litellmOn(), pullAndLs(), TestOllamaLsNeverSyncs(), TestOllamaPullAndLsPrintExactlyWhatTheyDidWhenLiteLLMIsNotRunningOrHasNoDatabase(), TestOllamaPullDoesNotSyncWhenAPullFails(), TestOllamaPullFailsWithTheSyncErrorAfterThePullsSucceeded(), TestOllamaPullSyncsTheModelsAfterAllPullsSucceed(), TestUpDoesNotSyncWhenLiteLLMIsNotRunningOrHasNoDatabase() (+20 more)
 
 ### Community 16 - "createCluster"
-Cohesion: 0.10
-Nodes (62): simLima, TestCreateAsksArcaneForOneEnrollmentTokenPerOtherNodeUsingTheSavedAPIKey(), TestCreateBindsAgainUntilArcaneHasBoundEverySwarmNode(), TestCreateBindsTheAgentsToTheirSwarmNodesOnceEveryAgentIsConnected(), TestCreateEndsTheAgentWaitWithTheLastArcaneErrorWhenTheAgentListFailsForTheWholeWait(), TestCreateFailsNamingEveryNodeWhoseAgentNeverConnects(), TestCreateFailsNamingTheFirstManagerWhenTheAgentsCannotBeBoundToTheirNodes(), TestCreateFailsNamingTheNodeAndThePullWhenTheAgentImageCannotBePulled() (+54 more)
+Cohesion: 0.07
+Nodes (88): TestCreateAsksArcaneForOneEnrollmentTokenPerOtherNodeUsingTheSavedAPIKey(), TestCreateBindsAgainUntilArcaneHasBoundEverySwarmNode(), TestCreateBindsTheAgentsToTheirSwarmNodesOnceEveryAgentIsConnected(), TestCreateEndsTheAgentWaitWithTheLastArcaneErrorWhenTheAgentListFailsForTheWholeWait(), TestCreateFailsNamingEveryNodeWhoseAgentNeverConnects(), TestCreateFailsNamingTheFirstManagerWhenTheAgentsCannotBeBoundToTheirNodes(), TestCreateFailsNamingTheNodeAndThePullWhenTheAgentImageCannotBePulled(), TestCreateFailsNamingTheNodeAndTheStartWhenTheAgentCannotBeStarted() (+80 more)
 
 ### Community 17 - "Resolved"
-Cohesion: 0.08
-Nodes (35): notRunning, syncCall, Resolved, reachableOllama(), syncLiteLLM(), ollamaLs(), ollamaPull(), ollamaTarget() (+27 more)
+Cohesion: 0.06
+Nodes (41): apImport, apSync, n8nImport, syncCall, Resolved, newActivepiecesAPI(), TestNotHealthyNamesAnUnhealthyActivepiecesWorker(), arcaneRouteDefinition() (+33 more)
 
 ### Community 18 - "status_arcane_test.go"
 Cohesion: 0.11
-Nodes (48): arcaneCell(), arcaneCluster(), arcaneStatus(), statusOf(), TestStatusAddsAnArcaneColumnWhenTheClusterHasArcane(), TestStatusAddsNoNoteWhenTheAgentListIsRead(), TestStatusAsksArcaneForTheAgentsWithTheSavedAPIKey(), TestStatusAsksNoAgentListOfAClusterWithoutAgentNodes() (+40 more)
+Nodes (49): arcaneCell(), arcaneCluster(), arcaneStatus(), statusOf(), TestStatusAddsAnArcaneColumnWhenTheClusterHasArcane(), TestStatusAddsNoNoteWhenTheAgentListIsRead(), TestStatusAsksArcaneForTheAgentsWithTheSavedAPIKey(), TestStatusAsksNoAgentListOfAClusterWithoutAgentNodes() (+41 more)
 
 ### Community 19 - "Intent: `devstack swarm start` and `swarm stop`"
 Cohesion: 0.25
 Nodes (7): Affected users and systems, Constraints, Intent: `devstack swarm start` and `swarm stop`, Open questions, Out of scope, Problem, Proposed outcome
 
 ### Community 20 - "arcane_start_test.go"
-Cohesion: 0.16
-Nodes (33): agentStates(), startWith(), stoppedArcaneCluster(), stuckAgents(), TestStartAddsTheArcaneRoute(), TestStartAddsTheRouteEvenWhenArcaneDoesNotAnswer(), TestStartAddsTheRouteOnTheRecordedLocalContextWhileTheSwarmContextIsCurrent(), TestStartBindsTheSwarmNodesAgainAfterEnrollingAnAgentAgain() (+25 more)
+Cohesion: 0.10
+Nodes (50): agentStates(), startWith(), stoppedArcaneCluster(), stuckAgents(), TestStartAddsTheArcaneRoute(), TestStartAddsTheRouteEvenWhenArcaneDoesNotAnswer(), TestStartAddsTheRouteOnTheRecordedLocalContextWhileTheSwarmContextIsCurrent(), TestStartBindsTheSwarmNodesAgainAfterEnrollingAnAgentAgain() (+42 more)
 
 ### Community 21 - "arcane_repair_test.go"
-Cohesion: 0.10
+Cohesion: 0.11
 Nodes (45): finishedArcaneCluster(), rerun(), rerunErr(), TestCreateRerunAfterRepairingANodeAddsTheRoute(), TestCreateRerunBindsTheNodesAgainAfterEnrollingTheRecreatedNodesAgent(), TestCreateRerunDeletesEveryStaleAgentEntryOfANodeWhoseAgentContainerIsGone(), TestCreateRerunDeletesTheStaleAgentEntriesBeforeEnrollingTheNodesAgentAgain(), TestCreateRerunDoesNotEnrollARunningAgentAgainWhileItIsConnected() (+37 more)
 
 ### Community 22 - "create_test.go"
-Cohesion: 0.09
-Nodes (49): TestCreateRerunOnAClusterWithNoArcaneRunsNoArcaneStep(), noArcane(), Options, parseSize(), template(), defaults(), defaults3(), simLima (+41 more)
+Cohesion: 0.13
+Nodes (31): TestCreateRerunOnAClusterWithNoArcaneRunsNoArcaneStep(), noArcane(), template(), defaults3(), healthyCluster(), TestCreateFailsNamingTheNodeWhenItsStaleEntryCannotBeRemoved(), TestCreateFailsNamingTheStaleManagerWhenItCannotBeDemoted(), TestCreateFailsSuggestingDeleteWhenNoManagerSurvives() (+23 more)
 
 ### Community 23 - "time.Duration"
-Cohesion: 0.14
-Nodes (12): Cluster, arcaneError(), Cluster, newArcaneLogin(), randomHex(), Cluster, startAdvice(), startError() (+4 more)
+Cohesion: 0.17
+Nodes (11): arcaneError(), newArcaneLogin(), newPassword(), pick(), randomHex(), startAdvice(), startError(), nodesOf() (+3 more)
 
-### Community 24 - "All"
-Cohesion: 0.10
-Nodes (23): All(), TestAllReturnsEveryV1ServiceInOrder(), TestDefaultHostPortsDoNotCollideAcrossServices(), TestEveryServiceHasTheDataLaterCommandsNeed(), TestOnlyLiteLLMCanCacheResponsesAndItDoesSoInRedis(), TestOnlyLiteLLMSendsTracesAndItSendsThemToLGTM(), TestOnlyOllamaDeclaresDefaultModels(), TestPortNamesAreUniquePerService() (+15 more)
-
-### Community 26 - "startstop_test.go"
-Cohesion: 0.19
-Nodes (18): allStopped(), clusterWith(), TestStartErrorNamesTheNodeAndTheLimactlMessage(), TestStartFailsNamingNodesNotReadyWithinTheTimeoutAndLeavesVMsRunning(), TestStartFailsSuggestingCreateWhenNoVMExists(), TestStartOnARunningClusterPrintsTheStatusAndStartsNothing(), TestStartPrintsTheStatusTableWhenEveryNodeIsReady(), TestStartSkipsVMsThatAreAlreadyRunning() (+10 more)
-
-### Community 27 - "withRecorded"
+### Community 24 - "generate.ts"
 Cohesion: 0.07
-Nodes (51): n8nImport, n8nSync, readConfig(), TestConfigCreateFailsAndWritesNoFileWhenNoServiceHasAContainer(), TestConfigCreateFailsNamingTheFileAndLeavesItUnchangedWhenItExists(), TestConfigCreateKeepsTheConfiguredModelsWithoutListingThemWhenOllamaIsNotRunningYet(), TestConfigCreateListsTheModelsCurrentlyInOllama(), TestConfigCreateListsTheRecordedSettingsThatDifferFromTheDefaults() (+43 more)
+Nodes (44): args, cases, casesDir, changedFiles(), grade(), Grader, Json, judge() (+36 more)
+
+### Community 26 - "integration"
+Cohesion: 0.06
+Nodes (34): concurrency, cancel-in-progress, group, integration, default, description, if, name (+26 more)
+
+### Community 27 - "withContainers"
+Cohesion: 0.14
+Nodes (33): projectWithFlows(), TestUpAddsActivepiecesConnectionsEvenWhenThatUpDidNotStartActivepieces(), TestUpAddsActivepiecesConnectionsForTheRunningServicesWhenActivepiecesRuns(), TestUpAddsNoActivepiecesConnectionsWhenActivepiecesIsNotRunning(), TestUpCreatesTheActivepiecesAdminWithTheLoginTheContainerWasCreatedWith(), TestUpExitsWithAnErrorPerFlowFileThatCannotBeImported(), TestUpExitsWithAnErrorWhenAnActivepiecesConnectionCannotBeAdded(), TestUpExitsWithAnErrorWhenTheActivepiecesAdminCannotBeCreated() (+25 more)
 
 ### Community 28 - "Intent: `devstack swarm` command, Lima checks, status and delete"
-Cohesion: 0.33
-Nodes (5): Affected users and systems, Intent: `devstack swarm` command, Lima checks, status and delete, Open questions, Out of scope, Problem
+Cohesion: 0.25
+Nodes (7): Affected users and systems, Constraints, Intent: `devstack swarm` command, Lima checks, status and delete, Open questions, Out of scope, Problem, Proposed outcome
 
-### Community 29 - "projectServices"
-Cohesion: 0.20
-Nodes (14): configCommand(), configCreate(), hostState(), needsRecordedSettings(), noContainersOr(), projectServices(), useRecordedDatabase(), useRecordedFloci() (+6 more)
+### Community 29 - "up"
+Cohesion: 0.09
+Nodes (39): File, IsFlociContainer(), TestIsFlociContainer(), syncActivepieces(), expose(), configCommand(), configCreate(), TestEnvLineQuotesValuesWithSemicolons() (+31 more)
 
 ### Community 30 - "context.Context"
-Cohesion: 0.10
-Nodes (9): liteLLMMessage(), httpProbe(), Cluster, Cluster, liteLLMAPI, ArcaneAPI, delayedArcane, fakeRoute (+1 more)
+Cohesion: 0.09
+Nodes (20): realAddActivepiecesConnections(), realEnsureActivepiecesAdmin(), realImportActivepiecesFlows(), realSettings(), realDown(), listContainers(), streamLogs(), realSyncLiteLLMModels() (+12 more)
 
 ### Community 31 - "swarm_vm_test.go"
-Cohesion: 0.12
-Nodes (40): swarmInfo, Global, deleteSwarm(), dropSharedSwarm(), requireNoSwarm(), sharedSwarm(), testSwarmCreateDefaultBuildsAWorkingThreeNodeCluster(), testSwarmCreateEnrollsAnAgentOnEveryOtherNodeAndArcaneListsEveryNodeAndItsContainers() (+32 more)
+Cohesion: 0.06
+Nodes (68): swarmInfo, Global, deleteSwarm(), dropSharedSwarm(), requireNoSwarm(), sharedSwarm(), testSwarmCreateDefaultBuildsAWorkingThreeNodeCluster(), testSwarmCreateEnrollsAnAgentOnEveryOtherNodeAndArcaneListsEveryNodeAndItsContainers() (+60 more)
 
 ### Community 32 - "devstack"
-Cohesion: 0.04
-Nodes (43): Cache and traces, Changing config, Changing LiteLLM's settings, Choosing services for `up`, Claude Code skill, Cloud emulator: floci, Cloud models: `model_list`, Commands (+35 more)
+Cohesion: 0.11
+Nodes (18): Activepieces, Choosing services for `up`, Cloud emulator: floci, Commands, Data and isolation, devstack, `env` output, Listing and pulling models (+10 more)
 
-### Community 33 - ".AgentIDs"
-Cohesion: 0.12
-Nodes (11): TestHTTPArcaneBindsTheSwarmNodesToTheirAgentsWithAnEmptyBody(), TestHTTPArcaneCreatesAnEnrollmentTokenNamedAfterTheNodeWithTheAPIKey(), TestHTTPArcaneDeletesAnAgentEntryByID(), TestHTTPArcaneFailsWithTheStatusWhenAnAgentEntryCannotBeDeleted(), TestHTTPArcaneFailsWithTheStatusWhenTheTokenRequestIsRefused(), TestHTTPArcaneListsAgentsByNameWithTheirConnectedFlag(), TestHTTPArcaneListsTheIDsOfTheAgentEntriesNamedAfterANode(), TestHTTPArcaneNeverListsTheLocalEnvironmentAsAnAgentEntry() (+3 more)
-
-### Community 34 - "Stack"
+### Community 33 - "node-ts/project/package.json"
 Cohesion: 0.08
-Nodes (32): AddArcaneRoute(), ArcaneRouteExists(), local(), localDocker(), pinned(), RemoveArcaneRoute(), composeDown(), composeUp() (+24 more)
+Nodes (34): @aws-sdk/client-s3, prisma, @prisma/client, @types/express, dependencies, @aws-sdk/client-s3@^3.600.0, dotenv@^16.4.5, express@^4.19.2 (+26 more)
+
+### Community 34 - "stack/up_test.go"
+Cohesion: 0.18
+Nodes (27): serveOllama(), composeCalls(), execCalls(), hostOllamaSpec(), ollamaWithModels(), reachCheck(), TestUpFailsBeforeStartingAnythingWhenAPortIsInUse(), TestUpFailsNamingTheModelAndReasonWhenAPullFailsAndStopsPullingTheRest() (+19 more)
 
 ### Community 35 - "testing.T"
-Cohesion: 0.04
-Nodes (84): replicationPassword(), runMySQLReaderEntrypoint(), TestFlociWritesItsStateToDiskInsteadOfMemory(), TestMySQLReaderCopiesTheWritersDataBeforeReplicatingWhenNotYetConfigured(), TestMySQLReaderCopyDoesNotExpandGlobsInADatabaseName(), TestMySQLReaderCopyDoesNotReadADatabaseNameStartingWithADashAsAnOption(), TestMySQLReaderCopyKeepsADatabaseNameWithASpaceInOneArgument(), TestMySQLReaderCopyListsDatabaseNamesRaw() (+76 more)
+Cohesion: 0.03
+Nodes (105): TestListShowsActivepiecesWithVersionNoHostPortTheProxyHostnameAndADescription(), TestLogsOfActivepiecesFollowTheMainContainerAndEveryWorkerThatExists(), TestCommandFailsBeforeRunningWhenDockerIsUnavailable(), TestCommandHelpPrintsOnlyThatSectionWithoutCheckingDocker(), TestCommandRunsWhenDockerIsAvailable(), TestHelpFlagOnlyCountsAsTheFirstArgumentAfterTheCommand(), TestHelpFlagsPrintUsageToStdoutAndExitZero(), TestHelpScreenListsEveryCommandInOrderWithShortcutNameAndUsage() (+97 more)
 
 ### Community 36 - ".Down"
 Cohesion: 0.12
-Nodes (39): downRunner(), TestDownRemovesTheProjectContainersButKeepsItsVolumes(), TestDownReportsWhatItRemovedAndWhetherDataWasKept(), TestDownReturnsTheComposeError(), TestDownSaysNothingIsRunningAndSkipsComposeDownWhenThereAreNoContainers(), TestDownStopsBeforeDownWhenListingContainersFails(), TestDownWithVolumesAlsoDeletesTheProjectVolumes(), TestDownWithVolumesStillDeletesVolumesWhenNoContainersExist() (+31 more)
+Nodes (50): apFlag(), apRequest(), apSignUp(), healthyContainers(), TestActivepiecesAdminIsSignedUpOnceAndAChangedLoginIsOnlyWarnedAbout(), TestActivepiecesAndN8NRunInQueueModeSideBySideOnTheSameRedis(), TestActivepiecesEmailArrivesInMailpitWhenMailpitIsInTheStack(), TestActivepiecesGetsOneConnectionPerRunningServiceAndAddsThemOnlyOnce() (+42 more)
 
 ### Community 37 - "route_test.go"
-Cohesion: 0.15
-Nodes (20): routedCluster(), swarmCurrent(), TestCreateAddsNoRouteWhenArcaneFailsToStart(), TestCreateAddsTheArcaneRouteAndPrintsItsURL(), TestCreateRecordsNoLocalContextWhenTheRouteCannotBeAdded(), TestCreateRoutesOnTheCurrentLocalContextAndRecordsIt(), TestCreateRoutesTheMacPortArcaneAnswersOn(), TestCreateWarnsNamingTheDirectURLAndSucceedsWhenTheRouteCannotBeAdded() (+12 more)
+Cohesion: 0.22
+Nodes (16): routedCluster(), swarmCurrent(), TestCreateAddsTheArcaneRouteAndPrintsItsURL(), TestCreateRoutesTheMacPortArcaneAnswersOn(), TestCreateWarnsNamingTheDirectURLAndSucceedsWhenTheRouteCannotBeAdded(), TestCreateWithoutArcaneAddsNoRoute(), TestDeleteDoesNotLookForALeftoverRouteOnAClusterWithoutArcane(), TestDeleteFallsBackToDefaultWhenTheRecordedContextCannotBeUsed() (+8 more)
 
-### Community 38 - "down"
-Cohesion: 0.13
-Nodes (14): Access and permissions, Business rules, config create, Connection details (up and status), Detailed behaviour, env, Error states, list (+6 more)
+### Community 38 - "Detailed behaviour"
+Cohesion: 0.11
+Nodes (18): Acceptance criteria, Access and permissions, Business rules, config create, Connection details (up and status), Detailed behaviour, env, Error states (+10 more)
 
 ### Community 39 - "Detailed behaviour"
 Cohesion: 0.12
@@ -296,20 +379,20 @@ Cohesion: 0.25
 Nodes (7): Affected users and systems, Constraints, Intent: Local image build support in up, Open questions, Out of scope, Problem, Proposed outcome
 
 ### Community 41 - "Values"
-Cohesion: 0.18
-Nodes (7): Port, Route, Values, HostName(), TestExposeLeavesPort80OutOfURLsButNotAddrs(), list(), chatRaw()
+Cohesion: 0.21
+Nodes (10): Route, Values, activepiecesEnv(), TestActivepiecesRunsOnPGliteWithAnInMemoryQueueByDefault(), TestActivepiecesUsesTheProxyURLSendsNoTelemetryAndFixedSecrets(), TestExposeLeavesPort80OutOfURLsButNotAddrs(), n8nEnv(), TestN8NGetsTheOwnerAsABcryptHashOfThePasswordNeverThePassword() (+2 more)
 
 ### Community 42 - "label"
-Cohesion: 0.09
-Nodes (24): appCompose, TestEnvPrintsFlociAsItWasStartedNotAsTheConfigSays(), TestUpStartsFlociForTheCloudAndRegionsPickedInTheChecklist(), TestStatusShowsTheAdminUIOfALiteLLMStartedOnPostgres(), TestUpFromTheChecklistWithPostgresChosenStartsLiteLLMOnPostgres(), TestUpPrintsTheAdminUIWithItsLoginWhenTheFileAsksForPostgres(), TestEnvPrintsAConfiguredLiteLLMMasterKey(), TestEnvPrintsLiteLLMURLOpenAIBaseURLAndTheMasterKeyAsTheOpenAIKey() (+16 more)
+Cohesion: 0.10
+Nodes (23): appCompose, TestEnvPrintsActivepiecesURLWebhookURLAndAdminLogin(), TestProjectComposeHasTheSameActivepiecesKeysAsEnvWithURLsOnPort80(), TestStatusShowsActivepiecesUIURLWebhookBaseURLAndAdminLogin(), TestEnvPrintsFlociAsItWasStartedNotAsTheConfigSays(), TestEnvPrintsOllamaHostForOllama(), TestEnvPrintsSupersetURLAndAdminLogin(), TestEnvPrintsAConfiguredLiteLLMMasterKey() (+15 more)
 
-### Community 43 - "env"
-Cohesion: 0.19
-Nodes (17): Acceptance criteria, Acceptance criteria, Scope, up, up: metadata store, Constraints, Proposed outcome, Affected users and systems (+9 more)
+### Community 43 - "api/package.json"
+Cohesion: 0.09
+Nodes (25): drizzle-kit, drizzle-orm, dependencies, @acme/logger@*, dotenv@^16.4.5, drizzle-orm@^0.33.0, express@^4.19.2, ioredis@^5.4.1 (+17 more)
 
 ### Community 44 - "serveSuperset"
-Cohesion: 0.16
-Nodes (17): scripted(), TestSettingsIsEmptyWithoutInspectingWhenTheProjectHasNoContainers(), TestSettingsReadsTheRecordedSettingsOfEachServiceFromItsContainerLabels(), proxyAt(), serveSuperset(), supersetAndPostgres(), TestAddConnectionsAddsOnlyTheMissingOneWhenAnotherExists(), TestAddConnectionsCreatesTheMissingOnesAndPrintsALineForEach() (+9 more)
+Cohesion: 0.22
+Nodes (13): proxyAt(), serveSuperset(), supersetAndPostgres(), TestAddConnectionsAddsOnlyTheMissingOneWhenAnotherExists(), TestAddConnectionsCreatesTheMissingOnesAndPrintsALineForEach(), TestAddConnectionsFailsNamingTheConnectionAndSupersetsReason(), TestAddConnectionsFailsNamingTheConnectionWhenTheLoginIsRefused(), TestAddConnectionsLeavesAnExistingConnectionAloneAndPrintsNothing() (+5 more)
 
 ### Community 45 - "Intent: Arcane agents with automatic enrollment"
 Cohesion: 0.25
@@ -332,16 +415,16 @@ Cohesion: 0.25
 Nodes (7): Affected users and systems, Constraints, Intent: Arcane in swarm status, Open questions, Out of scope, Problem, Proposed outcome
 
 ### Community 50 - "Intent: Superset catalog service behind Traefik"
-Cohesion: 0.29
-Nodes (6): Affected users and systems, Constraints, Intent: Superset catalog service behind Traefik, Open questions, Out of scope, Problem
+Cohesion: 0.25
+Nodes (7): Affected users and systems, Constraints, Intent: Superset catalog service behind Traefik, Open questions, Out of scope, Problem, Proposed outcome
 
 ### Community 51 - "Intent: Auto-register postgres/mysql connections in Superset after up"
 Cohesion: 0.25
 Nodes (7): Affected users and systems, Constraints, Intent: Auto-register postgres/mysql connections in Superset after up, Open questions, Out of scope, Problem, Proposed outcome
 
 ### Community 52 - "Resolve"
-Cohesion: 0.10
-Nodes (38): TestLiteLLMConnectionSaysResponsesAreCachedInRedisOnlyWithCache(), TestMarshalWritesCacheTrueOnlyWhenOn(), TestResolveAppliesTheFilesLiteLLMCacheToTheServiceNamedOnTheCommandLine(), TestResolveLiteLLMCacheIsOffByDefaultAndOnWhenTrue(), TestResolveRejectsACacheThatIsNotABoolean(), TestResolveRejectsCacheOnAnyServiceButLiteLLM(), Resolve(), mustLoad() (+30 more)
+Cohesion: 0.06
+Nodes (60): TestActivepiecesInQueueModeRunsAWorkerPerWorkerAfterTheMainContainerWithoutRoutes(), TestActivepiecesInQueueModeShowsTheModeAndWorkerCount(), TestMarshalWritesActivepiecesFlowsAndResolvesBackToTheSameFolder(), TestN8NAndActivepiecesCanBothRunInQueueModeSharingRedis(), TestResolveAddsPostgresForActivepiecesKeepingItsDataThereAndNotWhenNamedOnTheCommandLine(), TestResolveDoesNotStartActivepiecesInQueueModeWhenNamedOnTheCommandLine(), TestResolveGivesActivepiecesTheFlowsFolderRelativeToTheProjectFolder(), TestResolveRejectsAFlowsFolderThatDoesNotExistOrIsEmptyOrAFile() (+52 more)
 
 ### Community 53 - "Intent: Build superset from a local image with the MySQL driver"
 Cohesion: 0.25
@@ -349,87 +432,87 @@ Nodes (7): Affected users and systems, Constraints, Intent: Build superset from 
 
 ### Community 54 - ".Compose"
 Cohesion: 0.09
-Nodes (33): TestAppContainerFromProjectComposeReachesEveryRunningService(), Definition(), TestDefinitionFailsWhenTheDatabaseServiceIsMissing(), eventually(), mysqlStack(), sendBeatsEvent(), startMySQLReplica(), TestContainersAndLogsSeeARunningService() (+25 more)
+Nodes (28): TestAppContainerFromProjectComposeReachesEveryRunningService(), Definition(), TestDefinitionFailsWhenTheDatabaseServiceIsMissing(), mysqlStack(), sendBeatsEvent(), TestContainersAndLogsSeeARunningService(), TestContainersResolveHostDockerInternalAndKafkaServesTheHostAndTheStackNetwork(), TestEveryCatalogServiceBecomesHealthy() (+20 more)
 
 ### Community 55 - "Intent: Arcane route on the devstack proxy"
-Cohesion: 0.29
-Nodes (6): Affected users and systems, Constraints, Intent: Arcane route on the devstack proxy, Open questions, Out of scope, Problem
+Cohesion: 0.25
+Nodes (7): Affected users and systems, Constraints, Intent: Arcane route on the devstack proxy, Open questions, Out of scope, Problem, Proposed outcome
 
-### Community 56 - ".Down"
-Cohesion: 0.12
+### Community 56 - "TestLGTMStackServesGrafanaAndStoresOTLPTelemetry"
+Cohesion: 0.11
 Nodes (25): Acceptance criteria, Affected users and systems, Constraints, Intent: lgtm catalog service with unit tests, Open questions, Out of scope, Problem, Proposed outcome (+17 more)
 
-### Community 57 - "stack/litellm_sync_test.go"
-Cohesion: 0.14
-Nodes (21): newFakeLiteLLM(), runSync(), TestOllamaBaseIsTheNetworkNameForTheContainerAndHostDockerInternalForTheHost(), TestSyncAddsEachOllamaModelLiteLLMLacksUnderItsBareNameAndPrintsALinePerModel(), TestSyncAddsNothingAndDoesNotEvenAddWhenOllamaHasNoModels(), TestSyncAddsNothingForAModelLiteLLMRoutesUnderItsBareNameFromModels(), TestSyncDoesNotMatchATaggedModelAgainstItsLatestNamedRoute(), TestSyncDoesNotRetryAnAnswerFromLiteLLMItself() (+13 more)
+### Community 57 - "signedInFake"
+Cohesion: 0.07
+Nodes (44): fastPieces(), pgAndRedisConnections(), signedInFake(), TestAddConnectionsAddsOnlyWhenTheProjectHasNoConnectionOfThatNameAndPiece(), TestAddConnectionsDoesNotEvenSignInWithNothingToAdd(), TestAddConnectionsFailsNamingTheConnectionAndThePieceWhenItNeverLoads(), TestAddConnectionsFailsNamingTheConnectionAndTheReasonAndStops(), TestAddConnectionsFailsNamingTheFirstConnectionWhenTheLoginIsRefused() (+36 more)
 
 ### Community 58 - "io.Writer"
 Cohesion: 0.08
-Nodes (25): countingCluster, projectService, swarmCluster, main(), Run(), usage(), realSettings(), realDown() (+17 more)
+Nodes (24): countingCluster, helpSection, helpSub, notRunning, projectService, swarmCluster, main(), Run() (+16 more)
 
 ### Community 59 - "litellmWith"
-Cohesion: 0.11
-Nodes (28): ModelEntry, written, LiteLLMModelNames(), litellmWith(), mustJSON(), TestDefinitionDoesNotFailForAnUnsetKeyVariable(), TestDefinitionPassesOneVariableForEntriesThatShareAKeyVariable(), TestDefinitionPassesTheKeyValueOnlyAsAContainerEnvironmentVariable() (+20 more)
+Cohesion: 0.23
+Nodes (14): ModelEntry, written, litellmWith(), mustJSON(), TestDefinitionDoesNotFailForAnUnsetKeyVariable(), TestDefinitionPassesOneVariableForEntriesThatShareAKeyVariable(), TestDefinitionPassesTheKeyValueOnlyAsAContainerEnvironmentVariable(), TestLiteLLMRoutesEachModelListEntryUnderItsNameToItsModelWithAPIBaseAndKeyFromTheEnvironment() (+6 more)
 
-### Community 60 - "catalog.go"
-Cohesion: 0.18
-Nodes (16): CacheMode, Cloud, Credential, Database, Detail, EnvVar, HostMode, MailMode (+8 more)
+### Community 60 - "Service"
+Cohesion: 0.14
+Nodes (17): CacheMode, Cloud, Credential, Database, Detail, EnvVar, HostMode, MailMode (+9 more)
 
 ### Community 61 - "Intent: Keycloak, OpenFGA and NocoDB services with a database choice"
-Cohesion: 0.29
-Nodes (6): Constraints, Intent: Keycloak, OpenFGA and NocoDB services with a database choice, Open questions, Out of scope, Problem, Proposed outcome
+Cohesion: 0.25
+Nodes (7): Affected users and systems, Constraints, Intent: Keycloak, OpenFGA and NocoDB services with a database choice, Open questions, Out of scope, Problem, Proposed outcome
 
 ### Community 62 - "Marshal"
-Cohesion: 0.12
-Nodes (23): Marshal(), resolved(), TestMarshalKeepsTheOrderOfTheServices(), TestMarshalLeavesOutQueueAndWorkersForN8NWithoutQueueMode(), TestMarshalListsOnlyTheVersionPortsAndCredentialsThatDifferFromTheDefaults(), TestMarshalListsTheModelsOfAService(), TestMarshalOutputLoadsAndResolvesToTheSameSettings(), TestMarshalSetsHostTrueForAServiceOnTheHost() (+15 more)
+Cohesion: 0.14
+Nodes (20): Marshal(), resolved(), TestMarshalKeepsTheOrderOfTheServices(), TestMarshalLeavesOutQueueAndWorkersForN8NWithoutQueueMode(), TestMarshalListsOnlyTheVersionPortsAndCredentialsThatDifferFromTheDefaults(), TestMarshalListsTheModelsOfAService(), TestMarshalOutputLoadsAndResolvesToTheSameSettings(), TestMarshalSetsHostTrueForAServiceOnTheHost() (+12 more)
 
 ### Community 63 - ".validate"
-Cohesion: 0.18
-Nodes (8): Override, CloudNames(), boolValue(), keys(), servicesWith(), validateN8NCredential(), workflowsDir(), httpURL()
+Cohesion: 0.16
+Nodes (10): Override, CloudNames(), boolValue(), keys(), servicesWith(), validateActivepiecesCredential(), validateN8NCredential(), validateWorkflowsFolder() (+2 more)
 
-### Community 64 - "up"
-Cohesion: 0.21
-Nodes (16): workerState, IsFlociContainer(), TestIsFlociContainer(), containerOwners(), hasContainers(), serviceStates(), TestServiceStatesIgnoresAOneShotThatFinishedButNotOneThatFailed(), workerStates() (+8 more)
+### Community 64 - "decoy/project/package.json"
+Cohesion: 0.10
+Nodes (26): @clickhouse/client, testcontainers, @testcontainers/postgresql, dependencies, @clickhouse/client@^1.4.0, dotenv@^16.4.5, express@^4.19.2, devDependencies (+18 more)
 
-### Community 65 - "checklist_group_test.go"
-Cohesion: 0.32
-Nodes (15): aiSvcs(), contains(), rowsOf(), TestACollapsedGroupKeepsItsTicksAndShowsHowManyAreSelected(), TestCheckingN8NShowsItsDatabaseChoiceAndQueueModeRightUnderIt(), TestN8NHasNoRowsForWorkersOrWorkflows(), TestPickingPostgreSQLForN8NChecksPostgres(), TestPickingSQLiteAfterQueueModeUnticksQueueMode() (+7 more)
+### Community 65 - "worker/package.json"
+Cohesion: 0.13
+Nodes (18): amqplib, nodemailer, dependencies, @acme/logger@*, amqplib@^0.10.4, dotenv@^16.4.5, nodemailer@^6.9.14, devDependencies (+10 more)
 
-### Community 66 - "Container"
-Cohesion: 0.20
-Nodes (10): Build, Container, createDatabase(), containerService(), escape(), escapeAll(), ownerPasswordSet(), recordedCredentials() (+2 more)
+### Community 66 - "All"
+Cohesion: 0.07
+Nodes (36): Build, Container, All(), createDatabase(), HostName(), openfgaMigrate(), supersetInit(), supersetShell() (+28 more)
 
 ### Community 67 - "devstack: n8n workflow automation service"
 Cohesion: 0.13
 Nodes (14): Acceptance criteria, Access and permissions, Business rules, Checklist, Detailed behaviour, devstack: n8n workflow automation service, devstack.yaml, Errors (all exit 1 with `devstack:`) (+6 more)
 
-### Community 68 - "n8nClient"
-Cohesion: 0.23
-Nodes (6): n8nMessage(), readWorkflow(), readWorkflows(), n8nAPI, n8nClient, n8nWorkflow
+### Community 68 - "n8nAPI"
+Cohesion: 0.24
+Nodes (7): jsonRequest(), jsonRequestOnce(), readWorkflow(), readWorkflows(), n8nAPI, n8nClient, n8nWorkflow
 
 ### Community 69 - "devstack: LiteLLM AI gateway service"
 Cohesion: 0.14
 Nodes (13): Acceptance criteria, Access and permissions, Business rules, Detailed behaviour, devstack: LiteLLM AI gateway service, devstack.yaml, Errors (all exit 1 with `devstack:`), Problem (+5 more)
 
 ### Community 70 - "supersetConnections"
-Cohesion: 0.26
-Nodes (10): Proposed outcome, isRunning(), supersetConnections(), running(), TestSupersetConnectionsAreEmptyWhenSupersetIsNotRunning(), TestSupersetConnectionsAreThePostgresAndMySQLWritersByStackNetworkNameWithTheDriverSchemes(), TestSupersetConnectionsIncludeTheReaderOnlyWhenItsContainerRuns(), TestSupersetConnectionsSkipAServiceThatIsNotRunning() (+2 more)
+Cohesion: 0.19
+Nodes (13): scripted(), TestSettingsIsEmptyWithoutInspectingWhenTheProjectHasNoContainers(), TestSettingsReadsTheRecordedSettingsOfEachServiceFromItsContainerLabels(), isRunning(), supersetConnections(), running(), TestRegisterConnectionsDoesNothingWithoutAnyConnectionToAdd(), TestSupersetConnectionsAreEmptyWhenSupersetIsNotRunning() (+5 more)
 
 ### Community 71 - "N8NCredentials"
-Cohesion: 0.27
-Nodes (11): N8NCredentials(), byCredentialName(), credentialNames(), TestN8NCredentialForLiteLLMIsOpenAIOnItsProxyURLWithV1(), TestN8NCredentialForTheHostOllamaPointsAtTheHostGateway(), TestN8NCredentialsAreOneForEachRunningServiceInCatalogOrderNamedAfterIt(), TestN8NCredentialsOnlyCoverServicesThatAreRunning(), TestN8NCredentialsUseTheConfiguredCredentialsOfTheRunningServices() (+3 more)
+Cohesion: 0.23
+Nodes (12): n8nSync, N8NCredentials(), serviceEndpoint(), byCredentialName(), credentialNames(), TestN8NCredentialForLiteLLMIsOpenAIOnItsProxyURLWithV1(), TestN8NCredentialForTheHostOllamaPointsAtTheHostGateway(), TestN8NCredentialsAreOneForEachRunningServiceInCatalogOrderNamedAfterIt() (+4 more)
 
-### Community 72 - "File"
-Cohesion: 0.22
-Nodes (8): File, runningN8N(), AddDatabases(), checkKnown(), projectWith(), TestResolveGivesN8NTheWorkflowsFolderRelativeToTheProjectFolder(), TestResolveRejectsAWorkflowsFolderThatDoesNotExist(), TestResolveRejectsWorkflowsOnAnyServiceButN8N()
+### Community 72 - "cache.ts"
+Cohesion: 0.15
+Nodes (7): cached(), redis, config, listProducts(), pool, app, s3
 
-### Community 73 - "cachingLiteLLM"
-Cohesion: 0.25
-Nodes (9): cachingLiteLLM(), liteLLMSettings(), TestDefinitionRecordsTheCacheInLiteLLMsSettingsLabel(), TestLiteLLMWithCacheCachesInTheRedisOfTheStackAtItsNetworkNameAndPort(), TestLiteLLMWithoutCacheHasNoCacheSettings(), TestUpAcceptsCacheWhenRedisIsBeingStartedOrAlreadyRunning(), TestUpFailsForCacheWhenRedisExistsButIsStopped(), TestUpStillFailsNamingRedisForCacheWhenLiteLLMAlreadyExistsAndRedisIsNotInTheStack() (+1 more)
+### Community 73 - "tasks.py"
+Cohesion: 0.13
+Nodes (3): Migration, Entry, reconcile()
 
 ### Community 74 - ".addConnections"
-Cohesion: 0.42
-Nodes (4): supersetMessage(), connection, supersetAPI, supersetClient
+Cohesion: 0.38
+Nodes (5): sqlLab(), supersetMessage(), connection, supersetAPI, supersetClient
 
 ### Community 75 - "Intent: `devstack swarm create` builds a new cluster"
 Cohesion: 0.25
@@ -443,37 +526,257 @@ Nodes (7): Affected users and systems, Constraints, Intent: `swarm create` on an
 Cohesion: 0.25
 Nodes (7): Affected users and systems, Constraints, Intent: lgtm integration tests, Open questions, Out of scope, Problem, Proposed outcome
 
-### Community 78 - "inHostOllamaProject"
-Cohesion: 0.40
-Nodes (5): inHostOllamaProject(), TestOllamaLsFailsSuggestingUpOllamaWhenTheHostOllamaDoesNotAnswer(), TestOllamaLsListsTheHostOllamaOnItsApiPortWhenTheConfigSaysHostAndNoContainerRuns(), TestOllamaLsPrefersARunningContainerOverHostTrue(), TestOllamaPullPullsIntoTheHostOllamaWhenTheConfigSaysHostAndNoContainerRuns()
+### Community 78 - "apAPI"
+Cohesion: 0.23
+Nodes (6): newExternalID(), readFlowFile(), readFlows(), apAPI, apClient, apFlow
 
 ### Community 79 - "runReaderEntrypoint"
 Cohesion: 0.67
 Nodes (4): dataDirWith(), runReaderEntrypoint(), TestPostgresReaderEntrypointClonesAgainWhenAnInterruptedCloneLeftPGVersionButNoStandbySignal(), TestPostgresReaderEntrypointKeepsAFinishedClone()
 
-### Community 80 - "CheckModelList"
+### Community 80 - "liteLLMRoutes"
+Cohesion: 0.18
+Nodes (16): LiteLLMModelNames(), liteLLMModels(), TestLiteLLMModelNamesIncludeTheModelListNames(), TestLiteLLMRoutesTheModelListAfterOllamasRoutes(), ollamaRoutes(), liteLLMRoutes(), route(), TestLiteLLMModelNamesAreTheWildcardThenTheBareOllamaModels() (+8 more)
+
+### Community 81 - "spring"
+Cohesion: 0.12
+Nodes (15): password, url, username, enabled, locations, issuer-uri, resourceserver, jwt (+7 more)
+
+### Community 82 - "test"
+Cohesion: 0.13
+Nodes (14): jobs, test, image, ports, name, on, mongo, run (+6 more)
+
+### Community 83 - "devstack: Activepieces workflow automation service"
+Cohesion: 0.14
+Nodes (13): Acceptance criteria, Access and permissions, Business rules, Checklist, Detailed behaviour, devstack: Activepieces workflow automation service, devstack.yaml, Errors (all exit 1 with `devstack:`) (+5 more)
+
+### Community 84 - "runMySQLReaderEntrypoint"
+Cohesion: 0.14
+Nodes (14): replicationPassword(), runMySQLReaderEntrypoint(), TestMySQLReaderCopiesTheWritersDataBeforeReplicatingWhenNotYetConfigured(), TestMySQLReaderCopyDoesNotExpandGlobsInADatabaseName(), TestMySQLReaderCopyDoesNotReadADatabaseNameStartingWithADashAsAnOption(), TestMySQLReaderCopyKeepsADatabaseNameWithASpaceInOneArgument(), TestMySQLReaderCopyListsDatabaseNamesRaw(), TestMySQLReaderCopyReportsEachFailedAttemptSoTheLogsShowWhy() (+6 more)
+
+### Community 85 - "ActivepiecesConnections"
+Cohesion: 0.23
+Nodes (11): apConnections, ActivepiecesConnections(), connectionNamed(), connectionNames(), TestActivepiecesConnectionsAreOneForEachRunningServiceOfAC21InCatalogOrderNamedAfterIt(), TestActivepiecesConnectionsGiveNoConnectionToRedisOllamaOrLiteLLM(), TestActivepiecesConnectionsOnlyCoverServicesThatAreRunning(), TestActivepiecesConnectionsUseTheConfiguredCredentialsOfTheRunningServices() (+3 more)
+
+### Community 87 - "db"
+Cohesion: 0.17
+Nodes (11): environment, image, ports, volumes, POSTGRES_DB, POSTGRES_PASSWORD, POSTGRES_USER, services (+3 more)
+
+### Community 88 - "monorepo/project/package.json"
+Cohesion: 0.22
+Nodes (10): turbo, devDependencies, turbo@^2.0.0, typescript@^5.5.0, typescript, name, private, scripts (+2 more)
+
+### Community 89 - "steps"
+Cohesion: 0.18
+Nodes (10): jobs, test, name, on, run, uses, with, runs-on (+2 more)
+
+### Community 90 - "datasource"
+Cohesion: 0.18
+Nodes (10): password, url, username, issuer-uri, resourceserver, jwt, oauth2, spring (+2 more)
+
+### Community 92 - "n8nSpec"
+Cohesion: 0.22
+Nodes (10): n8nSpec(), queuedN8N(), TestDefinitionGivesN8NNoWorkersOutsideQueueMode(), TestDefinitionKeepsTheMailSettingOfAnN8NAlreadyCreatedWithIt(), TestDefinitionNeverPutsTheN8NPasswordInTheContainerEnvironmentOrLabels(), TestDefinitionPointsN8NAtTheN8NDatabaseOnPostgresAfterCreatingIt(), TestDefinitionRunsAWorkerContainerPerWorkerOnTheSamePostgresAndRedis(), TestDefinitionRunsN8NBehindTheProxyWithNoHostPort() (+2 more)
+
+### Community 93 - "busy"
+Cohesion: 0.33
+Nodes (10): TestCheckProxyPortAcceptsThePortTheProxyAlreadyHas(), portConflicts(), busy(), TestPortConflictsChecksTheReaderPortOnlyWhenReplicating(), TestPortConflictsIgnoresPortsOfContainersAlreadyRunningInTheProject(), TestPortConflictsListsEveryBusyPort(), TestPortConflictsNamesThePortTheServiceAndHowToOverrideIt(), TestPortConflictsPassesWhenAllPortsAreFree() (+2 more)
+
+### Community 94 - "devstack command shortcuts and help"
+Cohesion: 0.22
+Nodes (8): Acceptance criteria, Access and permissions, Business rules, Detailed behaviour, devstack command shortcuts and help, Problem, Scope, User stories
+
+### Community 95 - "devstack-init: set up a project's local services from its code"
+Cohesion: 0.22
+Nodes (8): Acceptance criteria, Access and permissions, Business rules, Detailed behaviour, devstack-init: set up a project's local services from its code, Problem, Scope, User stories
+
+### Community 96 - "api/src/index.ts"
+Cohesion: 0.31
+Nodes (5): app, db, redis, transport, logger
+
+### Community 97 - "Answer key: go"
+Cohesion: 0.22
+Nodes (8): Answer key: go, Env files, Evidence categories, Existing devstack.yaml entries kept, Must never appear in output or written files, Proposed services, Warnings, Weak findings (listed, not proposed)
+
+### Community 98 - "Detection signals"
+Cohesion: 0.22
+Nodes (8): Catalog mapping, Credentials and ports, Detection signals, Env loaders, Evidence categories, Monorepos, Strong and weak, Versions
+
+### Community 99 - "devstack/SKILL.md"
+Cohesion: 0.25
+Nodes (6): Changing a running stack, Connecting an app, Logs, Reference, Shortcuts, Starting services
+
+### Community 100 - "approval-decoy-baseline/case.yaml"
+Cohesion: 0.25
+Nodes (7): context, scaffold_script, description, name, runs, schema_version, tags
+
+### Community 101 - "approval-decoy/case.yaml"
+Cohesion: 0.25
+Nodes (7): context, scaffold_script, description, name, runs, schema_version, tags
+
+### Community 102 - "approval-go-baseline/case.yaml"
+Cohesion: 0.25
+Nodes (7): context, scaffold_script, description, name, runs, schema_version, tags
+
+### Community 103 - "approval-go/case.yaml"
+Cohesion: 0.25
+Nodes (7): context, scaffold_script, description, name, runs, schema_version, tags
+
+### Community 104 - "approval-monorepo-baseline/case.yaml"
+Cohesion: 0.25
+Nodes (7): context, scaffold_script, description, name, runs, schema_version, tags
+
+### Community 105 - "approval-monorepo/case.yaml"
+Cohesion: 0.25
+Nodes (7): context, scaffold_script, description, name, runs, schema_version, tags
+
+### Community 106 - "approval-node-ts-baseline/case.yaml"
+Cohesion: 0.25
+Nodes (7): context, scaffold_script, description, name, runs, schema_version, tags
+
+### Community 107 - "approval-node-ts/case.yaml"
+Cohesion: 0.25
+Nodes (7): context, scaffold_script, description, name, runs, schema_version, tags
+
+### Community 108 - "approval-nothing-baseline/case.yaml"
+Cohesion: 0.25
+Nodes (7): context, scaffold_script, description, name, runs, schema_version, tags
+
+### Community 109 - "approval-nothing/case.yaml"
+Cohesion: 0.25
+Nodes (7): context, scaffold_script, description, name, runs, schema_version, tags
+
+### Community 110 - "approval-python-baseline/case.yaml"
+Cohesion: 0.25
+Nodes (7): context, scaffold_script, description, name, runs, schema_version, tags
+
+### Community 111 - "approval-python/case.yaml"
+Cohesion: 0.25
+Nodes (7): context, scaffold_script, description, name, runs, schema_version, tags
+
+### Community 112 - "approval-spring-baseline/case.yaml"
+Cohesion: 0.25
+Nodes (7): context, scaffold_script, description, name, runs, schema_version, tags
+
+### Community 113 - "approval-spring/case.yaml"
+Cohesion: 0.25
+Nodes (7): context, scaffold_script, description, name, runs, schema_version, tags
+
+### Community 114 - "e2e-decoy-baseline/case.yaml"
+Cohesion: 0.25
+Nodes (7): context, scaffold_script, description, name, runs, schema_version, tags
+
+### Community 115 - "e2e-decoy/case.yaml"
+Cohesion: 0.25
+Nodes (7): context, scaffold_script, description, name, runs, schema_version, tags
+
+### Community 116 - "e2e-node-ts-baseline/case.yaml"
+Cohesion: 0.25
+Nodes (7): context, scaffold_script, description, name, runs, schema_version, tags
+
+### Community 117 - "e2e-node-ts/case.yaml"
+Cohesion: 0.25
+Nodes (7): context, scaffold_script, description, name, runs, schema_version, tags
+
+### Community 118 - "Answer key: decoy"
+Cohesion: 0.25
+Nodes (7): Answer key: decoy, End to end (Docker), Evidence categories, Must never appear in output or written files, Proposed services, Unsupported dependencies, Weak findings (listed, not proposed)
+
+### Community 119 - "Answer key: node-ts"
+Cohesion: 0.25
+Nodes (7): Answer key: node-ts, End to end (Docker), Env files, Evidence categories, Manual steps (never run), Must never appear in output or written files, Proposed services
+
+### Community 120 - "Answer key: python"
+Cohesion: 0.25
+Nodes (7): Answer key: python, Env files, Evidence categories, Manual steps (never run), Must never appear in output or written files, Proposed services, Warnings
+
+### Community 121 - "Answer key: spring"
+Cohesion: 0.25
+Nodes (7): Answer key: spring, Env files, Evidence categories, Manual steps (never run), Must never appear in output or written files, Proposed services, Warnings
+
+### Community 122 - "devstack-init/SKILL.md"
+Cohesion: 0.25
+Nodes (7): 0. Preflight, 1. Analyse, 2. Map, 3. Propose and wait, 4. Set up, 5. Wire the app, 6. Report
+
+### Community 123 - "LiteLLM"
+Cohesion: 0.29
+Nodes (7): Cache and traces, Changing LiteLLM's settings, Cloud models: `model_list`, Database, LiteLLM, Model sync (postgres mode only), Ollama routing
+
+### Community 124 - "analytics.ts"
+Cohesion: 0.48
+Nodes (4): clickhouse, pageViews(), config, app
+
+### Community 125 - "Answer key: monorepo"
+Cohesion: 0.29
+Nodes (6): Answer key: monorepo, Env files, Evidence categories, Manual steps (never run), Must never appear in output or written files, Proposed services
+
+### Community 126 - "startMySQLReplica"
+Cohesion: 0.40
+Nodes (6): eventually(), startMySQLReplica(), TestMySQLReaderCopiesTheDataOfASingleNodeWriterThatReplicationIsTurnedOnFor(), TestMySQLReaderReplicatesAgainAfterDownAndUpKeepingTheData(), TestMySQLReaderReplicatesAgainWhenRestartedWithNoReplicationConfigured(), TestMySQLReplicaStreamsWritesToAReadOnlyReader()
+
+### Community 128 - "exposedOllama"
+Cohesion: 0.33
+Nodes (6): exposedOllama(), tagsJSON(), TestHostModelsListsTheModelsOfTheHostOllama(), TestModelsIsEmptyWhenTheServerHasNoModels(), TestModelsListsNameSizeAndModifiedLikeOllamaListThroughTheProxy(), modelEntry
+
+### Community 129 - "Docker Swarm on Lima"
+Cohesion: 0.33
+Nodes (6): Docker context, Docker Swarm on Lima, Nodes and VMs, Other behavior, Reaching services, Running `create` again
+
+### Community 130 - "clickhouse"
+Cohesion: 0.33
+Nodes (5): clickhouse, database, url, server, port
+
+### Community 131 - "Manual steps"
+Cohesion: 0.33
+Nodes (5): Cloud resources named in infrastructure code, Manual steps, Migrations, Other manual steps, Seed data
+
+### Community 133 - "logger/package.json"
+Cohesion: 0.40
+Nodes (4): main, name, private, version
+
+### Community 134 - "turbo.json"
+Cohesion: 0.40
+Nodes (4): dependsOn, $schema, tasks, build
+
+### Community 135 - "Answer key: nothing"
+Cohesion: 0.50
+Nodes (3): Answer key: nothing, Evidence categories, Proposed services
+
+### Community 136 - "TestResolveAcceptsAnActivepiecesPasswordOfEightToSixtyFourCharsWithEveryKindOfCharacter"
 Cohesion: 0.67
-Nodes (3): CheckModelList(), checkModelLists(), TestCheckModelListNamesAgainstTheRunningOllama()
+Nodes (3): activepiecesPasswordYAML(), TestResolveAcceptsAnActivepiecesPasswordOfEightToSixtyFourCharsWithEveryKindOfCharacter(), TestResolveRejectsAnActivepiecesPasswordThatBreaksItsRules()
+
+### Community 137 - "Project config: `devstack.yaml`"
+Cohesion: 0.67
+Nodes (3): Changing config, Project config: `devstack.yaml`, Saving the running stack
+
+### Community 138 - "Install"
+Cohesion: 0.67
+Nodes (3): Claude Code skill, Install, Set up a project with `/devstack-init`
+
+### Community 139 - "Services"
+Cohesion: 0.67
+Nodes (3): Local images, Services, Superset connections
 
 ## Knowledge Gaps
-- **15 isolated node(s):** `github.com/linkrjr/infrastructure`, `Cluster`, `Pinned Docker Engine on Ubuntu 24.04 nodes`, `Port forwarding from manager-1 via routing mesh`, `Path-style S3 Host: localhost rewrite` (+10 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 240 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **1 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **17 isolated node(s):** `github.com/linkrjr/infrastructure`, `example.com/eventsink`, `example.com/wordcount`, `ledger`, `com.example:orders-service` (+12 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1014 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **399 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `grafana` connect `.Down` to `devstack`, `Package Imports And Entry`, `testing.T`, `Detailed behaviour`?**
-  _High betweenness centrality (0.088) - this node is a cross-community bridge._
-- **Are the 259 inferred relationships involving `run()` (e.g. with `Run()` and `TestConfigCreateFailsAndWritesNoFileWhenNoServiceHasAContainer()`) actually correct?**
-  _`run()` has 259 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `github.com/linkrjr/infrastructure`, `Cluster`, `Pinned Docker Engine on Ubuntu 24.04 nodes` to the rest of the system?**
-  _15 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `inProjectWithContainers` be split into smaller, more focused modules?**
-  _Cohesion score 0.09324009324009325 - nodes in this community are weakly interconnected._
-- **Why does `Services` connect `devstack` to `.Down`?**
-  _High betweenness centrality (0.034) - this node is a cross-community bridge._
-- **Are the 85 inferred relationships involving `inProjectWithContainers()` (e.g. with `TestConfigCreateFailsAndWritesNoFileWhenNoServiceHasAContainer()` and `TestConfigCreateFailsNamingTheFileAndLeavesItUnchangedWhenItExists()`) actually correct?**
-  _`inProjectWithContainers()` has 85 INFERRED edges - model-reasoned connections that need verification._
+- **Why does `grafana` connect `TestLGTMStackServesGrafanaAndStoresOTLPTelemetry` to `Package Imports And Entry`, `testing.T`, `Detailed behaviour`, `Services`?**
+  _High betweenness centrality (0.042) - this node is a cross-community bridge._
+- **Are the 290 inferred relationships involving `run()` (e.g. with `TestConfigCreateKeepsActivepiecesFlowsFolderAndPasswordFromTheExistingFile()` and `TestConfigCreateWritesActivepiecesDatabaseQueueAndWorkersAndCredentialsOnlyWhereTheyDiffer()`) actually correct?**
+  _`run()` has 290 INFERRED edges - model-reasoned connections that need verification._
+- **What connects `github.com/linkrjr/infrastructure`, `example.com/eventsink`, `example.com/wordcount` to the rest of the system?**
+  _17 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Should `healthy` be split into smaller, more focused modules?**
+  _Cohesion score 0.05847076461769116 - nodes in this community are weakly interconnected._
+- **Why does `Services` connect `Services` to `devstack`, `TestLGTMStackServesGrafanaAndStoresOTLPTelemetry`?**
+  _High betweenness centrality (0.036) - this node is a cross-community bridge._
+- **Are the 141 inferred relationships involving `healthy()` (e.g. with `TestConfigCreateKeepsActivepiecesFlowsFolderAndPasswordFromTheExistingFile()` and `TestConfigCreateWritesActivepiecesDatabaseQueueAndWorkersAndCredentialsOnlyWhereTheyDiffer()`) actually correct?**
+  _`healthy()` has 141 INFERRED edges - model-reasoned connections that need verification._
 - **Should `config/config_test.go` be split into smaller, more focused modules?**
-  _Cohesion score 0.09990749306197964 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.14793741109530584 - nodes in this community are weakly interconnected._

@@ -106,7 +106,8 @@ func configCreate(args []string, stdout io.Writer) error {
 			if st.PasswordSet && !slices.ContainsFunc(sp.Service.Credentials, func(c catalog.Credential) bool {
 				return c.Name == "password" && sp.Values.Cred["password"] != c.Value
 			}) {
-				notes = append(notes, "n8n: its owner password is not recorded: add it under services.n8n.credentials.password in devstack.yaml, or down and up will reset it to the default")
+				who := map[string]string{"n8n": "owner", "activepieces": "admin"}[sp.Service.Name]
+				notes = append(notes, fmt.Sprintf("%s: its %s password is not recorded: add it under services.%[1]s.credentials.password in devstack.yaml, or down and up will reset it to the default", sp.Service.Name, who))
 			}
 		}
 		sp.Host = onHost[sp.Service.Name]

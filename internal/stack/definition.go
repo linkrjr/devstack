@@ -194,11 +194,17 @@ func containerService(project string, sp config.Resolved, c catalog.Container, v
 	return svc, nil
 }
 
+// HasOwnerLogin is whether the service's owner login (credentials email and
+// password) is created in the service by devstack, rather than the service being
+// started with it: n8n and activepieces.
+func HasOwnerLogin(name string) bool { return name == "n8n" || name == "activepieces" }
+
 // recordedCredentials are the credentials kept in a service's settings label.
-// n8n's password is left out: n8n gets only its hash, and the plain password
-// must not appear on the container; it is read from devstack.yaml instead.
+// The password of an owner login is left out: n8n gets only its hash and
+// Activepieces is signed up through its API, so the plain password must not
+// appear on the container; it is read from devstack.yaml instead.
 func recordedCredentials(sp config.Resolved) map[string]string {
-	if sp.Service.Name != "n8n" {
+	if !HasOwnerLogin(sp.Service.Name) {
 		return sp.Values.Cred
 	}
 	cred := maps.Clone(sp.Values.Cred)
@@ -206,9 +212,9 @@ func recordedCredentials(sp config.Resolved) map[string]string {
 	return cred
 }
 
-// ownerPasswordSet is whether n8n's owner password is not the catalog default.
+// ownerPasswordSet is whether an owner login's password is not the catalog default.
 func ownerPasswordSet(sp config.Resolved) bool {
-	if sp.Service.Name != "n8n" {
+	if !HasOwnerLogin(sp.Service.Name) {
 		return false
 	}
 	for _, c := range sp.Service.Credentials {
