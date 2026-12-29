@@ -1,6 +1,6 @@
 ---
 name: devstack
-description: Run a project's local backing services in Docker with the devstack CLI (Postgres, MySQL, MongoDB, Redis, RabbitMQ, Kafka, Mailpit, ELK, Vault, Forgejo, AWS/GCP/Azure emulators, Keycloak, OpenFGA, NocoDB, Superset, Grafana LGTM, Ollama, LiteLLM, n8n). Use when a project needs any of these running locally, when wiring an app or its container to them, or when a devstack service fails.
+description: Run a project's local backing services in Docker with the devstack CLI (Postgres, MySQL, MongoDB, Redis, RabbitMQ, Kafka, Mailpit, ELK, Vault, Forgejo, AWS/GCP/Azure emulators, Keycloak, OpenFGA, NocoDB, Superset, Grafana LGTM, Ollama, LiteLLM, n8n, Activepieces). Use when a project needs any of these running locally, when wiring an app or its container to them, or when a devstack service fails.
 ---
 
 `devstack` runs one stack of backing services per project folder and prints how to connect to them. Every command acts on the stack of the current folder, so run it from the project root. Errors exit 1 with a `devstack:` message that names the fix; read it before retrying.
@@ -36,4 +36,4 @@ Edits to `devstack.yaml` reach running containers only after `devstack down` the
 
 ## Reference
 
-[`devstack-readme.md`](devstack-readme.md) is the full manual. Read the matching section before configuring a service option: floci clouds and regions, Postgres/MySQL read replicas, service databases (`database: postgres`), Ollama models and host mode, LiteLLM `model_list` and cache, n8n (queue mode, pre-created credentials, workflow import), Superset connections, the proxy port, or `devstack swarm` (a separate Docker Swarm on Lima VMs, unrelated to project stacks).
+[`devstack-readme.md`](devstack-readme.md) is the full manual. Read the matching section before configuring a service option: floci clouds and regions, Postgres/MySQL read replicas, service databases (`database: postgres`), Ollama models and host mode, LiteLLM `model_list` and cache, n8n (queue mode, pre-created credentials, workflow import), Activepieces (admin login, queue mode, pre-created connections, flow import), Superset connections, the proxy port, or `devstack swarm` (a separate Docker Swarm on Lima VMs, unrelated to project stacks).
