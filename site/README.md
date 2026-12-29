@@ -15,7 +15,7 @@ Run these from `site/`.
 | `bun run build` | Generates the pages, runs `astro build` into `dist/`, then checks every internal link and anchor in `dist/`. |
 | `bun run generate` | Only generates the pages into `src/content/docs/`. |
 | `bun run preview` | Serves `dist/` from the last `bun run build`. |
-| `bun test` | Runs the generator, link and landing page tests, including a check of the real README. |
+| `bun test` | Runs the generator, link, landing page and hero tests, including a check of the real README and of the hero image file. |
 
 ## How the pages are made
 
@@ -31,6 +31,30 @@ Run these from `site/`.
 The generated pages are git-ignored. Do not edit them, because the next build overwrites them. The generator removes only the pages it wrote earlier, which it recognises by a marker line.
 
 Hand-written files in `src/content/docs/` are `index.mdx` (the landing page) and `404.mdx`. `index.mdx` lists the services by hand. `scripts/landing.test.ts` fails if a service in the README Services table is missing from it.
+
+## Landing page hero image
+
+The landing page hero has a background image. Its files:
+
+| File | What it is |
+|---|---|
+| `src/assets/hero/hero-background.svg` | The image source, written by hand as SVG. |
+| `src/assets/hero/prompt.md` | The exact prompt the SVG was made from, and the generator (Claude, as SVG). |
+| `src/assets/hero/hero-background.webp` | The image the page uses. |
+| `src/styles/hero.css` | The background and the theme overlay. Loaded through `customCss` in `astro.config.ts`. |
+
+The CSS paints the image on a pseudo-element of the hero, and only when the element has `data-has-hero` (the landing page). Docs pages and the sections below the hero have no background image. The image is decorative and is not announced to screen readers.
+
+The build and the Pages workflow do not regenerate the image and make no call to any AI service. Nothing needs a secret.
+
+To change the image, edit the SVG and the prompt together, then re-render the WebP:
+
+1. Render `hero-background.svg` at 2400x1200 with headless Chrome to a PNG.
+2. Encode the PNG to `hero-background.webp` with `cwebp`.
+
+There is no script for these steps. `scripts/hero-image.test.ts` fails if the WebP is over 300 KB, is narrower than 1920 px, or is not WebP. It also fails if the prompt does not name devstack and the services the image stands for, or if the SVG contains text, fonts or embedded images.
+
+The overlay sits between the image and the text. Its colours are the `--hero-overlay` variables in `hero.css`: one for dark mode and one for light mode, selected by Starlight's `data-theme`. `scripts/hero-style.test.ts` fails if the hero title, tagline or button text falls below WCAG AA contrast over the overlay, so run `bun test` after changing either the overlay or the text colours.
 
 ## Link rules
 
