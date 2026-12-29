@@ -7,7 +7,7 @@ import { BASE, README_URL, REPO_URL } from './scripts/readme';
 const { pages } = loadReadme();
 
 export default defineConfig({
-  site: 'https://linkrjr.github.io',
+  site: 'https://devstack.rgomes.me',
   base: BASE,
   integrations: [
     starlight({

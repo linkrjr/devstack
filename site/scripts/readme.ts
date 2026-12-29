@@ -7,7 +7,7 @@ import { toString } from 'mdast-util-to-string';
 import { gfm } from 'micromark-extension-gfm';
 import type { Heading, Nodes, Root } from 'mdast';
 
-export const BASE = '/devstack/';
+export const BASE = '/';
 export const REPO_URL = 'https://github.com/linkrjr/devstack';
 export const README_URL = `${REPO_URL}/blob/main/README.md`;
 export const EDIT_URL = `${REPO_URL}/edit/main/README.md`;

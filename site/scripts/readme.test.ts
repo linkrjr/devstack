@@ -73,13 +73,13 @@ describe('parseReadme', () => {
   });
 
   test('anchors to another page become base-prefixed page links', () => {
-    expect(pages[2].body).toContain('[config](/devstack/project-config-devstack-yaml/)');
-    expect(pages[2].body).toContain('[req](/devstack/requirements/)');
-    expect(pages[0].body).toContain('[link](/devstack/install/)');
+    expect(pages[2].body).toContain('[config](/project-config-devstack-yaml/)');
+    expect(pages[2].body).toContain('[req](/requirements/)');
+    expect(pages[0].body).toContain('[link](/install/)');
   });
 
   test('anchors to a ### heading keep the fragment, same page or not', () => {
-    expect(pages[3].body).toContain('[skill](/devstack/install/#claude-code-skill)');
+    expect(pages[3].body).toContain('[skill](/install/#claude-code-skill)');
     expect(pages[3].body).toContain('[here](#saving-the-running-stack)');
   });
 
