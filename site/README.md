@@ -86,3 +86,7 @@ The GitHub links are built from `REPO_URL`, `README_URL` and `EDIT_URL` in `scri
 ## Deployment
 
 `.github/workflows/pages.yml` builds the site on every pull request, including the link check. Nothing is published from a pull request. A push to `main` that changes `README.md`, `site/` or the workflow builds the site and publishes `site/dist`. A manual run publishes it too.
+
+## Analytics
+
+Every page loads the GoatCounter script (`https://devstack.goatcounter.com`) as the last element before `</body>`. `src/components/PageFrame.astro` adds it by overriding Starlight's `PageFrame` component, registered under `components` in `astro.config.ts`.

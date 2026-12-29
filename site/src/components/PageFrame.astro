@@ -1,0 +1,16 @@
+---
+// Wraps Starlight's PageFrame to add the GoatCounter analytics script as the
+// last element of <body>, right before </body>, on every page.
+import Default from '@astrojs/starlight/components/PageFrame.astro';
+---
+
+<Default {...Astro.props}>
+  <slot name="header" slot="header" />
+  <slot name="sidebar" slot="sidebar" />
+  <slot />
+</Default>
+<script
+  is:inline
+  data-goatcounter="https://devstack.goatcounter.com/count"
+  async
+  src="//gc.zgo.at/count.js"></script>
