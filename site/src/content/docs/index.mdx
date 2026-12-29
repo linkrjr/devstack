@@ -9,4 +9,71 @@ hero:
     - text: Read the docs
       link: /devstack/overview/
       icon: right-arrow
+    - text: View on GitHub
+      link: https://github.com/linkrjr/devstack
+      icon: external
+      variant: minimal
 ---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+## Install
+
+```sh
+go install github.com/linkrjr/devstack/cmd/devstack@latest
+```
+
+devstack runs on macOS with a Docker-compatible runtime. See [Requirements](/devstack/requirements/) and [Install](/devstack/install/).
+
+## See it run
+
+```console
+$ devstack up postgres redis
+
+All services are healthy.
+
+postgres
+  URL: postgres://postgres:postgres@localhost:5432/postgres
+
+redis
+  URL: redis://localhost:6379
+
+$ devstack status
+postgres (running)
+  URL: postgres://postgres:postgres@localhost:5432/postgres
+redis (running)
+  URL: redis://localhost:6379
+```
+
+## Services
+
+<CardGrid>
+  <Card title="Databases" icon="seti:db">
+    `postgres`, `mysql`, `mongodb`, `redis`
+  </Card>
+  <Card title="Queues and mail" icon="rocket">
+    `kafka`, `rabbitmq`, `mailpit`
+  </Card>
+  <Card title="Cloud emulation" icon="cloud-download">
+    `floci`: AWS, GCP or Azure
+  </Card>
+  <Card title="Secrets and identity" icon="approve-check">
+    `vault`, `keycloak`, `openfga`
+  </Card>
+  <Card title="Observability" icon="magnifier">
+    `elk`, `lgtm`
+  </Card>
+  <Card title="Developer tools" icon="setting">
+    `forgejo`, `nocodb`, `superset`
+  </Card>
+  <Card title="AI" icon="star">
+    `ollama`, `litellm`
+  </Card>
+  <Card title="AI Agents" icon="puzzle">
+    `n8n`, `activepieces`
+  </Card>
+</CardGrid>
+
+Versions, ports, hostnames and credentials for each are on the [Services](/devstack/services/) page.
+
+[Requirements](/devstack/requirements/) · [Contributing](https://github.com/linkrjr/devstack/blob/main/README.md#testing) · [GitHub](https://github.com/linkrjr/devstack)
