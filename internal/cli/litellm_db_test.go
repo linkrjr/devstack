@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/linkrjr/infrastructure/internal/catalog"
-	"github.com/linkrjr/infrastructure/internal/stack"
+	"github.com/linkrjr/devstack/internal/catalog"
+	"github.com/linkrjr/devstack/internal/stack"
 )
 
 // checklistOf is the catalog reduced to the named services, in catalog order.

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/linkrjr/infrastructure/internal/catalog"
-	"github.com/linkrjr/infrastructure/internal/config"
+	"github.com/linkrjr/devstack/internal/catalog"
+	"github.com/linkrjr/devstack/internal/config"
 )
 
 // liteLLMSettings is the litellm_settings of the config litellm is created with.

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/linkrjr/infrastructure/internal/stack"
+	"github.com/linkrjr/devstack/internal/stack"
 )
 
 // inProjectWithContainers runs the test inside a fresh project folder whose stack holds cs.

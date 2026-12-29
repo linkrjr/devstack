@@ -7,7 +7,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/linkrjr/infrastructure/internal/stack"
+	"github.com/linkrjr/devstack/internal/stack"
 )
 
 // downStack is swapped in tests.

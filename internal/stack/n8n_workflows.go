@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/linkrjr/infrastructure/internal/config"
+	"github.com/linkrjr/devstack/internal/config"
 )
 
 // ImportN8NWorkflows imports into the n8n n8n (exposed, its owner login set)

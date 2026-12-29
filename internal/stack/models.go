@@ -11,7 +11,7 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/linkrjr/infrastructure/internal/config"
+	"github.com/linkrjr/devstack/internal/config"
 )
 
 // pullModels makes every model in each spec's model list available, in list

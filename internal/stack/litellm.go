@@ -7,8 +7,8 @@ import (
 	"os"
 	"slices"
 
-	"github.com/linkrjr/infrastructure/internal/catalog"
-	"github.com/linkrjr/infrastructure/internal/config"
+	"github.com/linkrjr/devstack/internal/catalog"
+	"github.com/linkrjr/devstack/internal/config"
 )
 
 // liteLLMModel is one entry of the proxy config's model_list.

@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/linkrjr/infrastructure/internal/catalog"
-	"github.com/linkrjr/infrastructure/internal/config"
+	"github.com/linkrjr/devstack/internal/catalog"
+	"github.com/linkrjr/devstack/internal/config"
 )
 
 // N8NCredential is a credential devstack adds to n8n: its name, n8n's

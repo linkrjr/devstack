@@ -1,4 +1,4 @@
-module github.com/linkrjr/infrastructure
+module github.com/linkrjr/devstack
 
 go 1.26.3
 

@@ -8,8 +8,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/linkrjr/infrastructure/internal/catalog"
-	"github.com/linkrjr/infrastructure/internal/stack"
+	"github.com/linkrjr/devstack/internal/catalog"
+	"github.com/linkrjr/devstack/internal/stack"
 )
 
 func project(args []string, stdout io.Writer) error {

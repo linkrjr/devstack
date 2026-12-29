@@ -8,8 +8,8 @@ import (
 	"io"
 	"time"
 
-	"github.com/linkrjr/infrastructure/internal/stack"
-	"github.com/linkrjr/infrastructure/internal/swarm"
+	"github.com/linkrjr/devstack/internal/stack"
+	"github.com/linkrjr/devstack/internal/swarm"
 )
 
 // swarmCluster is the part of swarm.Cluster the commands use.

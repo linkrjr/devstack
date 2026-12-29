@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/linkrjr/infrastructure/internal/config"
-	"github.com/linkrjr/infrastructure/internal/stack"
+	"github.com/linkrjr/devstack/internal/config"
+	"github.com/linkrjr/devstack/internal/stack"
 )
 
 // TestMain keeps the tests away from the user's own ~/.config/devstack.

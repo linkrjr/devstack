@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/linkrjr/infrastructure/internal/catalog"
-	"github.com/linkrjr/infrastructure/internal/config"
+	"github.com/linkrjr/devstack/internal/catalog"
+	"github.com/linkrjr/devstack/internal/config"
 )
 
 // connection is a Superset database connection devstack registers: its name

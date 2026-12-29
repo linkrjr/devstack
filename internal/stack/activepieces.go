@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/linkrjr/infrastructure/internal/config"
+	"github.com/linkrjr/devstack/internal/config"
 )
 
 // EnsureActivepiecesAdmin makes sure the Activepieces ap (exposed, its admin

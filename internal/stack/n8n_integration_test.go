@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/linkrjr/infrastructure/internal/config"
+	"github.com/linkrjr/devstack/internal/config"
 )
 
 // n8nLogin posts the owner login to the n8n of project through the proxy on

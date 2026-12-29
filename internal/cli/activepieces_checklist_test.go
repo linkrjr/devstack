@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/linkrjr/infrastructure/internal/catalog"
-	"github.com/linkrjr/infrastructure/internal/stack"
+	"github.com/linkrjr/devstack/internal/catalog"
+	"github.com/linkrjr/devstack/internal/stack"
 )
 
 // aiAgentSvcs are postgres and redis followed by the AI Agents group: n8n, activepieces.

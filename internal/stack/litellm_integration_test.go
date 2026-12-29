@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/linkrjr/infrastructure/internal/catalog"
+	"github.com/linkrjr/devstack/internal/catalog"
 )
 
 // Run with: go test -tags integration -run LiteLLM ./internal/stack

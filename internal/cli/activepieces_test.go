@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/linkrjr/infrastructure/internal/config"
-	"github.com/linkrjr/infrastructure/internal/stack"
+	"github.com/linkrjr/devstack/internal/config"
+	"github.com/linkrjr/devstack/internal/stack"
 )
 
 func TestListShowsActivepiecesWithVersionNoHostPortTheProxyHostnameAndADescription(t *testing.T) { // AC1

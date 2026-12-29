@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/linkrjr/infrastructure/internal/config"
+	"github.com/linkrjr/devstack/internal/config"
 )
 
 // fakeSuperset answers the slice of Superset's REST API devstack uses. It

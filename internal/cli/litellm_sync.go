@@ -8,8 +8,8 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/linkrjr/infrastructure/internal/config"
-	"github.com/linkrjr/infrastructure/internal/stack"
+	"github.com/linkrjr/devstack/internal/config"
+	"github.com/linkrjr/devstack/internal/stack"
 )
 
 // syncLiteLLMModels is swapped in tests.

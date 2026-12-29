@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/linkrjr/infrastructure/internal/config"
+	"github.com/linkrjr/devstack/internal/config"
 )
 
 func activepiecesSpec(t *testing.T) config.Resolved {

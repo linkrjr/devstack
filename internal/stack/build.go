@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/linkrjr/infrastructure/internal/config"
+	"github.com/linkrjr/devstack/internal/config"
 )
 
 // pullableServices names the containers of specs whose image comes from a

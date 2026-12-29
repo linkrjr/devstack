@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/linkrjr/infrastructure/internal/stack"
+	"github.com/linkrjr/devstack/internal/stack"
 )
 
 func TestUpSaysLiteLLMSendsTracesToLGTMWhenLGTMIsBeingStarted(t *testing.T) {

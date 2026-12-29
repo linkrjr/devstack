@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/linkrjr/infrastructure/internal/config"
+	"github.com/linkrjr/devstack/internal/config"
 )
 
 // ImportActivepiecesFlows imports into the Activepieces ap (exposed, its admin

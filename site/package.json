@@ -1,0 +1,25 @@
+{
+  "name": "devstack-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "bun run scripts/generate.ts",
+    "dev": "bun run scripts/generate.ts && astro dev",
+    "build": "bun run scripts/generate.ts && astro build && bun run scripts/check-dist.ts",
+    "preview": "astro preview",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "@types/mdast": "^4.0.4"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.43.4",
+    "astro": "^7.5.4",
+    "github-slugger": "^2.0.0",
+    "mdast-util-from-markdown": "^2.1.0",
+    "mdast-util-gfm": "^3.1.0",
+    "mdast-util-to-string": "^4.0.0",
+    "micromark-extension-gfm": "^3.0.0"
+  }
+}
