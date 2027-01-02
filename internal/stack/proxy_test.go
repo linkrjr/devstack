@@ -124,7 +124,7 @@ func TestDefinitionTalksHTTP2ToGCPFloci(t *testing.T) {
 }
 
 func TestProxyDefinitionPublishesOnBothLoopbacksAndServesTheDashboard(t *testing.T) {
-	b, err := proxyDefinition(8088)
+	b, err := sharedDefinition(8088, "/cfg")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestProxyDefinitionPublishesOnBothLoopbacksAndServesTheDashboard(t *testing
 }
 
 func TestProxyDefinitionMapsHostDockerInternalToTheHostGateway(t *testing.T) {
-	b, err := proxyDefinition(80)
+	b, err := sharedDefinition(80, "/cfg")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +228,7 @@ func TestSyncSharedRemovesTheProxyWhenNoProjectNeedsIt(t *testing.T) {
 }
 
 func TestSharedDefinitionIsTheDevstackSharedProject(t *testing.T) {
-	b, err := proxyDefinition(80)
+	b, err := sharedDefinition(80, "/cfg")
 	if err != nil {
 		t.Fatal(err)
 	}

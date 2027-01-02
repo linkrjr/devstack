@@ -57,22 +57,47 @@ func ProxyLabel(dir string) string {
 	return label
 }
 
-// proxyDefinition is the proxy's Compose file, publishing port on both
-// loopback addresses because *.localhost may resolve to either.
-func proxyDefinition(port int) ([]byte, error) {
+// sharedDefinition is the shared project's Compose file: the proxy, publishing
+// port on both loopback addresses because *.localhost may resolve to either,
+// and the Homepage dashboard with its config in configDir.
+func sharedDefinition(port int, configDir string) ([]byte, error) {
 	type service struct {
 		Image         string            `json:"image"`
 		ContainerName string            `json:"container_name"`
-		Command       []string          `json:"command"`
-		Ports         []string          `json:"ports"`
-		Volumes       []string          `json:"volumes"`
-		ExtraHosts    []string          `json:"extra_hosts"`
+		Command       []string          `json:"command,omitempty"`
+		Ports         []string          `json:"ports,omitempty"`
+		Volumes       []string          `json:"volumes,omitempty"`
+		ExtraHosts    []string          `json:"extra_hosts,omitempty"`
+		Environment   map[string]string `json:"environment,omitempty"`
 		Labels        map[string]string `json:"labels"`
 	}
 	f := struct {
 		Name     string             `json:"name"`
 		Services map[string]service `json:"services"`
-	}{sharedProject, map[string]service{"traefik": {
+	}{sharedProject, map[string]service{"homepage": {
+		Image:         homepageImage,
+		ContainerName: homepageContainer,
+		Volumes:       []string{configDir + ":/app/config"},
+		Environment: map[string]string{
+			"HOMEPAGE_ALLOWED_HOSTS": fmt.Sprintf("%s,%s:%d", HomeHost, HomeHost, port),
+		},
+		Labels: map[string]string{
+			"devstack.service":                                             "home",
+			"traefik.enable":                                               "true",
+			"traefik.http.routers.devstack-home.rule":                      "Host(`" + HomeHost + "`)",
+			"traefik.http.routers.devstack-home.entrypoints":               "web",
+			"traefik.http.routers.devstack-home.service":                   "devstack-home",
+			"traefik.http.services.devstack-home.loadbalancer.server.port": "3000",
+		},
+	}, dockerFilterService: {
+		Image:         dockerFilterImage,
+		ContainerName: dockerFilterContainer,
+		Volumes: []string{
+			dockerSocket + ":" + dockerSocket + ":ro",
+			filepath.Join(configDir, dockerFilterFile) + ":/etc/nginx/nginx.conf:ro",
+		},
+		Labels: map[string]string{"devstack.service": "home-filter"},
+	}, "traefik": {
 		Image:         proxyImage,
 		ContainerName: proxyContainer,
 		Command: []string{
@@ -122,7 +147,7 @@ func runsContainers(specs []config.Resolved) bool {
 // routedProjects maps each Compose project with routed containers, running
 // or not, to their proxy hostnames.
 func (s Stack) routedProjects(ctx context.Context) (map[string][]string, error) {
-	all, err := s.devstackProjects(ctx)
+	all, _, err := s.devstackProjects(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -135,30 +160,37 @@ func (s Stack) routedProjects(ctx context.Context) (map[string][]string, error) 
 }
 
 // devstackProjects maps each Compose project with a devstack container,
-// running or not, to its proxy hostnames (none for a project without routes).
+// running or not, to its proxy hostnames (none for a project without routes),
+// and lists the dashboard groups those containers are labelled with, sorted.
 // The shared project itself, and the one older devstacks called it, are not
 // devstack projects: they are what the others need.
-func (s Stack) devstackProjects(ctx context.Context) (map[string][]string, error) {
+func (s Stack) devstackProjects(ctx context.Context) (map[string][]string, []string, error) {
 	var out, errb bytes.Buffer
 	if err := s.run(ctx, "", nil, &out, &errb, "ps", "-a", "--filter", "label=devstack.service",
-		"--format", `{{.Label "com.docker.compose.project"}}`+"\t"+`{{.Label "`+hostsLabel+`"}}`); err != nil {
-		return nil, fmt.Errorf("cannot list containers: %w: %s", err, strings.TrimSpace(errb.String()))
+		"--format", `{{.Label "com.docker.compose.project"}}`+"\t"+`{{.Label "`+hostsLabel+`"}}`+"\t"+`{{.Label "`+homepageGroupLabel+`"}}`); err != nil {
+		return nil, nil, fmt.Errorf("cannot list containers: %w: %s", err, strings.TrimSpace(errb.String()))
 	}
 	projects := map[string][]string{}
+	var groups []string
 	// Only newlines are trimmed: a project without routes ends its line with a tab.
 	for _, line := range strings.Split(strings.Trim(out.String(), "\r\n"), "\n") {
-		project, hosts, ok := strings.Cut(line, "\t")
-		if !ok || project == "" || project == sharedProject || project == oldProxyProject {
+		cols := strings.SplitN(line, "\t", 3)
+		if len(cols) < 2 || cols[0] == "" || cols[0] == sharedProject || cols[0] == oldProxyProject {
 			continue
 		}
+		project := cols[0]
 		projects[project] = projects[project]
-		for _, h := range strings.Split(hosts, ",") {
+		for _, h := range strings.Split(cols[1], ",") {
 			if h != "" && !slices.Contains(projects[project], h) {
 				projects[project] = append(projects[project], h)
 			}
 		}
+		if len(cols) == 3 && cols[2] != "" && !slices.Contains(groups, cols[2]) {
+			groups = append(groups, cols[2])
+		}
 	}
-	return projects, nil
+	sort.Strings(groups)
+	return projects, groups, nil
 }
 
 // checkHostClash fails when another project, from a folder with the same
@@ -242,7 +274,7 @@ func (s Stack) SyncShared(ctx context.Context, port int) error {
 	if err := s.removeOldProxy(ctx); err != nil {
 		return err
 	}
-	all, err := s.devstackProjects(ctx)
+	all, groups, err := s.devstackProjects(ctx)
 	if err != nil {
 		return err
 	}
@@ -260,7 +292,11 @@ func (s Stack) SyncShared(ctx context.Context, port int) error {
 		}
 		return nil
 	}
-	file, err := proxyDefinition(port)
+	configDir, err := writeHomepageConfig(groups)
+	if err != nil {
+		return err
+	}
+	file, err := sharedDefinition(port, configDir)
 	if err != nil {
 		return err
 	}
