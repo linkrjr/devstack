@@ -181,6 +181,7 @@ func containerService(project string, sp config.Resolved, c catalog.Container, v
 		svc.Volumes = append(svc.Volumes, dockerSocket+":"+dockerSocket)
 	}
 	routeLabels(svc.Labels, project, sp.Values.Project, c)
+	dashboardLabels(svc.Labels, sp, c)
 	for _, d := range c.DependsOn {
 		if svc.DependsOn == nil {
 			svc.DependsOn = map[string]composeDependency{}

@@ -5,10 +5,56 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
+	"github.com/linkrjr/devstack/internal/catalog"
 	"github.com/linkrjr/devstack/internal/config"
 	"gopkg.in/yaml.v3"
 )
+
+// dashboardLabels adds the labels that make Homepage list c under its
+// project's group: the service's name (the container's when the service runs
+// several long-running containers), icon and description, a link to the
+// container's first route, and for a container without routes its host
+// endpoints. One-shot containers get none, and neither do containers of a
+// project with no hostname label. The labels are fixed when the container is
+// created, so the link keeps the proxy port it was created with. No
+// credentials go on them.
+func dashboardLabels(labels map[string]string, sp config.Resolved, c catalog.Container) {
+	group := sp.Values.Project
+	if c.OneShot || group == "" {
+		return
+	}
+	name, running := sp.Service.Name, 0
+	for _, o := range sp.Containers() {
+		if !o.OneShot {
+			running++
+		}
+	}
+	if running > 1 {
+		name = c.Name
+	}
+	icon := sp.Service.Icon
+	if icon == "" {
+		icon = catalog.FallbackIcon
+	}
+	description := sp.Service.Description
+	if len(c.Routes) > 0 {
+		labels["homepage.href"] = escape(sp.Values.URL[c.Routes[0].Key])
+	} else {
+		var endpoints []string
+		for _, p := range c.Ports {
+			endpoints = append(endpoints, fmt.Sprintf("127.0.0.1:%d", sp.Values.Port[p.Name]))
+		}
+		if len(endpoints) > 0 {
+			description += " · " + strings.Join(endpoints, ", ")
+		}
+	}
+	labels[homepageGroupLabel] = group
+	labels["homepage.name"] = name
+	labels["homepage.icon"] = icon
+	labels["homepage.description"] = escape(description)
+}
 
 // The dashboard is Homepage, in the shared project, served by the proxy at
 // HomeHost. It finds services from the homepage.* labels of devstack's

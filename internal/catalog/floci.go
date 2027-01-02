@@ -13,6 +13,8 @@ type Cloud struct {
 	Label string
 	// Regions are the default first and second region.
 	Regions [2]string
+	// Icon is the cloud's dashboard icon (see Service.Icon).
+	Icon string
 
 	image, version string
 	port           int
@@ -52,7 +54,7 @@ func routeAddr(key string) string { return `{{index .Addr "` + key + `"}}` }
 func Clouds() []Cloud {
 	return []Cloud{
 		{
-			Name: "aws", Label: "AWS", Regions: [2]string{"us-east-1", "eu-west-1"},
+			Name: "aws", Label: "AWS", Icon: "aws.png", Regions: [2]string{"us-east-1", "eu-west-1"},
 			image: "floci/floci", version: "2.4.0", port: 4566, envPrefix: "FLOCI_", localHost: true,
 			credentials: []Credential{{"access_key_id", "test"}, {"secret_access_key", "test"}},
 			accessControl: []EnvVar{
@@ -87,7 +89,7 @@ func Clouds() []Cloud {
 			},
 		},
 		{
-			Name: "gcp", Label: "GCP", Regions: [2]string{"us-central1", "europe-west1"},
+			Name: "gcp", Label: "GCP", Icon: "google-cloud.png", Regions: [2]string{"us-central1", "europe-west1"},
 			image: "floci/floci-gcp", version: "0.12.0", port: 4588, envPrefix: "FLOCI_GCP_",
 			// gRPC clients (Pub/Sub, Firestore) speak HTTP/2 only.
 			h2c:          true,
@@ -116,7 +118,7 @@ func Clouds() []Cloud {
 			},
 		},
 		{
-			Name: "azure", Label: "Azure", Regions: [2]string{"eastus", "westeurope"},
+			Name: "azure", Label: "Azure", Icon: "azure.png", Regions: [2]string{"eastus", "westeurope"},
 			image: "floci/floci-az", version: "0.16.0", port: 4577, envPrefix: "FLOCI_AZ_",
 			credentials: []Credential{{"account_name", "devstoreaccount1"}, {"account_key", azuriteKey}},
 			// Azure Policy deny, append and audit rules on resource writes.
@@ -186,6 +188,7 @@ func Floci(cloud string, regions []string, multi bool) Service {
 	}
 	s := Service{
 		Name:        "floci",
+		Icon:        c.Icon,
 		Description: "Local AWS, GCP or Azure emulator, optionally in two regions",
 		Version:     c.version,
 		Credentials: c.credentials,
