@@ -14,7 +14,7 @@ Each project's services are printed once by `up` and `status`, and then live onl
 ## Decisions
 - The shared Compose project `devstack-proxy` is renamed `devstack-shared`. It holds the services every project uses: `traefik` (container `devstack-proxy`, unchanged) and the new `homepage` (container `devstack-home`). Container names keep their role; the project name reflects that the project is shared.
 - Homepage is served only through the proxy at `http://home.localhost` (plus the proxy port when it is not 80). It publishes no host port.
-- Homepage finds services from Docker container labels (its Docker autodiscovery), through the Docker socket mounted read-only. devstack writes no per-service dashboard config.
+- Homepage finds services from Docker container labels (its Docker autodiscovery). It reaches Docker only through the `docker-filter` service, which mounts the socket read-only and passes on only devstack's containers. See Findings. devstack writes no per-service dashboard config.
 - The shared project runs while any devstack project has containers, running or not, whether or not they have hostnames. Today it runs only while a project has a routed container. So a stack with only postgres now also starts Traefik and Homepage.
 - Dashboard shows links and container state only: no Homepage service widgets (Grafana, Forgejo and the like), and Homepage joins no project networks. Widgets are a follow-up (see Scope).
 - One Homepage group per project, named after the project's hostname label (`<project>` in `<service>.<project>.localhost`).
@@ -74,11 +74,11 @@ homepage.description=<catalog description>[ · 127.0.0.1:<port>, ...]
 ### Shared Compose file
 - `proxyDefinition` becomes the shared definition, with the `homepage` service:
   - image pinned in code; `container_name: devstack-home`;
-  - Docker socket mounted read-only; `~/.config/devstack/homepage` mounted at `/app/config`;
+  - no Docker socket mount; `~/.config/devstack/homepage` mounted at `/app/config`; Docker access goes through `docker-filter` (see Findings);
   - `HOMEPAGE_ALLOWED_HOSTS=home.localhost,home.localhost:<port>`;
   - labels `devstack.service=home` and Traefik router labels for `Host(\`home.localhost\`)` on the `web` entrypoint, port 3000.
-- Homepage config written by devstack: `settings.yaml` (title `devstack`, groups laid out as rows), `docker.yaml` (one server `devstack` on the socket), and empty `services.yaml`, `bookmarks.yaml` and `widgets.yaml`.
-- Homepage's Docker discovery is limited to devstack's containers (AC16). If Homepage cannot filter by label, the build records how it was done (e.g. a socket proxy filtering on `devstack.service`) under Findings.
+- Homepage config written by devstack: `settings.yaml` (title `devstack`, groups laid out as rows), `docker.yaml` (one server `devstack` at `docker-filter:2375`), and empty `services.yaml`, `bookmarks.yaml` and `widgets.yaml`.
+- Homepage's Docker discovery is limited to devstack's containers (AC16) by the `docker-filter` service, which filters on `devstack.service`. See Findings.
 
 ### Sync
 - `SyncProxy` becomes `SyncShared`, keeping its steps (start or recreate on a new port, attach Traefik to project networks, detach from others, remove when unneeded) and adding:
@@ -93,7 +93,7 @@ homepage.description=<catalog description>[ · 127.0.0.1:<port>, ...]
 - Existing proxy errors keep their wording, with "devstack proxy" unchanged.
 
 ## Access and permissions
-Local single-user CLI. The dashboard has no login and is reachable by anything that can reach the proxy on loopback, like every other devstack hostname. It reads the Docker socket read-only.
+Local single-user CLI. The dashboard has no login and is reachable by anything that can reach the proxy on loopback, like every other devstack hostname. The Docker socket is mounted read-only in the `traefik` and `docker-filter` containers only; Homepage has no socket access (see Findings).
 
 ## Business rules
 - Shared project name `devstack-shared`; containers `devstack-proxy` and `devstack-home`; dashboard host `home.localhost`.
