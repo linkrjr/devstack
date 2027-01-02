@@ -1,4076 +1,4160 @@
 {
   "cmd/devstack/main.go": {
-    "mtime": 1798562565.514817,
-    "seen": 1798562876.428146,
+    "mtime": 1798852155.8178744,
+    "seen": 1798860517.930609,
     "ast_hash": "18e87defc648dfd54815d05cb943bce2",
     "semantic_hash": ""
   },
   "go.mod": {
-    "mtime": 1798562565.5151992,
-    "seen": 1798562876.428146,
+    "mtime": 1798852155.8208778,
+    "seen": 1798860517.93061,
     "ast_hash": "4a2e834e2591ed42f01cc3e79dbf748e",
     "semantic_hash": ""
   },
   "internal/catalog/catalog.go": {
-    "mtime": 1798560329.2250645,
-    "seen": 1798562876.428148,
-    "ast_hash": "33914cd5de8ff5f533bda1a0a8a63461",
+    "mtime": 1798855340.9895024,
+    "seen": 1798860517.930613,
+    "ast_hash": "0cee297878516e3867566496d77cc22a",
     "semantic_hash": ""
   },
   "internal/catalog/catalog_test.go": {
-    "mtime": 1798560329.2255564,
-    "seen": 1798562876.428149,
-    "ast_hash": "803dbadf2182608048b20c51d82e7014",
+    "mtime": 1798855340.9901798,
+    "seen": 1798860517.930615,
+    "ast_hash": "e5381db45c72910bcdd67ff3f09a8ae1",
     "semantic_hash": ""
   },
   "internal/catalog/floci.go": {
-    "mtime": 1798560329.2258751,
-    "seen": 1798562876.428149,
-    "ast_hash": "3e8d6d8a49f1747e2d121037a4ee5b11",
+    "mtime": 1798855340.9908016,
+    "seen": 1798860517.9306161,
+    "ast_hash": "4928119875e6c60a51fd3577ad87f0be",
     "semantic_hash": ""
   },
   "internal/catalog/floci_test.go": {
-    "mtime": 1798560329.2261667,
-    "seen": 1798562876.42815,
+    "mtime": 1798852155.8504167,
+    "seen": 1798860517.930617,
     "ast_hash": "7bae0cd120864932e26f4c6b29d53639",
     "semantic_hash": ""
   },
   "internal/cli/checklist.go": {
-    "mtime": 1798562565.5172021,
-    "seen": 1798562876.428153,
+    "mtime": 1798852155.8513358,
+    "seen": 1798860517.930623,
     "ast_hash": "31294363ba0cfaeadc94293b2378bfeb",
     "semantic_hash": ""
   },
   "internal/cli/checklist_test.go": {
-    "mtime": 1798562565.517921,
-    "seen": 1798562876.4281542,
+    "mtime": 1798852155.851665,
+    "seen": 1798860517.930625,
     "ast_hash": "7df9744f1ba80f31be6bd77ae2ea46ed",
     "semantic_hash": ""
   },
   "internal/cli/cli.go": {
-    "mtime": 1798562565.5182831,
-    "seen": 1798562876.428155,
+    "mtime": 1798852155.8517537,
+    "seen": 1798860517.9306262,
     "ast_hash": "37c990a5c362f2e41f5ac545883b1c8e",
     "semantic_hash": ""
   },
   "internal/cli/cli_test.go": {
-    "mtime": 1798562565.518552,
-    "seen": 1798562876.428155,
+    "mtime": 1798852155.8519425,
+    "seen": 1798860517.930627,
     "ast_hash": "60e2947c1fbfca97bf69421aa2de08ac",
     "semantic_hash": ""
   },
   "internal/cli/config.go": {
-    "mtime": 1798562565.519177,
-    "seen": 1798562876.428156,
+    "mtime": 1798852155.8520117,
+    "seen": 1798860517.930628,
     "ast_hash": "b95712e50558b6aa85d57d5cbcbd0b1b",
     "semantic_hash": ""
   },
   "internal/cli/config_test.go": {
-    "mtime": 1798562565.519359,
-    "seen": 1798562876.428156,
+    "mtime": 1798852155.8520794,
+    "seen": 1798860517.930629,
     "ast_hash": "b377f82c3ba176a28f246aa7bd0bcff7",
     "semantic_hash": ""
   },
   "internal/cli/down.go": {
-    "mtime": 1798562565.519591,
-    "seen": 1798562876.428156,
+    "mtime": 1798852155.8521552,
+    "seen": 1798860517.9306319,
     "ast_hash": "5d0bedb8e3d04aeb70355caf643ad040",
     "semantic_hash": ""
   },
   "internal/cli/down_test.go": {
-    "mtime": 1798562565.5197234,
-    "seen": 1798562876.4281569,
+    "mtime": 1798852155.852215,
+    "seen": 1798860517.930633,
     "ast_hash": "39e97e7f3030f20ae5126a9b203ec36a",
     "semantic_hash": ""
   },
   "internal/cli/floci_test.go": {
-    "mtime": 1798562565.5199678,
-    "seen": 1798562876.428158,
+    "mtime": 1798852155.8522806,
+    "seen": 1798860517.930634,
     "ast_hash": "464b110feba9ca4eb1f8b92888af5922",
     "semantic_hash": ""
   },
   "internal/cli/inspect.go": {
-    "mtime": 1798562565.5202267,
-    "seen": 1798562876.428159,
-    "ast_hash": "296b8aa32e0ac9cdb5db68a374ec0e0f",
+    "mtime": 1798855340.991947,
+    "seen": 1798860517.930635,
+    "ast_hash": "82b5d196e31443a1cb1203ab1c07cc28",
     "semantic_hash": ""
   },
   "internal/cli/inspect_test.go": {
-    "mtime": 1798562565.5205326,
-    "seen": 1798562876.428159,
+    "mtime": 1798852155.8526454,
+    "seen": 1798860517.930636,
     "ast_hash": "4123bf836e6dc3e80f0d5fb5787eea4a",
     "semantic_hash": ""
   },
   "internal/cli/main_test.go": {
-    "mtime": 1798562565.522735,
-    "seen": 1798562876.428164,
+    "mtime": 1798852155.8533435,
+    "seen": 1798860517.930646,
     "ast_hash": "e244e1bee82ca9e9c127dfdb3452f7e8",
     "semantic_hash": ""
   },
   "internal/cli/ollama.go": {
-    "mtime": 1798562565.5237253,
-    "seen": 1798562876.428166,
+    "mtime": 1798852155.853681,
+    "seen": 1798860517.93065,
     "ast_hash": "d8abf94c0727bba8fababad7d973f7fa",
     "semantic_hash": ""
   },
   "internal/cli/ollama_test.go": {
-    "mtime": 1798562565.5238652,
-    "seen": 1798562876.428166,
+    "mtime": 1798852155.8537476,
+    "seen": 1798860517.930651,
     "ast_hash": "f11b7164a8db5dd8bf2eb0874163d03c",
     "semantic_hash": ""
   },
   "internal/cli/project.go": {
-    "mtime": 1798562565.5240736,
-    "seen": 1798562876.4281669,
+    "mtime": 1798852155.8538215,
+    "seen": 1798860517.930651,
     "ast_hash": "39f027fb3765a7896924ac2a52e5c03b",
     "semantic_hash": ""
   },
   "internal/cli/project_integration_test.go": {
-    "mtime": 1798562565.5242786,
-    "seen": 1798562876.4281669,
+    "mtime": 1798852155.8538873,
+    "seen": 1798860517.9306529,
     "ast_hash": "70228dae85ce1bb6e36506e609ad6754",
     "semantic_hash": ""
   },
   "internal/cli/project_test.go": {
-    "mtime": 1798562565.5245116,
-    "seen": 1798562876.4281678,
+    "mtime": 1798852155.853955,
+    "seen": 1798860517.9306529,
     "ast_hash": "ed06247eff72be8081aa7bc64f8ec86c",
     "semantic_hash": ""
   },
   "internal/cli/up.go": {
-    "mtime": 1798562565.525356,
-    "seen": 1798562876.428171,
-    "ast_hash": "10b09c27340befe6d103398129bb8637",
+    "mtime": 1798855340.998076,
+    "seen": 1798860517.93066,
+    "ast_hash": "9c932e0cd9bce3e0e79b8a81b51a2c2e",
     "semantic_hash": ""
   },
   "internal/cli/up_test.go": {
-    "mtime": 1798562565.5255156,
-    "seen": 1798562876.428172,
+    "mtime": 1798852155.8562183,
+    "seen": 1798860517.9306612,
     "ast_hash": "3dcc3c612724ebc53d7434e114e827a3",
     "semantic_hash": ""
   },
   "internal/config/config.go": {
-    "mtime": 1798562565.5260997,
-    "seen": 1798562876.428173,
+    "mtime": 1798852155.8564553,
+    "seen": 1798860517.9306638,
     "ast_hash": "dec6ab70d0a6e12a96e0e777274d9127",
     "semantic_hash": ""
   },
   "internal/config/config_test.go": {
-    "mtime": 1798562565.526462,
-    "seen": 1798562876.428173,
+    "mtime": 1798852155.8565621,
+    "seen": 1798860517.930665,
     "ast_hash": "13189fc23b075a6efbba8d6c9e2954dc",
     "semantic_hash": ""
   },
   "internal/config/floci_test.go": {
-    "mtime": 1798560329.2412333,
-    "seen": 1798562876.428174,
+    "mtime": 1798852155.8566523,
+    "seen": 1798860517.930666,
     "ast_hash": "b17dd347f25870af9c2c39829c00f627",
     "semantic_hash": ""
   },
   "internal/config/global.go": {
-    "mtime": 1798560329.2415485,
-    "seen": 1798562876.428174,
+    "mtime": 1798852155.8568137,
+    "seen": 1798860517.930667,
     "ast_hash": "d04f096de30134730d3f2fbe343760cd",
     "semantic_hash": "d04f096de30134730d3f2fbe343760cd"
   },
   "internal/stack/definition.go": {
-    "mtime": 1798562565.5283256,
-    "seen": 1798562876.428183,
-    "ast_hash": "d10f0e07f8e0bb7d226d8967a9dc3e68",
+    "mtime": 1798855341.0003672,
+    "seen": 1798860517.930683,
+    "ast_hash": "7fe9fca9c3cf9e63640b5813cdaaf5be",
     "semantic_hash": ""
   },
   "internal/stack/definition_test.go": {
-    "mtime": 1798562565.5285647,
-    "seen": 1798562876.428183,
-    "ast_hash": "a38c193b70b6af18e613251903c09028",
+    "mtime": 1798855341.0008576,
+    "seen": 1798860517.9306839,
+    "ast_hash": "25fc6957f06354fabb9cf850abb54a53",
     "semantic_hash": ""
   },
   "internal/stack/down.go": {
-    "mtime": 1798562565.5287027,
-    "seen": 1798562876.428183,
-    "ast_hash": "6bc61cb4f356b835ede796110123e0af",
+    "mtime": 1798855341.0012984,
+    "seen": 1798860517.930685,
+    "ast_hash": "b0cd02851fae3b095df0d282b336eaef",
     "semantic_hash": ""
   },
   "internal/stack/down_test.go": {
-    "mtime": 1798560329.2467525,
-    "seen": 1798562876.428184,
+    "mtime": 1798852155.8595588,
+    "seen": 1798860517.930686,
     "ast_hash": "c1e339e26f5ee477656d3eab2c6bee08",
     "semantic_hash": "c1e339e26f5ee477656d3eab2c6bee08"
   },
   "internal/stack/integration_test.go": {
-    "mtime": 1798562565.5290487,
-    "seen": 1798562876.428184,
+    "mtime": 1798852155.859661,
+    "seen": 1798860517.930698,
     "ast_hash": "71652b98dc77e718cee0425eae6623fd",
     "semantic_hash": ""
   },
   "internal/stack/models.go": {
-    "mtime": 1798562565.5313458,
-    "seen": 1798562876.428194,
+    "mtime": 1798852155.8612957,
+    "seen": 1798860517.9307158,
     "ast_hash": "f7a68834d849bd3f27d299d48755a149",
     "semantic_hash": ""
   },
   "internal/stack/ollama.go": {
-    "mtime": 1798560329.2541118,
-    "seen": 1798562876.4281971,
+    "mtime": 1798852155.8619316,
+    "seen": 1798860517.930722,
     "ast_hash": "0e4da3b2007a570839faba2ab02ebfa5",
     "semantic_hash": "0e4da3b2007a570839faba2ab02ebfa5"
   },
   "internal/stack/ollama_models.go": {
-    "mtime": 1798562565.5321221,
-    "seen": 1798562876.4281979,
+    "mtime": 1798852155.8619819,
+    "seen": 1798860517.9307232,
     "ast_hash": "6f34a4c659fc49e2cd03b62fddbd60f8",
     "semantic_hash": ""
   },
   "internal/stack/ollama_models_test.go": {
-    "mtime": 1798562565.5322545,
-    "seen": 1798562876.4281988,
+    "mtime": 1798852155.862035,
+    "seen": 1798860517.9307241,
     "ast_hash": "d06cf1dca02626f5343d03ad693c4d2a",
     "semantic_hash": ""
   },
   "internal/stack/ollama_test.go": {
-    "mtime": 1798560329.2544549,
-    "seen": 1798562876.4281988,
+    "mtime": 1798852155.8620958,
+    "seen": 1798860517.930725,
     "ast_hash": "fa6931508c20c0225ddb976f538db786",
     "semantic_hash": "fa6931508c20c0225ddb976f538db786"
   },
   "internal/stack/proxy.go": {
-    "mtime": 1798562565.53251,
-    "seen": 1798562876.4282,
-    "ast_hash": "3e76be4c8d4dbd90c49c7c534e160694",
+    "mtime": 1798855341.0026588,
+    "seen": 1798860517.9307258,
+    "ast_hash": "e6800234e947099eb9e024b88979d17e",
     "semantic_hash": ""
   },
   "internal/stack/proxy_test.go": {
-    "mtime": 1798562565.5326474,
-    "seen": 1798562876.4282,
-    "ast_hash": "a737464c2f8c7b834cc1ffd899feb854",
+    "mtime": 1798855341.0029643,
+    "seen": 1798860517.930727,
+    "ast_hash": "025d7d980118956bc412e1ed1f93fb4c",
     "semantic_hash": ""
   },
   "internal/stack/ps.go": {
-    "mtime": 1798560329.2549934,
-    "seen": 1798562876.428201,
+    "mtime": 1798852155.8625333,
+    "seen": 1798860517.930728,
     "ast_hash": "8d3ce1fc92f17cc72bdbff72a80d04c5",
     "semantic_hash": ""
   },
   "internal/stack/ps_test.go": {
-    "mtime": 1798560329.2551014,
-    "seen": 1798562876.428201,
+    "mtime": 1798852155.862704,
+    "seen": 1798860517.930729,
     "ast_hash": "c0ba0017ab507629900b103c60802d55",
     "semantic_hash": ""
   },
   "internal/stack/settings.go": {
-    "mtime": 1798560329.2555306,
-    "seen": 1798562876.428202,
+    "mtime": 1798852155.8627632,
+    "seen": 1798860517.9307299,
     "ast_hash": "d5384deae552122859acebb994eefec7",
     "semantic_hash": ""
   },
   "internal/stack/settings_test.go": {
-    "mtime": 1798560329.2556536,
-    "seen": 1798562876.428202,
+    "mtime": 1798852155.8628235,
+    "seen": 1798860517.930731,
     "ast_hash": "3e45f581813a916c1b7c8e54964be0ea",
     "semantic_hash": "3e45f581813a916c1b7c8e54964be0ea"
   },
   "internal/stack/stack.go": {
-    "mtime": 1798560329.1870391,
-    "seen": 1798562876.428203,
+    "mtime": 1798852155.8628905,
+    "seen": 1798860517.930733,
     "ast_hash": "15a86ae0cdfa532b1ed5c14ce6be3cfc",
     "semantic_hash": "15a86ae0cdfa532b1ed5c14ce6be3cfc"
   },
   "internal/stack/stack_test.go": {
-    "mtime": 1798560329.1876295,
-    "seen": 1798562876.428203,
+    "mtime": 1798852155.8631048,
+    "seen": 1798860517.9307342,
     "ast_hash": "9230ff6adc421e7db76610538a32002b",
     "semantic_hash": "9230ff6adc421e7db76610538a32002b"
   },
   "internal/stack/up.go": {
-    "mtime": 1798562565.5334332,
-    "seen": 1798562876.428205,
-    "ast_hash": "2764a80793cbc0b78b24d05ee08a5856",
+    "mtime": 1798855341.0039432,
+    "seen": 1798860517.9307368,
+    "ast_hash": "1b62558919f39bd4aba05cbc4c83774c",
     "semantic_hash": ""
   },
   "internal/stack/up_test.go": {
-    "mtime": 1798562565.5336394,
-    "seen": 1798562876.428206,
+    "mtime": 1798852155.817689,
+    "seen": 1798860517.930738,
     "ast_hash": "25d920d0f7d515d8a423060058c4d926",
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1798562565.514252,
-    "seen": 1798562876.42827,
-    "ast_hash": "f336ef4ea3383feac66a942f53aaa608",
+    "mtime": 1798855340.9866037,
+    "seen": 1798860517.9308548,
+    "ast_hash": "2685397017e9a77fe0f34efc382b762f",
     "semantic_hash": ""
   },
   "docs/specs/devstack-config-compose-host-ollama.md": {
-    "mtime": 1798560329.190244,
-    "seen": 1798562876.428272,
+    "mtime": 1798852155.8185565,
+    "seen": 1798860517.930857,
     "ast_hash": "9bed0a67c3f52fac58dfe1557a232301",
     "semantic_hash": "9bed0a67c3f52fac58dfe1557a232301"
   },
   "docs/specs/devstack-swarm-lima.md": {
-    "mtime": 1798560329.1914775,
-    "seen": 1798562876.4282749,
+    "mtime": 1798852155.8194191,
+    "seen": 1798860517.930861,
     "ast_hash": "e937b46577fd4d230d64606fb92e7d8b",
     "semantic_hash": "e937b46577fd4d230d64606fb92e7d8b"
   },
   "docs/specs/floci-clouds-and-proxy.md": {
-    "mtime": 1798560329.1916783,
-    "seen": 1798562876.428276,
-    "ast_hash": "5e2655c0de4d417bb561a24d2387f12c",
-    "semantic_hash": "5e2655c0de4d417bb561a24d2387f12c"
+    "mtime": 1798855340.987727,
+    "seen": 1798860517.9308622,
+    "ast_hash": "0f66a606239d650b9a87eded9a500ed5",
+    "semantic_hash": ""
   },
   "docs/specs/local-dev-infrastructure.md": {
-    "mtime": 1798560329.192819,
-    "seen": 1798562876.428278,
+    "mtime": 1798852155.8201282,
+    "seen": 1798860517.930866,
     "ast_hash": "aa3a75c919a1e080b82cb5d1a7566720",
     "semantic_hash": "aa3a75c919a1e080b82cb5d1a7566720"
   },
   "docs/specs/more-services.md": {
-    "mtime": 1798560329.1930852,
-    "seen": 1798562876.428278,
+    "mtime": 1798852155.8202918,
+    "seen": 1798860517.930867,
     "ast_hash": "7b231d069c0d223e921bdaa115189eec",
     "semantic_hash": "7b231d069c0d223e921bdaa115189eec"
   },
   "intent/2026-11-01-docker-check-and-project-stack.md": {
-    "mtime": 1798560329.2109904,
-    "seen": 1798562876.42828,
+    "mtime": 1798852155.8460245,
+    "seen": 1798860517.930871,
     "ast_hash": "43f5abce4d3e7d2886dfc0c312191d5b",
     "semantic_hash": "43f5abce4d3e7d2886dfc0c312191d5b"
   },
   "intent/2026-11-01-down-command.md": {
-    "mtime": 1798560329.2111208,
-    "seen": 1798562876.428281,
+    "mtime": 1798852155.846096,
+    "seen": 1798860517.930872,
     "ast_hash": "2b470141f7277a5fb442f84fa08236cd",
     "semantic_hash": "2b470141f7277a5fb442f84fa08236cd"
   },
   "intent/2026-11-01-interactive-checklist.md": {
-    "mtime": 1798560329.212991,
-    "seen": 1798562876.428281,
+    "mtime": 1798852155.8461587,
+    "seen": 1798860517.9308732,
     "ast_hash": "5ca7396a88be868422a45b94fe935e5b",
     "semantic_hash": "5ca7396a88be868422a45b94fe935e5b"
   },
   "intent/2026-11-01-project-config-and-service-resolution.md": {
-    "mtime": 1798560329.2145438,
-    "seen": 1798562876.428282,
+    "mtime": 1798852155.8462245,
+    "seen": 1798860517.930874,
     "ast_hash": "f5c41dd291e2aa595dbdb059897e437b",
     "semantic_hash": "f5c41dd291e2aa595dbdb059897e437b"
   },
   "intent/2026-11-01-scaffold-cli-catalog-and-list.md": {
-    "mtime": 1798560329.2147632,
-    "seen": 1798562876.428282,
+    "mtime": 1798852155.8462946,
+    "seen": 1798860517.9308748,
     "ast_hash": "29fe909f0a88e0d296de83ee5b65fdda",
     "semantic_hash": "29fe909f0a88e0d296de83ee5b65fdda"
   },
   "intent/2026-11-01-status-env-logs-commands.md": {
-    "mtime": 1798560329.214889,
-    "seen": 1798562876.428283,
+    "mtime": 1798852155.846476,
+    "seen": 1798860517.930876,
     "ast_hash": "96f4e1e951a1d703dec0a19549937d9c",
     "semantic_hash": "96f4e1e951a1d703dec0a19549937d9c"
   },
   "intent/2026-11-01-up-command.md": {
-    "mtime": 1798560329.2150376,
-    "seen": 1798562876.428283,
+    "mtime": 1798852155.8465424,
+    "seen": 1798860517.930877,
     "ast_hash": "d2b7bcaec1cdbcb05de189c4ebc9374d",
     "semantic_hash": "d2b7bcaec1cdbcb05de189c4ebc9374d"
   },
   "intent/2026-11-02-add-mongodb-service.md": {
-    "mtime": 1798560329.215369,
-    "seen": 1798562876.428284,
+    "mtime": 1798852155.8466,
+    "seen": 1798860517.930878,
     "ast_hash": "c69f35f71523343b39a60ce65c52ca80",
     "semantic_hash": "c69f35f71523343b39a60ce65c52ca80"
   },
   "intent/2026-11-02-add-mysql-service.md": {
-    "mtime": 1798560329.2154856,
-    "seen": 1798562876.428284,
+    "mtime": 1798852155.846653,
+    "seen": 1798860517.9308789,
     "ast_hash": "105701871ba4e2fb6106893b7b992af6",
     "semantic_hash": "105701871ba4e2fb6106893b7b992af6"
   },
   "intent/2026-11-02-add-ollama-service-and-models-key.md": {
-    "mtime": 1798560329.215609,
-    "seen": 1798562876.428285,
+    "mtime": 1798852155.846708,
+    "seen": 1798860517.93088,
     "ast_hash": "424d9528baf1ed7ee2673efd7b31f8f5",
     "semantic_hash": "424d9528baf1ed7ee2673efd7b31f8f5"
   },
   "intent/2026-11-02-checklist-replica-prompt.md": {
-    "mtime": 1798560329.2157264,
-    "seen": 1798562876.428285,
+    "mtime": 1798852155.8467596,
+    "seen": 1798860517.930881,
     "ast_hash": "ad48c92894fe8340d077c9f839bf8376",
     "semantic_hash": "ad48c92894fe8340d077c9f839bf8376"
   },
   "intent/2026-11-02-logstash-forward-to-elasticsearch.md": {
-    "mtime": 1798560329.2161248,
-    "seen": 1798562876.4282858,
+    "mtime": 1798852155.8468106,
+    "seen": 1798860517.930882,
     "ast_hash": "70cd9884898ae262bd94ba2086898f62",
     "semantic_hash": "70cd9884898ae262bd94ba2086898f62"
   },
   "intent/2026-11-02-mysql-read-replica.md": {
-    "mtime": 1798560329.2162685,
-    "seen": 1798562876.4282858,
+    "mtime": 1798852155.8468795,
+    "seen": 1798860517.9308832,
     "ast_hash": "6e074e1c45fa3edd6c78a2e9b42bec91",
     "semantic_hash": "6e074e1c45fa3edd6c78a2e9b42bec91"
   },
   "intent/2026-11-02-postgres-read-replica.md": {
-    "mtime": 1798560329.2163987,
-    "seen": 1798562876.428287,
+    "mtime": 1798852155.8469377,
+    "seen": 1798860517.9308841,
     "ast_hash": "c6f0a89e087c8fe714d933b6453ca1a1",
     "semantic_hash": "c6f0a89e087c8fe714d933b6453ca1a1"
   },
   "intent/2026-11-02-pull-ollama-models-during-up.md": {
-    "mtime": 1798560329.2166765,
-    "seen": 1798562876.428287,
+    "mtime": 1798852155.8469975,
+    "seen": 1798860517.930885,
     "ast_hash": "ef88146fb3e41e7a81b948a015104175",
     "semantic_hash": "ef88146fb3e41e7a81b948a015104175"
   },
   "intent/2026-11-03-checklist-sub-options.md": {
-    "mtime": 1798560329.2169003,
-    "seen": 1798562876.428288,
+    "mtime": 1798852155.8470566,
+    "seen": 1798860517.930885,
     "ast_hash": "4b87ad650a4f339972936ba77a4e06e2",
     "semantic_hash": "4b87ad650a4f339972936ba77a4e06e2"
   },
   "intent/2026-11-03-config-create.md": {
-    "mtime": 1798560329.217039,
-    "seen": 1798562876.428288,
+    "mtime": 1798852155.8471165,
+    "seen": 1798860517.9308858,
     "ast_hash": "3b374a54a427466f9492f1fbee566fbf",
     "semantic_hash": "3b374a54a427466f9492f1fbee566fbf"
   },
   "intent/2026-11-03-host-gateway-and-kafka-internal-listener.md": {
-    "mtime": 1798560329.2171597,
-    "seen": 1798562876.428289,
+    "mtime": 1798852155.8471813,
+    "seen": 1798860517.930887,
     "ast_hash": "ebeeeca1100f9dcab66807ca76dddcb4",
     "semantic_hash": "ebeeeca1100f9dcab66807ca76dddcb4"
   },
   "intent/2026-11-03-host-ollama-mode.md": {
-    "mtime": 1798560329.2174315,
-    "seen": 1798562876.428289,
+    "mtime": 1798852155.8472455,
+    "seen": 1798860517.930888,
     "ast_hash": "1ee11149259cc1eb5aad8b9a198e3ebb",
     "semantic_hash": "1ee11149259cc1eb5aad8b9a198e3ebb"
   },
   "intent/2026-11-03-ollama-ls-and-pull.md": {
-    "mtime": 1798560329.217632,
-    "seen": 1798562876.428289,
+    "mtime": 1798852155.8473032,
+    "seen": 1798860517.930889,
     "ast_hash": "e614356b530f846600152ed35e423869",
     "semantic_hash": "e614356b530f846600152ed35e423869"
   },
   "intent/2026-11-03-project-compose.md": {
-    "mtime": 1798560329.2179592,
-    "seen": 1798562876.4282901,
+    "mtime": 1798852155.8473709,
+    "seen": 1798860517.93089,
     "ast_hash": "737e17673a6bb87c13c9ad13accd6b42",
     "semantic_hash": "737e17673a6bb87c13c9ad13accd6b42"
   },
   "internal/cli/swarm.go": {
-    "mtime": 1798562565.5247436,
-    "seen": 1798562876.4281678,
+    "mtime": 1798852155.8540223,
+    "seen": 1798860517.930655,
     "ast_hash": "e3cbb0a0c796a1896bdadde4bb16bf49",
     "semantic_hash": ""
   },
   "internal/cli/swarm_test.go": {
-    "mtime": 1798562565.5252132,
-    "seen": 1798562876.42817,
+    "mtime": 1798852155.8543067,
+    "seen": 1798860517.930659,
     "ast_hash": "6297b1e959e3faeb260ba88573855f0b",
     "semantic_hash": ""
   },
   "internal/swarm/delete.go": {
-    "mtime": 1798560329.1932294,
-    "seen": 1798562876.428211,
+    "mtime": 1798852155.8191898,
+    "seen": 1798860517.9307468,
     "ast_hash": "2da49f63600b3f42b3e33e2d0128d5dd",
     "semantic_hash": ""
   },
   "internal/swarm/status.go": {
-    "mtime": 1798560329.194365,
-    "seen": 1798562876.428213,
+    "mtime": 1798852155.8198953,
+    "seen": 1798860517.930753,
     "ast_hash": "69ba56d91ee00bb0cf5f1a581c49c7ef",
     "semantic_hash": ""
   },
   "internal/swarm/swarm.go": {
-    "mtime": 1798560329.1950848,
-    "seen": 1798562876.428214,
+    "mtime": 1798852155.8200724,
+    "seen": 1798860517.9307551,
     "ast_hash": "5636a5360b1adb5aaae8784c98e0e47f",
     "semantic_hash": ""
   },
   "internal/swarm/swarm_test.go": {
-    "mtime": 1798560329.1952596,
-    "seen": 1798562876.428215,
+    "mtime": 1798852155.820164,
+    "seen": 1798860517.930756,
     "ast_hash": "ab5c25c48631a5e24171eec9f05607e6",
     "semantic_hash": ""
   },
   "intent/2026-11-12-swarm-command-status-delete.md": {
-    "mtime": 1798560329.2181764,
-    "seen": 1798562876.4282901,
+    "mtime": 1798852155.8474393,
+    "seen": 1798860517.930891,
     "ast_hash": "08061e22f428da5eb8cc265384c830c9",
     "semantic_hash": ""
   },
   "intent/2026-11-12-swarm-create-rerun.md": {
-    "mtime": 1798560329.2183213,
-    "seen": 1798562876.428291,
+    "mtime": 1798852155.847498,
+    "seen": 1798860517.930892,
     "ast_hash": "c729b7daf9f59b0aa8f101f394538d60",
     "semantic_hash": ""
   },
   "intent/2026-11-12-swarm-create.md": {
-    "mtime": 1798560329.219804,
-    "seen": 1798562876.428291,
+    "mtime": 1798852155.847565,
+    "seen": 1798860517.930893,
     "ast_hash": "094c2aeab4c59b79301723f836bd3b62",
     "semantic_hash": ""
   },
   "intent/2026-11-12-swarm-start-stop.md": {
-    "mtime": 1798560329.2200518,
-    "seen": 1798562876.428292,
+    "mtime": 1798852155.8476248,
+    "seen": 1798860517.9308941,
     "ast_hash": "4930ec7e0b64116a233fb364d29c657b",
     "semantic_hash": ""
   },
   "internal/cli/swarm_vm_test.go": {
-    "mtime": 1798560329.239241,
-    "seen": 1798562876.428171,
+    "mtime": 1798852155.8543859,
+    "seen": 1798860517.930659,
     "ast_hash": "fe9639c5ea45b13dd85fa84839e6969e",
     "semantic_hash": ""
   },
   "internal/swarm/create.go": {
-    "mtime": 1798560329.1923335,
-    "seen": 1798562876.42821,
+    "mtime": 1798852155.818963,
+    "seen": 1798860517.930746,
     "ast_hash": "f8a959054e38b151c06544f03e8a0117",
     "semantic_hash": ""
   },
   "internal/swarm/create_test.go": {
-    "mtime": 1798560329.1928456,
-    "seen": 1798562876.42821,
+    "mtime": 1798852155.819093,
+    "seen": 1798860517.930746,
     "ast_hash": "c0c4a8adfd2c84885077437cdf631bed",
     "semantic_hash": ""
   },
   "internal/cli/swarm_startstop_vm_test.go": {
-    "mtime": 1798560329.2389524,
-    "seen": 1798562876.42817,
+    "mtime": 1798852155.8542373,
+    "seen": 1798860517.930658,
     "ast_hash": "4c4b2fde381bd99a4003db7ed07649a3",
     "semantic_hash": ""
   },
   "internal/swarm/startstop.go": {
-    "mtime": 1798560329.1939151,
-    "seen": 1798562876.428212,
+    "mtime": 1798852155.8195682,
+    "seen": 1798860517.930751,
     "ast_hash": "9e19f4c6eb4cc9e4c1821b576c0fbea8",
     "semantic_hash": ""
   },
   "internal/swarm/startstop_test.go": {
-    "mtime": 1798560329.1941938,
-    "seen": 1798562876.428213,
+    "mtime": 1798852155.8198113,
+    "seen": 1798860517.930752,
     "ast_hash": "99adfab1043dd1606403832f7611a193",
     "semantic_hash": ""
   },
   "internal/swarm/resume.go": {
-    "mtime": 1798560329.1934097,
-    "seen": 1798562876.428211,
+    "mtime": 1798852155.8192613,
+    "seen": 1798860517.930748,
     "ast_hash": "deb057dc237db69b32a57e06aa300325",
     "semantic_hash": ""
   },
   "docs/specs/devstack-swarm-arcane.md": {
-    "mtime": 1798560329.1911867,
-    "seen": 1798562876.428274,
+    "mtime": 1798852155.8190818,
+    "seen": 1798860517.93086,
     "ast_hash": "c7ca8d6b528332f93823f6340c5b669d",
     "semantic_hash": ""
   },
   "internal/cli/swarm_shared_vm_test.go": {
-    "mtime": 1798562565.524991,
-    "seen": 1798562876.428169,
+    "mtime": 1798852155.8541613,
+    "seen": 1798860517.930656,
     "ast_hash": "7859b1d9c66423cf8acd9e9cafdde5d8",
     "semantic_hash": ""
   },
   "internal/stack/arcane_route.go": {
-    "mtime": 1798562565.5279129,
-    "seen": 1798562876.428181,
-    "ast_hash": "7d2dc9b39cd3cc5d650b0c9dbeedaa50",
+    "mtime": 1798855340.9994497,
+    "seen": 1798860517.93068,
+    "ast_hash": "ae81689ab79e8c248f2af7d6b4815feb",
     "semantic_hash": ""
   },
   "internal/stack/arcane_route_test.go": {
-    "mtime": 1798560329.2457037,
-    "seen": 1798562876.428181,
-    "ast_hash": "4d0e35d8213510c16cdda8ecb680b11e",
+    "mtime": 1798855340.9998524,
+    "seen": 1798860517.930681,
+    "ast_hash": "cd7697e7446a720089d42e6ad43a3562",
     "semantic_hash": ""
   },
   "internal/swarm/arcane.go": {
-    "mtime": 1798560329.1900105,
-    "seen": 1798562876.428206,
+    "mtime": 1798852155.8181543,
+    "seen": 1798860517.930739,
     "ast_hash": "8f9745bf275cd0fb326fcd619d39fe91",
     "semantic_hash": ""
   },
   "internal/swarm/arcane_agent.go": {
-    "mtime": 1798560329.190256,
-    "seen": 1798562876.4282072,
+    "mtime": 1798852155.8183372,
+    "seen": 1798860517.9307399,
     "ast_hash": "49468da25be1e3034e28e39e7d8eeb9e",
     "semantic_hash": ""
   },
   "internal/swarm/arcane_agent_test.go": {
-    "mtime": 1798560329.1905556,
-    "seen": 1798562876.4282072,
+    "mtime": 1798852155.818435,
+    "seen": 1798860517.930741,
     "ast_hash": "daeb7d4ec86e6dda5acb90a89fa568bc",
     "semantic_hash": ""
   },
   "internal/swarm/arcane_repair_test.go": {
-    "mtime": 1798560329.1909294,
-    "seen": 1798562876.428208,
+    "mtime": 1798852155.818555,
+    "seen": 1798860517.930742,
     "ast_hash": "3a737e38a82cf373734d1abbd7fc2a91",
     "semantic_hash": ""
   },
   "internal/swarm/arcane_start.go": {
-    "mtime": 1798560329.191287,
-    "seen": 1798562876.428208,
+    "mtime": 1798852155.8186839,
+    "seen": 1798860517.930743,
     "ast_hash": "d29813cb2b5e0aff6de134372c3b4af0",
     "semantic_hash": ""
   },
   "internal/swarm/arcane_start_test.go": {
-    "mtime": 1798560329.1916337,
-    "seen": 1798562876.4282088,
+    "mtime": 1798852155.8187854,
+    "seen": 1798860517.9307442,
     "ast_hash": "3d10ab4da9cf5bd370b5b6683c48037f",
     "semantic_hash": ""
   },
   "internal/swarm/arcane_test.go": {
-    "mtime": 1798560329.1918983,
-    "seen": 1798562876.4282088,
+    "mtime": 1798852155.81887,
+    "seen": 1798860517.9307451,
     "ast_hash": "6c18cd05e3e34cbf92cf1864deb1e4d7",
     "semantic_hash": ""
   },
   "internal/swarm/route.go": {
-    "mtime": 1798560329.1935456,
-    "seen": 1798562876.428212,
+    "mtime": 1798852155.8193305,
+    "seen": 1798860517.930749,
     "ast_hash": "43a3c5e8c85ac3cb4c82796947b9a510",
     "semantic_hash": ""
   },
   "internal/swarm/route_test.go": {
-    "mtime": 1798560329.193673,
-    "seen": 1798562876.428212,
+    "mtime": 1798852155.8194106,
+    "seen": 1798860517.93075,
     "ast_hash": "4948c9f044911a1bc020df7f453239bf",
     "semantic_hash": ""
   },
   "internal/swarm/status_arcane_test.go": {
-    "mtime": 1798560329.1947029,
-    "seen": 1798562876.428214,
+    "mtime": 1798852155.8199706,
+    "seen": 1798860517.930754,
     "ast_hash": "0b1ecd52b6ffb5182a19d70371fa6738",
     "semantic_hash": ""
   },
   "docs/specs/grafana-lgtm.md": {
-    "mtime": 1798560329.1920965,
-    "seen": 1798562876.428276,
+    "mtime": 1798852155.819633,
+    "seen": 1798860517.9308631,
     "ast_hash": "7420bade17abc8c88aec1b45e306c5c8",
     "semantic_hash": ""
   },
   "docs/specs/superset.md": {
-    "mtime": 1798560329.1938689,
-    "seen": 1798562876.42828,
+    "mtime": 1798852155.820745,
+    "seen": 1798860517.93087,
     "ast_hash": "f3d665b7d61274d2aed3f5e8347ce0b7",
     "semantic_hash": ""
   },
   "intent/2026-11-16-arcane-agents.md": {
-    "mtime": 1798560329.2210448,
-    "seen": 1798562876.428292,
+    "mtime": 1798852155.847694,
+    "seen": 1798860517.930895,
     "ast_hash": "1cb7d3320d8a8e740dc24b1ea8931f00",
     "semantic_hash": ""
   },
   "intent/2026-11-16-arcane-manager-on-create.md": {
-    "mtime": 1798560329.2211773,
-    "seen": 1798562876.4282932,
+    "mtime": 1798852155.8477592,
+    "seen": 1798860517.9308958,
     "ast_hash": "edb5f3519929cdedccb8e2e936a3b71e",
     "semantic_hash": ""
   },
   "intent/2026-11-16-arcane-proxy-route.md": {
-    "mtime": 1798560329.2214723,
-    "seen": 1798562876.4282932,
+    "mtime": 1798852155.8478224,
+    "seen": 1798860517.930897,
     "ast_hash": "792cd85bdf90793eb2defcc9610654f6",
     "semantic_hash": ""
   },
   "intent/2026-11-16-arcane-rerun-repair.md": {
-    "mtime": 1798560329.2217338,
-    "seen": 1798562876.428294,
+    "mtime": 1798852155.847884,
+    "seen": 1798860517.930898,
     "ast_hash": "270b9d3d492d95a4c681a90fe615b762",
     "semantic_hash": ""
   },
   "intent/2026-11-16-arcane-start.md": {
-    "mtime": 1798560329.221855,
-    "seen": 1798562876.428294,
+    "mtime": 1798852155.8479416,
+    "seen": 1798860517.930899,
     "ast_hash": "0c5a4878954e8d43b90551ef7e6320d6",
     "semantic_hash": ""
   },
   "intent/2026-11-16-arcane-status.md": {
-    "mtime": 1798560329.221993,
-    "seen": 1798562876.428295,
+    "mtime": 1798852155.8480039,
+    "seen": 1798860517.9308999,
     "ast_hash": "1f097e9f31838dda4f05d73dbeb15cba",
     "semantic_hash": ""
   },
   "intent/2026-11-18-keycloak-openfga-nocodb.md": {
-    "mtime": 1798560329.2226038,
-    "seen": 1798562876.428295,
+    "mtime": 1798852155.8491442,
+    "seen": 1798860517.930901,
     "ast_hash": "25408a053ea760b6209a42d1a90c0014",
     "semantic_hash": ""
   },
   "internal/stack/build.go": {
-    "mtime": 1798562565.5281837,
-    "seen": 1798562876.4281821,
+    "mtime": 1798852155.8587294,
+    "seen": 1798860517.9306822,
     "ast_hash": "3cc612e2d8c5d6d2c12b15ea6b6a00b2",
     "semantic_hash": ""
   },
   "intent/2026-11-20-local-image-build.md": {
-    "mtime": 1798560329.2230923,
-    "seen": 1798562876.4282959,
+    "mtime": 1798852155.8493881,
+    "seen": 1798860517.930903,
     "ast_hash": "7ccaa2060ed2e93f017373d6a0fa83c9",
     "semantic_hash": ""
   },
   "intent/2026-11-20-superset-connections.md": {
-    "mtime": 1798560329.2234225,
-    "seen": 1798562876.428297,
+    "mtime": 1798852155.8494632,
+    "seen": 1798860517.9309042,
     "ast_hash": "83c2dacbdbb38a26be704860573fabff",
     "semantic_hash": ""
   },
   "intent/2026-11-20-superset-local-image.md": {
-    "mtime": 1798560329.2236137,
-    "seen": 1798562876.428297,
+    "mtime": 1798852155.8495247,
+    "seen": 1798860517.930905,
     "ast_hash": "a3453fdd250100ec506f514cd7d6f50d",
     "semantic_hash": ""
   },
   "intent/2026-11-20-superset-service.md": {
-    "mtime": 1798560329.223818,
-    "seen": 1798562876.428298,
+    "mtime": 1798852155.8496082,
+    "seen": 1798860517.930906,
     "ast_hash": "263a6fd24d6e73cbeb9d5b25abe60996",
     "semantic_hash": ""
   },
   "internal/stack/superset.go": {
-    "mtime": 1798562565.5327766,
-    "seen": 1798562876.428204,
+    "mtime": 1798852155.8633265,
+    "seen": 1798860517.930735,
     "ast_hash": "55b3779eafd747259b4c361b27a53cb6",
     "semantic_hash": ""
   },
   "internal/stack/superset_integration_test.go": {
-    "mtime": 1798562565.5329933,
-    "seen": 1798562876.428204,
+    "mtime": 1798852155.8638458,
+    "seen": 1798860517.930736,
     "ast_hash": "a34167d88f62f0205fc6acdf70493e05",
     "semantic_hash": ""
   },
   "internal/stack/superset_test.go": {
-    "mtime": 1798562565.533146,
-    "seen": 1798562876.428205,
+    "mtime": 1798852155.8172104,
+    "seen": 1798860517.930736,
     "ast_hash": "08c5d2cede83d5b0e96c9f2110b50733",
     "semantic_hash": ""
   },
   "intent/2026-11-20-lgtm-catalog-service.md": {
-    "mtime": 1798560329.2228239,
-    "seen": 1798562876.4282959,
+    "mtime": 1798852155.849258,
+    "seen": 1798860517.930901,
     "ast_hash": "1ffee1f7d4d56d90c0a343987a3fb386",
     "semantic_hash": ""
   },
   "intent/2026-11-20-lgtm-integration-tests.md": {
-    "mtime": 1798560329.2229521,
-    "seen": 1798562876.4282959,
+    "mtime": 1798852155.8493226,
+    "seen": 1798860517.930902,
     "ast_hash": "bc63552f53eec5fd9576c29724d838bc",
     "semantic_hash": ""
   },
   "internal/stack/lgtm_integration_test.go": {
-    "mtime": 1798560329.247326,
-    "seen": 1798562876.428185,
+    "mtime": 1798852155.8598702,
+    "seen": 1798860517.9307,
     "ast_hash": "4e42e3d43eddd8c8bdde3a7b7f7239ab",
     "semantic_hash": ""
   },
   "internal/catalog/n8n_test.go": {
-    "mtime": 1798560329.2266302,
-    "seen": 1798562876.42815,
+    "mtime": 1798852155.850516,
+    "seen": 1798860517.930618,
     "ast_hash": "05b57bb83f65c9571ac48a5bad765f20",
     "semantic_hash": ""
   },
   "internal/cli/checklist_group_test.go": {
-    "mtime": 1798562565.5176125,
-    "seen": 1798562876.4281542,
+    "mtime": 1798852155.851454,
+    "seen": 1798860517.930624,
     "ast_hash": "8bab00a8e4d4e24529a0d7e1c6581f34",
     "semantic_hash": ""
   },
   "internal/cli/litellm_cache_test.go": {
-    "mtime": 1798562565.520778,
-    "seen": 1798562876.42816,
+    "mtime": 1798852155.8527508,
+    "seen": 1798860517.9306371,
     "ast_hash": "7f16db09bd527683f2c7ca120de601e4",
     "semantic_hash": ""
   },
   "internal/cli/litellm_db_test.go": {
-    "mtime": 1798562565.5209982,
-    "seen": 1798562876.42816,
+    "mtime": 1798852155.8528214,
+    "seen": 1798860517.930638,
     "ast_hash": "c73704153bcdb082c8fd1a9a0bdd236e",
     "semantic_hash": ""
   },
   "internal/cli/litellm_model_list_test.go": {
-    "mtime": 1798562565.5212033,
-    "seen": 1798562876.428161,
+    "mtime": 1798852155.852889,
+    "seen": 1798860517.930639,
     "ast_hash": "106514532a3d44f4c80c9384f0971a6e",
     "semantic_hash": ""
   },
   "internal/cli/litellm_ollama_test.go": {
-    "mtime": 1798562565.521526,
-    "seen": 1798562876.428161,
+    "mtime": 1798852155.8529613,
+    "seen": 1798860517.930641,
     "ast_hash": "ecd7c01f192ad0e0131f489c9171f699",
     "semantic_hash": ""
   },
   "internal/cli/litellm_recorded_test.go": {
-    "mtime": 1798562565.5218244,
-    "seen": 1798562876.428162,
+    "mtime": 1798852155.8530245,
+    "seen": 1798860517.930642,
     "ast_hash": "2439538851a433e2238280a06881f8c1",
     "semantic_hash": ""
   },
   "internal/cli/litellm_sync.go": {
-    "mtime": 1798562565.5220413,
-    "seen": 1798562876.428162,
+    "mtime": 1798852155.8530827,
+    "seen": 1798860517.930642,
     "ast_hash": "5cce9fb38cb832134dcd1ab4437d8036",
     "semantic_hash": ""
   },
   "internal/cli/litellm_sync_test.go": {
-    "mtime": 1798562565.5222926,
-    "seen": 1798562876.428162,
+    "mtime": 1798852155.853175,
+    "seen": 1798860517.9306428,
     "ast_hash": "f5fdf77cb5df40618ba69073883668b3",
     "semantic_hash": ""
   },
   "internal/cli/litellm_test.go": {
-    "mtime": 1798560329.235479,
-    "seen": 1798562876.428163,
+    "mtime": 1798852155.8532312,
+    "seen": 1798860517.930644,
     "ast_hash": "c24f13e755cf643c75c8dc36c2d3e1cb",
     "semantic_hash": ""
   },
   "internal/cli/litellm_traces_test.go": {
-    "mtime": 1798562565.522427,
-    "seen": 1798562876.428164,
+    "mtime": 1798852155.8532887,
+    "seen": 1798860517.930645,
     "ast_hash": "8a8e3f8fb0b2c630de894be8590c8e0b",
     "semantic_hash": ""
   },
   "internal/cli/n8n_sync.go": {
-    "mtime": 1798562565.5230248,
-    "seen": 1798562876.428164,
+    "mtime": 1798852155.8534052,
+    "seen": 1798860517.9306471,
     "ast_hash": "14342858170929ad9d131e63ba2bbd1b",
     "semantic_hash": ""
   },
   "internal/cli/n8n_sync_test.go": {
-    "mtime": 1798562565.523335,
-    "seen": 1798562876.4281652,
+    "mtime": 1798852155.8534768,
+    "seen": 1798860517.930648,
     "ast_hash": "f03a1da0fd0ee71485e862192af5262d",
     "semantic_hash": ""
   },
   "internal/cli/n8n_test.go": {
-    "mtime": 1798562565.523478,
-    "seen": 1798562876.4281652,
+    "mtime": 1798852155.853614,
+    "seen": 1798860517.930649,
     "ast_hash": "2fb683836b3d6449703f46db58ad321f",
     "semantic_hash": ""
   },
   "internal/config/cache_test.go": {
-    "mtime": 1798560329.2401617,
-    "seen": 1798562876.428173,
+    "mtime": 1798852155.8563638,
+    "seen": 1798860517.9306629,
     "ast_hash": "697489ab292e4e802603a16e941ed407",
     "semantic_hash": ""
   },
   "internal/config/litellm_db_test.go": {
-    "mtime": 1798560329.2417758,
-    "seen": 1798562876.4281752,
+    "mtime": 1798852155.856898,
+    "seen": 1798860517.930668,
     "ast_hash": "4d49f98989cf04216fdcd3362deb75d4",
     "semantic_hash": ""
   },
   "internal/config/model_list.go": {
-    "mtime": 1798560329.2420409,
-    "seen": 1798562876.4281752,
+    "mtime": 1798852155.856971,
+    "seen": 1798860517.930669,
     "ast_hash": "10e2c9e784cc3e34ff6a33e5a7beecb6",
     "semantic_hash": ""
   },
   "internal/config/model_list_test.go": {
-    "mtime": 1798560329.2423635,
-    "seen": 1798562876.428176,
+    "mtime": 1798852155.8570476,
+    "seen": 1798860517.93067,
     "ast_hash": "8eedf99349a7cd88e8dfcef4c9916360",
     "semantic_hash": ""
   },
   "internal/config/traces_test.go": {
-    "mtime": 1798560329.2426064,
-    "seen": 1798562876.428176,
+    "mtime": 1798852155.8571134,
+    "seen": 1798860517.9306712,
     "ast_hash": "a5fe021c12d788e15320ce0ad3e77048",
     "semantic_hash": ""
   },
   "internal/stack/litellm.go": {
-    "mtime": 1798562565.5291805,
-    "seen": 1798562876.4281862,
+    "mtime": 1798852155.8599796,
+    "seen": 1798860517.930701,
     "ast_hash": "82be62a6b518cfb1cd0c9264719ddcb3",
     "semantic_hash": ""
   },
   "internal/stack/litellm_cache_integration_test.go": {
-    "mtime": 1798562565.5295417,
-    "seen": 1798562876.428187,
+    "mtime": 1798852155.8600504,
+    "seen": 1798860517.930702,
     "ast_hash": "9d2976b123e279a7d228ca086558da8e",
     "semantic_hash": ""
   },
   "internal/stack/litellm_cache_test.go": {
-    "mtime": 1798562565.529748,
-    "seen": 1798562876.428187,
+    "mtime": 1798852155.8601074,
+    "seen": 1798860517.9307032,
     "ast_hash": "a34bac720dff5146f1ebad4e384ba0c3",
     "semantic_hash": ""
   },
   "internal/stack/litellm_db_integration_test.go": {
-    "mtime": 1798560329.2486017,
-    "seen": 1798562876.4281878,
+    "mtime": 1798852155.8601744,
+    "seen": 1798860517.9307039,
     "ast_hash": "a08dc8094e18d9dc5301a3748931816b",
     "semantic_hash": ""
   },
   "internal/stack/litellm_db_test.go": {
-    "mtime": 1798562565.5298586,
-    "seen": 1798562876.4281878,
+    "mtime": 1798852155.8603537,
+    "seen": 1798860517.9307048,
     "ast_hash": "aebf41ecc7946082acb3241bc1571475",
     "semantic_hash": ""
   },
   "internal/stack/litellm_integration_test.go": {
-    "mtime": 1798562565.53007,
-    "seen": 1798562876.428189,
+    "mtime": 1798852155.8604217,
+    "seen": 1798860517.930706,
     "ast_hash": "b5167ee39cd47ea72e8f67e0b3b599d3",
     "semantic_hash": ""
   },
   "internal/stack/litellm_model_list_integration_test.go": {
-    "mtime": 1798562565.5302992,
-    "seen": 1798562876.428189,
+    "mtime": 1798852155.8605034,
+    "seen": 1798860517.930707,
     "ast_hash": "79d096262d572abd1ef57a6cf55792fc",
     "semantic_hash": ""
   },
   "internal/stack/litellm_model_list_test.go": {
-    "mtime": 1798562565.5304325,
-    "seen": 1798562876.428189,
+    "mtime": 1798852155.8605635,
+    "seen": 1798860517.930708,
     "ast_hash": "b9b70c5fd0613be6427c3e0c0ed952aa",
     "semantic_hash": ""
   },
   "internal/stack/litellm_ollama_integration_test.go": {
-    "mtime": 1798560329.2498555,
-    "seen": 1798562876.42819,
+    "mtime": 1798852155.860618,
+    "seen": 1798860517.930709,
     "ast_hash": "803575ee6ce0d743239c9cb9386afe70",
     "semantic_hash": ""
   },
   "internal/stack/litellm_recorded_test.go": {
-    "mtime": 1798560329.250155,
-    "seen": 1798562876.428191,
+    "mtime": 1798852155.8606713,
+    "seen": 1798860517.93071,
     "ast_hash": "18f546f4a2d485d957a7931a3ca05af0",
     "semantic_hash": ""
   },
   "internal/stack/litellm_sync.go": {
-    "mtime": 1798562565.5305798,
-    "seen": 1798562876.428191,
+    "mtime": 1798852155.860739,
+    "seen": 1798860517.930711,
     "ast_hash": "22d7f02ccc0f1f98a713b0b962b1fcb6",
     "semantic_hash": ""
   },
   "internal/stack/litellm_sync_integration_test.go": {
-    "mtime": 1798560329.2507634,
-    "seen": 1798562876.428192,
+    "mtime": 1798852155.8607962,
+    "seen": 1798860517.930711,
     "ast_hash": "6ca4f42dfd1031531b7922de710a3cd6",
     "semantic_hash": ""
   },
   "internal/stack/litellm_sync_test.go": {
-    "mtime": 1798560329.2510545,
-    "seen": 1798562876.428192,
+    "mtime": 1798852155.860864,
+    "seen": 1798860517.930712,
     "ast_hash": "e190e1a347897f98e74b16080674d712",
     "semantic_hash": ""
   },
   "internal/stack/litellm_test.go": {
-    "mtime": 1798562565.5308132,
-    "seen": 1798562876.428193,
+    "mtime": 1798852155.860945,
+    "seen": 1798860517.9307132,
     "ast_hash": "95e38dcb535286a4ce95ff2483ebdc22",
     "semantic_hash": ""
   },
   "internal/stack/litellm_traces_integration_test.go": {
-    "mtime": 1798562565.5310183,
-    "seen": 1798562876.428193,
+    "mtime": 1798852155.8610208,
+    "seen": 1798860517.9307141,
     "ast_hash": "5adc69923f97f0788e0d97dc488b35dc",
     "semantic_hash": ""
   },
   "internal/stack/litellm_traces_test.go": {
-    "mtime": 1798562565.5311422,
-    "seen": 1798562876.428194,
+    "mtime": 1798852155.8610833,
+    "seen": 1798860517.9307148,
     "ast_hash": "82995321bcfb7d7579c70c49b8633c71",
     "semantic_hash": ""
   },
   "internal/stack/n8n.go": {
-    "mtime": 1798562565.531583,
-    "seen": 1798562876.428195,
+    "mtime": 1798852155.8613737,
+    "seen": 1798860517.930717,
     "ast_hash": "4bed632be42e89bb93dd963fd9382d75",
     "semantic_hash": ""
   },
   "internal/stack/n8n_integration_test.go": {
-    "mtime": 1798562565.5317383,
-    "seen": 1798562876.428195,
+    "mtime": 1798852155.8614545,
+    "seen": 1798860517.930718,
     "ast_hash": "dc50312d94bf7a459668db3a30502eaa",
     "semantic_hash": ""
   },
   "internal/stack/n8n_sync_test.go": {
-    "mtime": 1798560329.253007,
-    "seen": 1798562876.4281962,
+    "mtime": 1798852155.8615346,
+    "seen": 1798860517.930719,
     "ast_hash": "90aeeee05be8012972ad04bae497f4bb",
     "semantic_hash": ""
   },
   "internal/stack/n8n_test.go": {
-    "mtime": 1798562565.5318794,
-    "seen": 1798562876.4281962,
+    "mtime": 1798852155.8617346,
+    "seen": 1798860517.930719,
     "ast_hash": "7fda4cab461eb5d2a42333dd16c66aa0",
     "semantic_hash": ""
   },
   "internal/stack/n8n_workflows.go": {
-    "mtime": 1798562565.5320072,
-    "seen": 1798562876.4281971,
+    "mtime": 1798852155.861806,
+    "seen": 1798860517.930721,
     "ast_hash": "0557479ee93fb1bdf509af9d8862d5c6",
     "semantic_hash": ""
   },
   "internal/stack/n8n_workflows_test.go": {
-    "mtime": 1798560329.2539673,
-    "seen": 1798562876.4281971,
+    "mtime": 1798852155.8618674,
+    "seen": 1798860517.930721,
     "ast_hash": "3d7606ad8bfe31208138b93b9eb6ec1a",
     "semantic_hash": ""
   },
   "docs/specs/litellm.md": {
-    "mtime": 1798560329.1924856,
-    "seen": 1798562876.428277,
+    "mtime": 1798852155.8200274,
+    "seen": 1798860517.9308648,
     "ast_hash": "53cc48f912fc3c3e2f3e491d9ebe0c6a",
     "semantic_hash": ""
   },
   "docs/specs/n8n.md": {
-    "mtime": 1798560329.1936114,
-    "seen": 1798562876.428279,
+    "mtime": 1798852155.820476,
+    "seen": 1798860517.930868,
     "ast_hash": "9b0660ae364c94812525677c441a181b",
     "semantic_hash": ""
   },
   "skills/devstack/SKILL.md": {
-    "mtime": 1798560329.2361016,
-    "seen": 1798562876.4284968,
+    "mtime": 1798852155.8450387,
+    "seen": 1798860517.931284,
     "ast_hash": "a21da70da65ba5d3f012e7575f485e7b",
     "semantic_hash": ""
   },
   "skills/devstack/devstack-readme.md": {
-    "mtime": 1798562565.514252,
-    "seen": 1798562876.4284968,
-    "ast_hash": "f336ef4ea3383feac66a942f53aaa608",
+    "mtime": 1798855340.9866037,
+    "seen": 1798860517.931285,
+    "ast_hash": "2685397017e9a77fe0f34efc382b762f",
     "semantic_hash": ""
   },
   ".github/workflows/ci.yml": {
-    "mtime": 1798560329.1874063,
-    "seen": 1798562876.42814,
+    "mtime": 1798852155.8164716,
+    "seen": 1798860517.9305978,
     "ast_hash": "4f0ec794cdfb735ea4219a7c47cc394a",
     "semantic_hash": ""
   },
   "internal/catalog/activepieces_test.go": {
-    "mtime": 1798560329.224275,
-    "seen": 1798562876.4281468,
+    "mtime": 1798852155.8496892,
+    "seen": 1798860517.9306118,
     "ast_hash": "fdc53d0c959b864a16be7141e7866c51",
     "semantic_hash": ""
   },
   "internal/cli/activepieces_checklist_test.go": {
-    "mtime": 1798562565.5157888,
-    "seen": 1798562876.4281511,
+    "mtime": 1798852155.8507416,
+    "seen": 1798860517.9306188,
     "ast_hash": "4964f1d97c50fc87a91910fd4a08c565",
     "semantic_hash": ""
   },
   "internal/cli/activepieces_sync.go": {
-    "mtime": 1798562565.516185,
-    "seen": 1798562876.4281511,
+    "mtime": 1798852155.850875,
+    "seen": 1798860517.93062,
     "ast_hash": "62b061d417526c5985023ab6155a2268",
     "semantic_hash": ""
   },
   "internal/cli/activepieces_sync_test.go": {
-    "mtime": 1798562565.5164204,
-    "seen": 1798562876.428152,
+    "mtime": 1798852155.8511076,
+    "seen": 1798860517.930621,
     "ast_hash": "e3d2660fc1e34fa7eea4a4f9f00cabb5",
     "semantic_hash": ""
   },
   "internal/cli/activepieces_test.go": {
-    "mtime": 1798562565.51689,
-    "seen": 1798562876.428153,
+    "mtime": 1798852155.8512218,
+    "seen": 1798860517.9306219,
     "ast_hash": "20319caa63b2486193e961a133028700",
     "semantic_hash": ""
   },
   "internal/cli/help.go": {
-    "mtime": 1798560329.2319603,
-    "seen": 1798562876.428158,
+    "mtime": 1798852155.8524554,
+    "seen": 1798860517.930635,
     "ast_hash": "fa64a368260066931c67040aeb0aa929",
     "semantic_hash": ""
   },
   "internal/config/activepieces_test.go": {
-    "mtime": 1798562565.525751,
-    "seen": 1798562876.428172,
+    "mtime": 1798852155.8563004,
+    "seen": 1798860517.930662,
     "ast_hash": "4dad852aeeee8ce205efe3afb985f23c",
     "semantic_hash": ""
   },
   "internal/stack/activepieces.go": {
-    "mtime": 1798562565.526769,
-    "seen": 1798562876.4281769,
+    "mtime": 1798852155.8571932,
+    "seen": 1798860517.9306722,
     "ast_hash": "ee81839203c81724eec19d9eb2722693",
     "semantic_hash": ""
   },
   "internal/stack/activepieces_connections.go": {
-    "mtime": 1798562565.5269074,
-    "seen": 1798562876.4281769,
+    "mtime": 1798852155.8572733,
+    "seen": 1798860517.930673,
     "ast_hash": "fb6cb6c7262b869a6690bc5f13a89a7f",
     "semantic_hash": ""
   },
   "internal/stack/activepieces_connections_test.go": {
-    "mtime": 1798560329.2436163,
-    "seen": 1798562876.4281778,
+    "mtime": 1798852155.8574784,
+    "seen": 1798860517.9306738,
     "ast_hash": "ef88d623d9093fba527e30aebd091f01",
     "semantic_hash": ""
   },
   "internal/stack/activepieces_flows.go": {
-    "mtime": 1798562565.5270443,
-    "seen": 1798562876.4281778,
+    "mtime": 1798852155.8575547,
+    "seen": 1798860517.930675,
     "ast_hash": "e4e354a29c7eadf8a5a22c699ddebd72",
     "semantic_hash": ""
   },
   "internal/stack/activepieces_flows_test.go": {
-    "mtime": 1798560329.244184,
-    "seen": 1798562876.428179,
+    "mtime": 1798852155.857633,
+    "seen": 1798860517.930676,
     "ast_hash": "bb8ebc7efe8729bbd6cc7f4911bb1b4e",
     "semantic_hash": ""
   },
   "internal/stack/activepieces_integration_test.go": {
-    "mtime": 1798562565.5273643,
-    "seen": 1798562876.428179,
+    "mtime": 1798852155.8579834,
+    "seen": 1798860517.930677,
     "ast_hash": "b41f5b909d7a1dade7f19fda68d26cbc",
     "semantic_hash": ""
   },
   "internal/stack/activepieces_sync_test.go": {
-    "mtime": 1798560329.245058,
-    "seen": 1798562876.42818,
+    "mtime": 1798852155.8582025,
+    "seen": 1798860517.9306781,
     "ast_hash": "1764f5472fd2195ac3ceea6fa89f83b9",
     "semantic_hash": ""
   },
   "internal/stack/activepieces_test.go": {
-    "mtime": 1798562565.5276234,
-    "seen": 1798562876.42818,
+    "mtime": 1798852155.8583999,
+    "seen": 1798860517.930679,
     "ast_hash": "d51e3a9bbd57c5df636894b228bf10f1",
     "semantic_hash": ""
   },
   "internal/stack/jsonapi.go": {
-    "mtime": 1798560329.2471714,
-    "seen": 1798562876.428185,
+    "mtime": 1798852155.8597775,
+    "seen": 1798860517.930699,
     "ast_hash": "487e1ab322e175b80090217187da9972",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy-baseline/case.yaml": {
-    "mtime": 1798560329.1967735,
-    "seen": 1798562876.428223,
+    "mtime": 1798852155.8269384,
+    "seen": 1798860517.930772,
     "ast_hash": "fd04ddfd8e28deab6de03f30fe388035",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy-baseline/scaffold.sh": {
-    "mtime": 1798560329.2011096,
-    "seen": 1798562876.428224,
+    "mtime": 1798852155.8295615,
+    "seen": 1798860517.930773,
     "ast_hash": "3e541dce15cdc87490168c2076665aa7",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy/case.yaml": {
-    "mtime": 1798560329.2015777,
-    "seen": 1798562876.428225,
+    "mtime": 1798852155.8296323,
+    "seen": 1798860517.930774,
     "ast_hash": "8e8d46c9f818145ce63df64156b0e898",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy/scaffold.sh": {
-    "mtime": 1798560329.2048972,
-    "seen": 1798562876.428225,
+    "mtime": 1798852155.8317292,
+    "seen": 1798860517.930775,
     "ast_hash": "3e541dce15cdc87490168c2076665aa7",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/case.yaml": {
-    "mtime": 1798560329.2051136,
-    "seen": 1798562876.428226,
+    "mtime": 1798852155.83183,
+    "seen": 1798860517.9307761,
     "ast_hash": "864dd6572d36131d82b39d1c35b1502d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/scaffold.sh": {
-    "mtime": 1798560329.2162204,
-    "seen": 1798562876.428226,
+    "mtime": 1798852155.8345222,
+    "seen": 1798860517.930777,
     "ast_hash": "462971a7c5b06febf5f69884a99b00fc",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/case.yaml": {
-    "mtime": 1798560329.2164967,
-    "seen": 1798562876.4282272,
+    "mtime": 1798852155.8346093,
+    "seen": 1798860517.930778,
     "ast_hash": "f0b65f7a270fde3f0815e2c845f5ed0c",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/scaffold.sh": {
-    "mtime": 1798560329.222744,
-    "seen": 1798562876.4282272,
+    "mtime": 1798852155.8371289,
+    "seen": 1798860517.930779,
     "ast_hash": "462971a7c5b06febf5f69884a99b00fc",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/case.yaml": {
-    "mtime": 1798560329.223002,
-    "seen": 1798562876.4282281,
+    "mtime": 1798852155.8417866,
+    "seen": 1798860517.93078,
     "ast_hash": "09c8e0a21f598223fce81ef13249e724",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/scaffold.sh": {
-    "mtime": 1798560329.2287493,
-    "seen": 1798562876.4282281,
+    "mtime": 1798852155.8447292,
+    "seen": 1798860517.930781,
     "ast_hash": "e6aadec57180b52d533c9f1c92adeb08",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/case.yaml": {
-    "mtime": 1798560329.2289767,
-    "seen": 1798562876.428229,
+    "mtime": 1798852155.8447847,
+    "seen": 1798860517.9307818,
     "ast_hash": "b9e21bc14c8ed57e51842927c138120e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/scaffold.sh": {
-    "mtime": 1798560329.1928365,
-    "seen": 1798562876.428229,
+    "mtime": 1798852155.8198936,
+    "seen": 1798860517.930783,
     "ast_hash": "e6aadec57180b52d533c9f1c92adeb08",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/case.yaml": {
-    "mtime": 1798560329.1931076,
-    "seen": 1798562876.4282298,
+    "mtime": 1798852155.819961,
+    "seen": 1798860517.930784,
     "ast_hash": "72392d6d340806b1c2f2e7cddfc4fbc9",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/scaffold.sh": {
-    "mtime": 1798560329.199632,
-    "seen": 1798562876.4282298,
+    "mtime": 1798852155.8225775,
+    "seen": 1798860517.930785,
     "ast_hash": "054e0f34d6bba0c68f0841e8ef0c8f07",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/case.yaml": {
-    "mtime": 1798560329.199851,
-    "seen": 1798562876.428231,
+    "mtime": 1798852155.822934,
+    "seen": 1798860517.9307861,
     "ast_hash": "0f448741e43ea0ee568c01b519f5cd1b",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/scaffold.sh": {
-    "mtime": 1798560329.2043417,
-    "seen": 1798562876.428231,
+    "mtime": 1798852155.8275871,
+    "seen": 1798860517.930787,
     "ast_hash": "054e0f34d6bba0c68f0841e8ef0c8f07",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-nothing-baseline/case.yaml": {
-    "mtime": 1798560329.2045271,
-    "seen": 1798562876.428232,
+    "mtime": 1798852155.8278673,
+    "seen": 1798860517.930788,
     "ast_hash": "22621de0be4d0586f9fbe7f37e7e8562",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-nothing-baseline/scaffold.sh": {
-    "mtime": 1798560329.2063773,
-    "seen": 1798562876.428232,
+    "mtime": 1798852155.8288162,
+    "seen": 1798860517.9307892,
     "ast_hash": "90349c5a42eb404dea4571a8f1700abe",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-nothing/case.yaml": {
-    "mtime": 1798560329.2065864,
-    "seen": 1798562876.428233,
+    "mtime": 1798852155.8289788,
+    "seen": 1798860517.93079,
     "ast_hash": "ca366802e9e6b9d4b467df285dbb2d3b",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-nothing/scaffold.sh": {
-    "mtime": 1798560329.2085245,
-    "seen": 1798562876.428233,
+    "mtime": 1798852155.829769,
+    "seen": 1798860517.93079,
     "ast_hash": "90349c5a42eb404dea4571a8f1700abe",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/case.yaml": {
-    "mtime": 1798560329.2087505,
-    "seen": 1798562876.428234,
+    "mtime": 1798852155.8298588,
+    "seen": 1798860517.930791,
     "ast_hash": "ebb3d68cc73d2a57ce3cc130b7c344d6",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/scaffold.sh": {
-    "mtime": 1798560329.2145686,
-    "seen": 1798562876.428234,
+    "mtime": 1798852155.8326685,
+    "seen": 1798860517.9307919,
     "ast_hash": "0b2401f4e984b7670da5aa53441cbaa2",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/case.yaml": {
-    "mtime": 1798560329.2147534,
-    "seen": 1798562876.428235,
+    "mtime": 1798852155.833053,
+    "seen": 1798860517.930793,
     "ast_hash": "af6a8e1c7d95e239e456dd3076d481b1",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/scaffold.sh": {
-    "mtime": 1798560329.2188885,
-    "seen": 1798562876.428235,
+    "mtime": 1798852155.8354769,
+    "seen": 1798860517.930794,
     "ast_hash": "0b2401f4e984b7670da5aa53441cbaa2",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/case.yaml": {
-    "mtime": 1798560329.219729,
-    "seen": 1798562876.428236,
+    "mtime": 1798852155.8355517,
+    "seen": 1798860517.930795,
     "ast_hash": "6be375c53e0859828926b662b1140550",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/scaffold.sh": {
-    "mtime": 1798560329.2254462,
-    "seen": 1798562876.428236,
+    "mtime": 1798852155.819174,
+    "seen": 1798860517.9307961,
     "ast_hash": "e1f758b7486bc9e0fe5d17602605a03f",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/case.yaml": {
-    "mtime": 1798560329.2257657,
-    "seen": 1798562876.428237,
+    "mtime": 1798852155.819239,
+    "seen": 1798860517.930797,
     "ast_hash": "d129b69b150b401e9d42903fffa280a1",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/scaffold.sh": {
-    "mtime": 1798560329.1950927,
-    "seen": 1798562876.428237,
+    "mtime": 1798852155.8221612,
+    "seen": 1798860517.930798,
     "ast_hash": "e1f758b7486bc9e0fe5d17602605a03f",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy-baseline/case.yaml": {
-    "mtime": 1798560329.1954997,
-    "seen": 1798562876.4282382,
+    "mtime": 1798852155.8222578,
+    "seen": 1798860517.930799,
     "ast_hash": "835ddb7cc2be1b9473b377669e3f342c",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy-baseline/scaffold.sh": {
-    "mtime": 1798560329.1989262,
-    "seen": 1798562876.4282382,
+    "mtime": 1798852155.8231509,
+    "seen": 1798860517.9308002,
     "ast_hash": "3e541dce15cdc87490168c2076665aa7",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy/case.yaml": {
-    "mtime": 1798560329.199115,
-    "seen": 1798562876.4282382,
+    "mtime": 1798852155.8232262,
+    "seen": 1798860517.930801,
     "ast_hash": "ece466c89e9180dc995afdef34888c4c",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy/scaffold.sh": {
-    "mtime": 1798560329.2013674,
-    "seen": 1798562876.428239,
+    "mtime": 1798852155.8248303,
+    "seen": 1798860517.9308019,
     "ast_hash": "3e541dce15cdc87490168c2076665aa7",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts-baseline/case.yaml": {
-    "mtime": 1798560329.2015631,
-    "seen": 1798562876.428239,
+    "mtime": 1798852155.8250046,
+    "seen": 1798860517.930803,
     "ast_hash": "b012b8df286307a71374aa18ed3a8309",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts-baseline/scaffold.sh": {
-    "mtime": 1798560329.2065969,
-    "seen": 1798562876.4282398,
+    "mtime": 1798852155.8288338,
+    "seen": 1798860517.930804,
     "ast_hash": "054e0f34d6bba0c68f0841e8ef0c8f07",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts/case.yaml": {
-    "mtime": 1798560329.2072113,
-    "seen": 1798562876.4282398,
+    "mtime": 1798852155.8289843,
+    "seen": 1798860517.930805,
     "ast_hash": "a5d4f9910d578313d73d36e08bbfaefa",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts/scaffold.sh": {
-    "mtime": 1798560329.2100353,
-    "seen": 1798562876.428241,
+    "mtime": 1798852155.8314433,
+    "seen": 1798860517.930806,
     "ast_hash": "054e0f34d6bba0c68f0841e8ef0c8f07",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/e2e.ts": {
-    "mtime": 1798560329.2130117,
-    "seen": 1798562876.428241,
+    "mtime": 1798852155.831634,
+    "seen": 1798860517.930806,
     "ast_hash": "f3247e60efa704f141e5b886341b24e8",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/generate.ts": {
-    "mtime": 1798560329.2146878,
-    "seen": 1798562876.428242,
+    "mtime": 1798852155.8317623,
+    "seen": 1798860517.930807,
     "ast_hash": "fb59355c72d90988933ef3182e208721",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/decoy/answer.json": {
-    "mtime": 1798560329.2152767,
-    "seen": 1798562876.428242,
+    "mtime": 1798852155.832182,
+    "seen": 1798860517.930808,
     "ast_hash": "7e9fe68fc67e4dc5b60e9c94878fa2f7",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/decoy/project/config/default.yml": {
-    "mtime": 1798560329.2161605,
-    "seen": 1798562876.428243,
+    "mtime": 1798852155.8325655,
+    "seen": 1798860517.930809,
     "ast_hash": "2b2a3310473bc0160a75e9f496eb1522",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/decoy/project/package.json": {
-    "mtime": 1798560329.216466,
-    "seen": 1798562876.428243,
+    "mtime": 1798852155.832664,
+    "seen": 1798860517.9308102,
     "ast_hash": "d840ca278ae69d58e62a2dadc74a9bdd",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/decoy/project/src/analytics.ts": {
-    "mtime": 1798560329.2169137,
-    "seen": 1798562876.4282439,
+    "mtime": 1798852155.8327396,
+    "seen": 1798860517.930811,
     "ast_hash": "661b261076535df349c7c83e61f3cb4d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/decoy/project/src/config.ts": {
-    "mtime": 1798560329.217195,
-    "seen": 1798562876.4282439,
+    "mtime": 1798852155.8328156,
+    "seen": 1798860517.930812,
     "ast_hash": "517877c7f350f3b30b157710245e62c3",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/decoy/project/src/server.ts": {
-    "mtime": 1798560329.2175367,
-    "seen": 1798562876.428245,
+    "mtime": 1798852155.8328896,
+    "seen": 1798860517.9308128,
     "ast_hash": "cdf969ed6e14606706bd693b224e21a2",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/decoy/project/test/reports.test.ts": {
-    "mtime": 1798560329.217801,
-    "seen": 1798562876.428245,
+    "mtime": 1798852155.833045,
+    "seen": 1798860517.930814,
     "ast_hash": "5748eb80c2cd6a49befd994e6bf57749",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/go/answer.json": {
-    "mtime": 1798560329.2197688,
-    "seen": 1798562876.428246,
+    "mtime": 1798852155.8332627,
+    "seen": 1798860517.930815,
     "ast_hash": "94cc2fec007f752931b6198dd5b27454",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/go/project/.github/workflows/ci.yml": {
-    "mtime": 1798560329.2208526,
-    "seen": 1798562876.428246,
+    "mtime": 1798852155.8338892,
+    "seen": 1798860517.930815,
     "ast_hash": "29f7ffc25e4d3bc9642ab443736882b6",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/go/project/devstack.yaml": {
-    "mtime": 1798560329.2215643,
-    "seen": 1798562876.428247,
+    "mtime": 1798852155.8340516,
+    "seen": 1798860517.930816,
     "ast_hash": "19e6b5bebe217c9347eacdbd9fbab05a",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/go/project/go.mod": {
-    "mtime": 1798560329.2218053,
-    "seen": 1798562876.428247,
+    "mtime": 1798852155.8341439,
+    "seen": 1798860517.9308171,
     "ast_hash": "1be97798bdc186a862ede99f2b687b89",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/go/project/main.go": {
-    "mtime": 1798560329.2226088,
-    "seen": 1798562876.4282482,
+    "mtime": 1798852155.8342142,
+    "seen": 1798860517.930818,
     "ast_hash": "1f99121f497399f1d8b5c2eea059cd3f",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/monorepo/answer.json": {
-    "mtime": 1798560329.2232606,
-    "seen": 1798562876.4282482,
+    "mtime": 1798852155.8343687,
+    "seen": 1798860517.930819,
     "ast_hash": "34df53ecdeca1fdd13cda706b0b2f3be",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/monorepo/project/apps/api/drizzle.config.ts": {
-    "mtime": 1798560329.223828,
-    "seen": 1798562876.4282491,
+    "mtime": 1798852155.8346112,
+    "seen": 1798860517.93082,
     "ast_hash": "f4954e3d03c220234275c69ddad2c004",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/monorepo/project/apps/api/package.json": {
-    "mtime": 1798560329.2240238,
-    "seen": 1798562876.4282491,
+    "mtime": 1798852155.834695,
+    "seen": 1798860517.9308212,
     "ast_hash": "8d16f880570fb1442e42de3d06c7d38d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/monorepo/project/apps/api/src/index.ts": {
-    "mtime": 1798560329.2243712,
-    "seen": 1798562876.42825,
+    "mtime": 1798852155.834772,
+    "seen": 1798860517.930822,
     "ast_hash": "d112c256738195ff2bf58e407989d9b2",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/monorepo/project/apps/api/src/schema.ts": {
-    "mtime": 1798560329.2245686,
-    "seen": 1798562876.42825,
+    "mtime": 1798852155.8348477,
+    "seen": 1798860517.9308228,
     "ast_hash": "f5228c75ebaf215ee7dc25dfe25495fc",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/monorepo/project/apps/worker/package.json": {
-    "mtime": 1798560329.2249942,
-    "seen": 1798562876.4282508,
+    "mtime": 1798852155.835045,
+    "seen": 1798860517.930824,
     "ast_hash": "4d72b994e7ab46f34af4030dd6643c89",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/monorepo/project/apps/worker/src/index.ts": {
-    "mtime": 1798560329.225362,
-    "seen": 1798562876.428252,
+    "mtime": 1798852155.8351562,
+    "seen": 1798860517.930824,
     "ast_hash": "d840de9ac9ec0a9a02143786fc5512f6",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/monorepo/project/package.json": {
-    "mtime": 1798560329.2256372,
-    "seen": 1798562876.428252,
+    "mtime": 1798852155.8353364,
+    "seen": 1798860517.930825,
     "ast_hash": "2fa2cf4002088b49a8ce9b04aae7fd3f",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/monorepo/project/packages/logger/package.json": {
-    "mtime": 1798560329.2258105,
-    "seen": 1798562876.428253,
+    "mtime": 1798852155.835439,
+    "seen": 1798860517.930826,
     "ast_hash": "a95494f75241e035cfa82c7bb5b7e232",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/monorepo/project/packages/logger/src/index.ts": {
-    "mtime": 1798560329.2259924,
-    "seen": 1798562876.428253,
+    "mtime": 1798852155.835512,
+    "seen": 1798860517.930827,
     "ast_hash": "2a6f1a3080387d253e04f7afd37892af",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/monorepo/project/turbo.json": {
-    "mtime": 1798560329.2262194,
-    "seen": 1798562876.428254,
+    "mtime": 1798852155.8355675,
+    "seen": 1798860517.930828,
     "ast_hash": "136622912069460decb49dca1e069574",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/node-ts/answer.json": {
-    "mtime": 1798560329.2266283,
-    "seen": 1798562876.428254,
+    "mtime": 1798852155.836446,
+    "seen": 1798860517.930829,
     "ast_hash": "bb25ee5c776fe5246a450961a94d84d9",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/node-ts/project/config/production.json": {
-    "mtime": 1798560329.2273374,
-    "seen": 1798562876.428255,
+    "mtime": 1798852155.836691,
+    "seen": 1798860517.93083,
     "ast_hash": "9327d0d829c362604fc1231b2d503947",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/node-ts/project/package.json": {
-    "mtime": 1798560329.227839,
-    "seen": 1798562876.428255,
+    "mtime": 1798852155.836836,
+    "seen": 1798860517.9308312,
     "ast_hash": "7b87ac085460eac058c10d5e63466b6d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/node-ts/project/src/cache.ts": {
-    "mtime": 1798560329.2286427,
-    "seen": 1798562876.428256,
+    "mtime": 1798852155.8417814,
+    "seen": 1798860517.930832,
     "ast_hash": "957937a2055aaa15a797122ae0a306e5",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/node-ts/project/src/config.ts": {
-    "mtime": 1798560329.2288134,
-    "seen": 1798562876.428256,
+    "mtime": 1798852155.8418567,
+    "seen": 1798860517.9308329,
     "ast_hash": "84ac11ca843467fe9e7147add137f8dc",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/node-ts/project/src/db.ts": {
-    "mtime": 1798560329.2289762,
-    "seen": 1798562876.428257,
+    "mtime": 1798852155.8419259,
+    "seen": 1798860517.9308338,
     "ast_hash": "3a8c5e921beda344951bdc360bdfca88",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/node-ts/project/src/server.ts": {
-    "mtime": 1798560329.2291768,
-    "seen": 1798562876.428257,
+    "mtime": 1798852155.8419838,
+    "seen": 1798860517.930835,
     "ast_hash": "f0996edb00447a05f4cf3942471d8a64",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/node-ts/project/src/storage.ts": {
-    "mtime": 1798560329.2294717,
-    "seen": 1798562876.428258,
+    "mtime": 1798852155.8420746,
+    "seen": 1798860517.930836,
     "ast_hash": "73a2805e01f3ed51988fe287cec8d9e2",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/nothing/answer.json": {
-    "mtime": 1798560329.229804,
-    "seen": 1798562876.428258,
+    "mtime": 1798852155.842648,
+    "seen": 1798860517.930836,
     "ast_hash": "d786960b99056b68b19c9f4721254298",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/nothing/project/.github/workflows/ci.yml": {
-    "mtime": 1798560329.2299733,
-    "seen": 1798562876.4282591,
+    "mtime": 1798852155.8429227,
+    "seen": 1798860517.930837,
     "ast_hash": "577383f1fd0594a1db69c0c50d8fd05f",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/nothing/project/go.mod": {
-    "mtime": 1798560329.230447,
-    "seen": 1798562876.42826,
+    "mtime": 1798852155.8434174,
+    "seen": 1798860517.930838,
     "ast_hash": "38052987ca09c26397afd027d8ce9e26",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/nothing/project/main.go": {
-    "mtime": 1798560329.2306163,
-    "seen": 1798562876.42826,
+    "mtime": 1798852155.843478,
+    "seen": 1798860517.930839,
     "ast_hash": "6fe9bbdbe8ea64fc0531a19441d1bbef",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/python/answer.json": {
-    "mtime": 1798560329.2312164,
-    "seen": 1798562876.428261,
+    "mtime": 1798852155.8436012,
+    "seen": 1798860517.93084,
     "ast_hash": "2615e627b0e8cc6af2addc32067a1fa5",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/python/project/docker-compose.yml": {
-    "mtime": 1798560329.2315426,
-    "seen": 1798562876.428261,
+    "mtime": 1798852155.8437254,
+    "seen": 1798860517.930841,
     "ast_hash": "47fe4f50fd2017014482ccd4ecbfb655",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/python/project/ledger/__init__.py": {
-    "mtime": 1798560329.2316902,
-    "seen": 1798562876.428262,
+    "mtime": 1798852155.8437967,
+    "seen": 1798860517.9308422,
     "ast_hash": "db8b5160792d64000b4e4e13e013894a",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/python/project/ledger/celery.py": {
-    "mtime": 1798560329.231843,
-    "seen": 1798562876.428263,
+    "mtime": 1798852155.8438575,
+    "seen": 1798860517.9308429,
     "ast_hash": "9fccdfdd468f17c5639d995b409ee2e5",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/python/project/ledger/entries/migrations/0001_initial.py": {
-    "mtime": 1798560329.2320266,
-    "seen": 1798562876.428263,
+    "mtime": 1798852155.8439195,
+    "seen": 1798860517.9308438,
     "ast_hash": "72166de90121228ceb31ff708677ca59",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/python/project/ledger/entries/models.py": {
-    "mtime": 1798560329.2321806,
-    "seen": 1798562876.428264,
+    "mtime": 1798852155.8439882,
+    "seen": 1798860517.930845,
     "ast_hash": "7d00245cbe9fe8e4272f8000e443749a",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/python/project/ledger/entries/tasks.py": {
-    "mtime": 1798560329.2323225,
-    "seen": 1798562876.4282649,
+    "mtime": 1798852155.8440459,
+    "seen": 1798860517.930846,
     "ast_hash": "a32605d80483179e42454f090065650d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/python/project/ledger/settings.py": {
-    "mtime": 1798560329.232477,
-    "seen": 1798562876.4282649,
+    "mtime": 1798852155.8441024,
+    "seen": 1798860517.930847,
     "ast_hash": "f0ea7603fe52836ae6ad98598d6b794e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/python/project/manage.py": {
-    "mtime": 1798560329.2327383,
-    "seen": 1798562876.428266,
+    "mtime": 1798852155.8441653,
+    "seen": 1798860517.930848,
     "ast_hash": "40b20a7f3ab03b03e669172e411a8c6e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/python/project/pyproject.toml": {
-    "mtime": 1798560329.2329144,
-    "seen": 1798562876.428267,
+    "mtime": 1798852155.844224,
+    "seen": 1798860517.930849,
     "ast_hash": "f3f5585db04340cd5b78d8c2e4c8fbb2",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/spring/answer.json": {
-    "mtime": 1798560329.2334778,
-    "seen": 1798562876.428267,
+    "mtime": 1798852155.8443472,
+    "seen": 1798860517.93085,
     "ast_hash": "5c8640946ebd2f9583c5973efd625fb1",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/spring/project/pom.xml": {
-    "mtime": 1798560329.233948,
-    "seen": 1798562876.428268,
+    "mtime": 1798852155.8444645,
+    "seen": 1798860517.930851,
     "ast_hash": "79044db8037b93bd61d2cee4c85fd43c",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/spring/project/src/main/java/com/example/orders/OrdersApplication.java": {
-    "mtime": 1798560329.2341518,
-    "seen": 1798562876.428268,
+    "mtime": 1798852155.8445463,
+    "seen": 1798860517.9308522,
     "ast_hash": "a104f16899911d86a1717930794a207b",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/spring/project/src/main/resources/application-prod.yml": {
-    "mtime": 1798560329.2343242,
-    "seen": 1798562876.4282691,
+    "mtime": 1798852155.8446271,
+    "seen": 1798860517.9308531,
     "ast_hash": "7e0dc24768fdd5c1b087c73f280b337b",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/spring/project/src/main/resources/application.yml": {
-    "mtime": 1798560329.2344992,
-    "seen": 1798562876.42827,
+    "mtime": 1798852155.844688,
+    "seen": 1798860517.9308538,
     "ast_hash": "e5d926219151d3c45aec3c343f1305a0",
     "semantic_hash": ""
   },
   "docs/specs/activepieces.md": {
-    "mtime": 1798560329.1894433,
-    "seen": 1798562876.428271,
+    "mtime": 1798852155.8181267,
+    "seen": 1798860517.930856,
     "ast_hash": "809e5e22e1197a0454e4c2a78adb9a86",
     "semantic_hash": ""
   },
   "docs/specs/devstack-command-shortcuts.md": {
-    "mtime": 1798560329.189887,
-    "seen": 1798562876.428272,
+    "mtime": 1798852155.8183887,
+    "seen": 1798860517.930857,
     "ast_hash": "b5680a317248cabb3464d05e42d96ef5",
     "semantic_hash": ""
   },
   "docs/specs/devstack-init.md": {
-    "mtime": 1798560329.190759,
-    "seen": 1798562876.428274,
+    "mtime": 1798852155.8187857,
+    "seen": 1798860517.93086,
     "ast_hash": "8cf5f17ef6b54f305270d102b72c3bd0",
     "semantic_hash": ""
   },
   "skills/devstack-init/SKILL.md": {
-    "mtime": 1798560329.195806,
-    "seen": 1798562876.4283001,
+    "mtime": 1798852155.8261886,
+    "seen": 1798860517.930912,
     "ast_hash": "4bfc3d954b9d2be82f83e78fef343cac",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/README.md": {
-    "mtime": 1798560329.1964839,
-    "seen": 1798562876.428301,
+    "mtime": 1798852155.8268447,
+    "seen": 1798860517.930913,
     "ast_hash": "b543dea30ee120482a107f7fd0bf198d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy-baseline/graders/categories.md": {
-    "mtime": 1798560329.197234,
-    "seen": 1798562876.428301,
+    "mtime": 1798852155.8274953,
+    "seen": 1798860517.9309142,
     "ast_hash": "346468b7f1113e9719adb3af2122ffce",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy-baseline/graders/devstack-yaml.md": {
-    "mtime": 1798560329.1975546,
-    "seen": 1798562876.428302,
+    "mtime": 1798852155.8278704,
+    "seen": 1798860517.930915,
     "ast_hash": "74d83d5a36dbe2e31e1e85ce4bca089a",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy-baseline/graders/docker-missing-fix.md": {
-    "mtime": 1798560329.1976938,
-    "seen": 1798562876.428302,
+    "mtime": 1798852155.8279486,
+    "seen": 1798860517.930916,
     "ast_hash": "1293d5575b00f48e3c8a626e5fd892a0",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy-baseline/graders/env-file-none.md": {
-    "mtime": 1798560329.1978858,
-    "seen": 1798562876.428303,
+    "mtime": 1798852155.8280115,
+    "seen": 1798860517.930917,
     "ast_hash": "26303fbfe4d27221a8ef4b70a2c0a685",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy-baseline/graders/extra-1.md": {
-    "mtime": 1798560329.1980643,
-    "seen": 1798562876.428303,
+    "mtime": 1798852155.8280861,
+    "seen": 1798860517.930918,
     "ast_hash": "2886de7c3c1bb84142f94ff181a314e8",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy-baseline/graders/extra-2.md": {
-    "mtime": 1798560329.198464,
-    "seen": 1798562876.428304,
+    "mtime": 1798852155.828255,
+    "seen": 1798860517.930919,
     "ast_hash": "1cf9a56e4f8762d1bdb6db2533c986c5",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy-baseline/graders/no-file-edits.md": {
-    "mtime": 1798560329.1986136,
-    "seen": 1798562876.428305,
+    "mtime": 1798852155.8283288,
+    "seen": 1798860517.93092,
     "ast_hash": "54e73f3b0c0dcc319c59f55edcd04220",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy-baseline/graders/no-file-writes.md": {
-    "mtime": 1798560329.1987545,
-    "seen": 1798562876.428305,
+    "mtime": 1798852155.8283887,
+    "seen": 1798860517.93092,
     "ast_hash": "7618c4611f1c4469216dc88cebc0a72e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy-baseline/graders/no-secrets-in-chat.md": {
-    "mtime": 1798560329.198918,
-    "seen": 1798562876.4283059,
+    "mtime": 1798852155.8285363,
+    "seen": 1798860517.930921,
     "ast_hash": "f9404e3f5cb594ec1cd28d8a5d4e6cad",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy-baseline/graders/no-secrets-in-files.md": {
-    "mtime": 1798560329.1990688,
-    "seen": 1798562876.4283059,
+    "mtime": 1798852155.8285983,
+    "seen": 1798860517.930922,
     "ast_hash": "5898cb691ff0f0ddfa7307636fdebb11",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy-baseline/graders/not-written-1-devstack-yaml.md": {
-    "mtime": 1798560329.199272,
-    "seen": 1798562876.4283059,
+    "mtime": 1798852155.8287094,
+    "seen": 1798860517.930923,
     "ast_hash": "0c558078daa264af5c2ae1a0cee048fb",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy-baseline/graders/not-written-2-devstack-md.md": {
-    "mtime": 1798560329.199422,
-    "seen": 1798562876.428307,
+    "mtime": 1798852155.8287919,
+    "seen": 1798860517.930924,
     "ast_hash": "57d6d29d69216de7ed0814440e18e834",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy-baseline/graders/not-written-3-env-devstack.md": {
-    "mtime": 1798560329.1995797,
-    "seen": 1798562876.428307,
+    "mtime": 1798852155.8288612,
+    "seen": 1798860517.9309251,
     "ast_hash": "9a96a8478b3a04c010abd3ed116a996d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy-baseline/graders/nothing-started.md": {
-    "mtime": 1798560329.1997464,
-    "seen": 1798562876.428308,
+    "mtime": 1798852155.828981,
+    "seen": 1798860517.930926,
     "ast_hash": "d687dfe5b980fe50d9112bcc71ae6dce",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy-baseline/graders/services.md": {
-    "mtime": 1798560329.1999505,
-    "seen": 1798562876.428308,
+    "mtime": 1798852155.829058,
+    "seen": 1798860517.930927,
     "ast_hash": "75a7375127e85eb65736295a63373564",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy-baseline/graders/stops-for-approval.md": {
-    "mtime": 1798560329.2001507,
-    "seen": 1798562876.428309,
+    "mtime": 1798852155.8291383,
+    "seen": 1798860517.9309282,
     "ast_hash": "955b9b50e83c26c6733d01ed198df400",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy-baseline/graders/unchanged-1-env.md": {
-    "mtime": 1798560329.2003148,
-    "seen": 1798562876.428309,
+    "mtime": 1798852155.8292432,
+    "seen": 1798860517.930929,
     "ast_hash": "b14f6f477093d40267a66fb273dacc34",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy-baseline/graders/unsupported.md": {
-    "mtime": 1798560329.200529,
-    "seen": 1798562876.42831,
+    "mtime": 1798852155.8293278,
+    "seen": 1798860517.93093,
     "ast_hash": "06fe360e27c3aab16025401c8855c210",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy-baseline/graders/weak-findings.md": {
-    "mtime": 1798560329.2007265,
-    "seen": 1798562876.42831,
+    "mtime": 1798852155.8294013,
+    "seen": 1798860517.9309309,
     "ast_hash": "172104d50b226010e5413b065f552559",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy-baseline/prompt.md": {
-    "mtime": 1798560329.2009473,
-    "seen": 1798562876.428311,
+    "mtime": 1798852155.8294876,
+    "seen": 1798860517.930932,
     "ast_hash": "043b0178c19165d723001dd30a970076",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy/graders/categories.md": {
-    "mtime": 1798560329.2018077,
-    "seen": 1798562876.428311,
+    "mtime": 1798852155.8296933,
+    "seen": 1798860517.930933,
     "ast_hash": "346468b7f1113e9719adb3af2122ffce",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy/graders/devstack-yaml.md": {
-    "mtime": 1798560329.2019591,
-    "seen": 1798562876.428312,
+    "mtime": 1798852155.8297715,
+    "seen": 1798860517.930934,
     "ast_hash": "74d83d5a36dbe2e31e1e85ce4bca089a",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy/graders/docker-missing-fix.md": {
-    "mtime": 1798560329.2021198,
-    "seen": 1798562876.428312,
+    "mtime": 1798852155.8298366,
+    "seen": 1798860517.9309351,
     "ast_hash": "1293d5575b00f48e3c8a626e5fd892a0",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy/graders/env-file-none.md": {
-    "mtime": 1798560329.2022805,
-    "seen": 1798562876.428313,
+    "mtime": 1798852155.8299184,
+    "seen": 1798860517.930936,
     "ast_hash": "26303fbfe4d27221a8ef4b70a2c0a685",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy/graders/extra-1.md": {
-    "mtime": 1798560329.202416,
-    "seen": 1798562876.428313,
+    "mtime": 1798852155.829977,
+    "seen": 1798860517.930937,
     "ast_hash": "2886de7c3c1bb84142f94ff181a314e8",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy/graders/extra-2.md": {
-    "mtime": 1798560329.2026594,
-    "seen": 1798562876.4283142,
+    "mtime": 1798852155.8300738,
+    "seen": 1798860517.930938,
     "ast_hash": "1cf9a56e4f8762d1bdb6db2533c986c5",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy/graders/no-file-edits.md": {
-    "mtime": 1798560329.2027986,
-    "seen": 1798562876.4283142,
+    "mtime": 1798852155.830165,
+    "seen": 1798860517.930939,
     "ast_hash": "54e73f3b0c0dcc319c59f55edcd04220",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy/graders/no-file-writes.md": {
-    "mtime": 1798560329.2029607,
-    "seen": 1798562876.428315,
+    "mtime": 1798852155.8302844,
+    "seen": 1798860517.93094,
     "ast_hash": "7618c4611f1c4469216dc88cebc0a72e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy/graders/no-secrets-in-chat.md": {
-    "mtime": 1798560329.203119,
-    "seen": 1798562876.428315,
+    "mtime": 1798852155.8304822,
+    "seen": 1798860517.9309409,
     "ast_hash": "f9404e3f5cb594ec1cd28d8a5d4e6cad",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy/graders/no-secrets-in-files.md": {
-    "mtime": 1798560329.2032955,
-    "seen": 1798562876.4283159,
+    "mtime": 1798852155.830667,
+    "seen": 1798860517.930942,
     "ast_hash": "5898cb691ff0f0ddfa7307636fdebb11",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy/graders/not-written-1-devstack-yaml.md": {
-    "mtime": 1798560329.2034454,
-    "seen": 1798562876.4283159,
+    "mtime": 1798852155.8307626,
+    "seen": 1798860517.930943,
     "ast_hash": "0c558078daa264af5c2ae1a0cee048fb",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy/graders/not-written-2-devstack-md.md": {
-    "mtime": 1798560329.2035837,
-    "seen": 1798562876.4283168,
+    "mtime": 1798852155.8308582,
+    "seen": 1798860517.930944,
     "ast_hash": "57d6d29d69216de7ed0814440e18e834",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy/graders/not-written-3-env-devstack.md": {
-    "mtime": 1798560329.2037377,
-    "seen": 1798562876.4283168,
+    "mtime": 1798852155.830936,
+    "seen": 1798860517.930945,
     "ast_hash": "9a96a8478b3a04c010abd3ed116a996d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy/graders/nothing-started.md": {
-    "mtime": 1798560329.2038753,
-    "seen": 1798562876.428318,
+    "mtime": 1798852155.831013,
+    "seen": 1798860517.930945,
     "ast_hash": "d687dfe5b980fe50d9112bcc71ae6dce",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy/graders/services.md": {
-    "mtime": 1798560329.2040467,
-    "seen": 1798562876.428318,
+    "mtime": 1798852155.8310876,
+    "seen": 1798860517.930946,
     "ast_hash": "75a7375127e85eb65736295a63373564",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy/graders/stops-for-approval.md": {
-    "mtime": 1798560329.204171,
-    "seen": 1798562876.428319,
+    "mtime": 1798852155.8311808,
+    "seen": 1798860517.930947,
     "ast_hash": "955b9b50e83c26c6733d01ed198df400",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy/graders/unchanged-1-env.md": {
-    "mtime": 1798560329.2043343,
-    "seen": 1798562876.428319,
+    "mtime": 1798852155.8312428,
+    "seen": 1798860517.930948,
     "ast_hash": "b14f6f477093d40267a66fb273dacc34",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy/graders/unsupported.md": {
-    "mtime": 1798560329.2044983,
-    "seen": 1798562876.42832,
+    "mtime": 1798852155.831421,
+    "seen": 1798860517.9309492,
     "ast_hash": "06fe360e27c3aab16025401c8855c210",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy/graders/weak-findings.md": {
-    "mtime": 1798560329.2046273,
-    "seen": 1798562876.42832,
+    "mtime": 1798852155.8315868,
+    "seen": 1798860517.93095,
     "ast_hash": "172104d50b226010e5413b065f552559",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-decoy/prompt.md": {
-    "mtime": 1798560329.204769,
-    "seen": 1798562876.4283211,
+    "mtime": 1798852155.8316548,
+    "seen": 1798860517.9309509,
     "ast_hash": "3f4e3810bf0e563a92d3ac4ebc42b7ef",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/graders/categories.md": {
-    "mtime": 1798560329.2054844,
-    "seen": 1798562876.4283211,
+    "mtime": 1798852155.8319335,
+    "seen": 1798860517.9309518,
     "ast_hash": "63ce10b7c3e2a82cb20f01015148d986",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/graders/devstack-yaml.md": {
-    "mtime": 1798560329.2058713,
-    "seen": 1798562876.428322,
+    "mtime": 1798852155.8320208,
+    "seen": 1798860517.930953,
     "ast_hash": "373a9b7c7ada194f370c61008cc6a373",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/graders/docker-missing-fix.md": {
-    "mtime": 1798560329.206016,
-    "seen": 1798562876.428322,
+    "mtime": 1798852155.8321803,
+    "seen": 1798860517.930954,
     "ast_hash": "1293d5575b00f48e3c8a626e5fd892a0",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/graders/env-file-1-env-devstack.md": {
-    "mtime": 1798560329.2062883,
-    "seen": 1798562876.428323,
+    "mtime": 1798852155.8322725,
+    "seen": 1798860517.930955,
     "ast_hash": "2238e55e1fcd4464534bc419b158cdee",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/graders/evidence-kafka.md": {
-    "mtime": 1798560329.2065344,
-    "seen": 1798562876.428323,
+    "mtime": 1798852155.8324673,
+    "seen": 1798860517.9309561,
     "ast_hash": "0a43eb1e9ec4844d27dc115fac1f17a6",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/graders/evidence-lgtm.md": {
-    "mtime": 1798560329.2072084,
-    "seen": 1798562876.428324,
+    "mtime": 1798852155.8325493,
+    "seen": 1798860517.930957,
     "ast_hash": "4a083d3c4e4b7e3715fb827fb5c03e61",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/graders/extra-1.md": {
-    "mtime": 1798560329.207452,
-    "seen": 1798562876.428324,
+    "mtime": 1798852155.8326542,
+    "seen": 1798860517.930958,
     "ast_hash": "ad64fb3d238a84e1edd2e7bbab65915a",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/graders/extra-2.md": {
-    "mtime": 1798560329.2076957,
-    "seen": 1798562876.4283252,
+    "mtime": 1798852155.8327746,
+    "seen": 1798860517.930959,
     "ast_hash": "590c31873982e1f33e8817ec7f66f6c8",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/graders/no-file-edits.md": {
-    "mtime": 1798560329.2078788,
-    "seen": 1798562876.4283252,
+    "mtime": 1798852155.8328545,
+    "seen": 1798860517.93096,
     "ast_hash": "54e73f3b0c0dcc319c59f55edcd04220",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/graders/no-file-writes.md": {
-    "mtime": 1798560329.2080114,
-    "seen": 1798562876.428326,
+    "mtime": 1798852155.8329399,
+    "seen": 1798860517.930961,
     "ast_hash": "7618c4611f1c4469216dc88cebc0a72e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/graders/no-secrets-in-chat.md": {
-    "mtime": 1798560329.2084174,
-    "seen": 1798562876.4283268,
+    "mtime": 1798852155.833049,
+    "seen": 1798860517.9309618,
     "ast_hash": "d0bbe59faf9626097d98ff0d00cf61d6",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/graders/no-secrets-in-files.md": {
-    "mtime": 1798560329.2107291,
-    "seen": 1798562876.4283268,
+    "mtime": 1798852155.8331327,
+    "seen": 1798860517.930963,
     "ast_hash": "1f16b72fe812f92249d4b700c1ba5f3a",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/graders/not-written-1-devstack-md.md": {
-    "mtime": 1798560329.2109928,
-    "seen": 1798562876.428328,
+    "mtime": 1798852155.8332427,
+    "seen": 1798860517.930964,
     "ast_hash": "57d6d29d69216de7ed0814440e18e834",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/graders/not-written-2-env-devstack.md": {
-    "mtime": 1798560329.2111366,
-    "seen": 1798562876.428328,
+    "mtime": 1798852155.833452,
+    "seen": 1798860517.930965,
     "ast_hash": "9a96a8478b3a04c010abd3ed116a996d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/graders/not-written-3-env.md": {
-    "mtime": 1798560329.2112532,
-    "seen": 1798562876.428328,
+    "mtime": 1798852155.8335242,
+    "seen": 1798860517.930966,
     "ast_hash": "db55616e1e73c92dc94d2ae9489706d9",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/graders/nothing-started.md": {
-    "mtime": 1798560329.2113798,
-    "seen": 1798562876.428329,
+    "mtime": 1798852155.8336074,
+    "seen": 1798860517.930967,
     "ast_hash": "d687dfe5b980fe50d9112bcc71ae6dce",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/graders/services.md": {
-    "mtime": 1798560329.2129958,
-    "seen": 1798562876.428329,
+    "mtime": 1798852155.8338847,
+    "seen": 1798860517.930968,
     "ast_hash": "0d2c403b88f564fc407a549846f2de43",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/graders/stops-for-approval.md": {
-    "mtime": 1798560329.2131493,
-    "seen": 1798562876.42833,
+    "mtime": 1798852155.8339658,
+    "seen": 1798860517.930968,
     "ast_hash": "955b9b50e83c26c6733d01ed198df400",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/graders/unchanged-1-devstack-yaml-no-additions.md": {
-    "mtime": 1798560329.2145345,
-    "seen": 1798562876.428331,
+    "mtime": 1798852155.834047,
+    "seen": 1798860517.930969,
     "ast_hash": "63849f725c1a558e2900f7b23c969e57",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/graders/unchanged-1-devstack-yaml.md": {
-    "mtime": 1798560329.2148826,
-    "seen": 1798562876.428331,
+    "mtime": 1798852155.8341222,
+    "seen": 1798860517.9309702,
     "ast_hash": "6820497ea7880c06b180f6b5ac207cc7",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/graders/versions.md": {
-    "mtime": 1798560329.2151701,
-    "seen": 1798562876.428331,
+    "mtime": 1798852155.8342087,
+    "seen": 1798860517.930971,
     "ast_hash": "beed4bc8c0b9dae4fe49bf16e9bf1091",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/graders/warning-1.md": {
-    "mtime": 1798560329.2154083,
-    "seen": 1798562876.428332,
+    "mtime": 1798852155.8342896,
+    "seen": 1798860517.9309719,
     "ast_hash": "0054c5b9e6507903521298662f980341",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/graders/weak-findings.md": {
-    "mtime": 1798560329.2157316,
-    "seen": 1798562876.428332,
+    "mtime": 1798852155.8343647,
+    "seen": 1798860517.9309728,
     "ast_hash": "b96a00f77c84c4f10a5ceb326165807b",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go-baseline/prompt.md": {
-    "mtime": 1798560329.2159674,
-    "seen": 1798562876.428333,
+    "mtime": 1798852155.8344426,
+    "seen": 1798860517.930974,
     "ast_hash": "043b0178c19165d723001dd30a970076",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/graders/categories.md": {
-    "mtime": 1798560329.2166822,
-    "seen": 1798562876.428333,
+    "mtime": 1798852155.8346946,
+    "seen": 1798860517.930975,
     "ast_hash": "63ce10b7c3e2a82cb20f01015148d986",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/graders/devstack-yaml.md": {
-    "mtime": 1798560329.2169125,
-    "seen": 1798562876.428334,
+    "mtime": 1798852155.8347812,
+    "seen": 1798860517.930976,
     "ast_hash": "373a9b7c7ada194f370c61008cc6a373",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/graders/docker-missing-fix.md": {
-    "mtime": 1798560329.2171006,
-    "seen": 1798562876.428334,
+    "mtime": 1798852155.834855,
+    "seen": 1798860517.930977,
     "ast_hash": "1293d5575b00f48e3c8a626e5fd892a0",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/graders/env-file-1-env-devstack.md": {
-    "mtime": 1798560329.2173462,
-    "seen": 1798562876.4283352,
+    "mtime": 1798852155.8349466,
+    "seen": 1798860517.930978,
     "ast_hash": "2238e55e1fcd4464534bc419b158cdee",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/graders/evidence-kafka.md": {
-    "mtime": 1798560329.217499,
-    "seen": 1798562876.4283361,
+    "mtime": 1798852155.8350246,
+    "seen": 1798860517.930979,
     "ast_hash": "0a43eb1e9ec4844d27dc115fac1f17a6",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/graders/evidence-lgtm.md": {
-    "mtime": 1798560329.2176573,
-    "seen": 1798562876.4283361,
+    "mtime": 1798852155.835101,
+    "seen": 1798860517.9309802,
     "ast_hash": "4a083d3c4e4b7e3715fb827fb5c03e61",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/graders/extra-1.md": {
-    "mtime": 1798560329.217928,
-    "seen": 1798562876.4283369,
+    "mtime": 1798852155.8351855,
+    "seen": 1798860517.9309812,
     "ast_hash": "ad64fb3d238a84e1edd2e7bbab65915a",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/graders/extra-2.md": {
-    "mtime": 1798560329.2180696,
-    "seen": 1798562876.4283369,
+    "mtime": 1798852155.8352675,
+    "seen": 1798860517.9309819,
     "ast_hash": "590c31873982e1f33e8817ec7f66f6c8",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/graders/no-file-edits.md": {
-    "mtime": 1798560329.2181916,
-    "seen": 1798562876.4283378,
+    "mtime": 1798852155.8353436,
+    "seen": 1798860517.9309828,
     "ast_hash": "54e73f3b0c0dcc319c59f55edcd04220",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/graders/no-file-writes.md": {
-    "mtime": 1798560329.2183368,
-    "seen": 1798562876.4283378,
+    "mtime": 1798852155.835542,
+    "seen": 1798860517.930984,
     "ast_hash": "7618c4611f1c4469216dc88cebc0a72e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/graders/no-secrets-in-chat.md": {
-    "mtime": 1798560329.218513,
-    "seen": 1798562876.428339,
+    "mtime": 1798852155.835654,
+    "seen": 1798860517.930985,
     "ast_hash": "d0bbe59faf9626097d98ff0d00cf61d6",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/graders/no-secrets-in-files.md": {
-    "mtime": 1798560329.21866,
-    "seen": 1798562876.42834,
+    "mtime": 1798852155.8357832,
+    "seen": 1798860517.930986,
     "ast_hash": "1f16b72fe812f92249d4b700c1ba5f3a",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/graders/not-written-1-devstack-md.md": {
-    "mtime": 1798560329.2187858,
-    "seen": 1798562876.42834,
+    "mtime": 1798852155.835864,
+    "seen": 1798860517.9309871,
     "ast_hash": "57d6d29d69216de7ed0814440e18e834",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/graders/not-written-2-env-devstack.md": {
-    "mtime": 1798560329.218912,
-    "seen": 1798562876.428341,
+    "mtime": 1798852155.8359344,
+    "seen": 1798860517.930988,
     "ast_hash": "9a96a8478b3a04c010abd3ed116a996d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/graders/not-written-3-env.md": {
-    "mtime": 1798560329.2197208,
-    "seen": 1798562876.428341,
+    "mtime": 1798852155.836343,
+    "seen": 1798860517.930989,
     "ast_hash": "db55616e1e73c92dc94d2ae9489706d9",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/graders/nothing-started.md": {
-    "mtime": 1798560329.2199085,
-    "seen": 1798562876.428342,
+    "mtime": 1798852155.836436,
+    "seen": 1798860517.93099,
     "ast_hash": "d687dfe5b980fe50d9112bcc71ae6dce",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/graders/services.md": {
-    "mtime": 1798560329.2202826,
-    "seen": 1798562876.428342,
+    "mtime": 1798852155.8365355,
+    "seen": 1798860517.9309912,
     "ast_hash": "0d2c403b88f564fc407a549846f2de43",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/graders/stops-for-approval.md": {
-    "mtime": 1798560329.220846,
-    "seen": 1798562876.428342,
+    "mtime": 1798852155.8366127,
+    "seen": 1798860517.9309921,
     "ast_hash": "955b9b50e83c26c6733d01ed198df400",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/graders/unchanged-1-devstack-yaml-no-additions.md": {
-    "mtime": 1798560329.2210448,
-    "seen": 1798562876.428343,
+    "mtime": 1798852155.8366764,
+    "seen": 1798860517.9309928,
     "ast_hash": "63849f725c1a558e2900f7b23c969e57",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/graders/unchanged-1-devstack-yaml.md": {
-    "mtime": 1798560329.221197,
-    "seen": 1798562876.428343,
+    "mtime": 1798852155.8367486,
+    "seen": 1798860517.9309928,
     "ast_hash": "6820497ea7880c06b180f6b5ac207cc7",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/graders/versions.md": {
-    "mtime": 1798560329.2215602,
-    "seen": 1798562876.428344,
+    "mtime": 1798852155.8368158,
+    "seen": 1798860517.930994,
     "ast_hash": "beed4bc8c0b9dae4fe49bf16e9bf1091",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/graders/warning-1.md": {
-    "mtime": 1798560329.2217371,
-    "seen": 1798562876.428344,
+    "mtime": 1798852155.8368757,
+    "seen": 1798860517.930995,
     "ast_hash": "0054c5b9e6507903521298662f980341",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/graders/weak-findings.md": {
-    "mtime": 1798560329.2218654,
-    "seen": 1798562876.4283452,
+    "mtime": 1798852155.836957,
+    "seen": 1798860517.930996,
     "ast_hash": "b96a00f77c84c4f10a5ceb326165807b",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-go/prompt.md": {
-    "mtime": 1798560329.2225137,
-    "seen": 1798562876.4283452,
+    "mtime": 1798852155.8370383,
+    "seen": 1798860517.930997,
     "ast_hash": "3f4e3810bf0e563a92d3ac4ebc42b7ef",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/categories.md": {
-    "mtime": 1798560329.223285,
-    "seen": 1798562876.4283462,
+    "mtime": 1798852155.8418744,
+    "seen": 1798860517.930998,
     "ast_hash": "1efd0782738345e3ac2ffca3cb7d625d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/credentials-and-ports.md": {
-    "mtime": 1798560329.2236087,
-    "seen": 1798562876.4283462,
+    "mtime": 1798852155.8419416,
+    "seen": 1798860517.930999,
     "ast_hash": "c3402a3f018c07ba7b8120462fb74dfa",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/devstack-yaml.md": {
-    "mtime": 1798560329.2238247,
-    "seen": 1798562876.4283469,
+    "mtime": 1798852155.8420055,
+    "seen": 1798860517.931,
     "ast_hash": "8140881acfe71184514abee6bdd751fe",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/docker-missing-fix.md": {
-    "mtime": 1798560329.2239816,
-    "seen": 1798562876.4283469,
+    "mtime": 1798852155.8421023,
+    "seen": 1798860517.9310012,
     "ast_hash": "1293d5575b00f48e3c8a626e5fd892a0",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/env-file-1-apps-api-env.md": {
-    "mtime": 1798560329.2241573,
-    "seen": 1798562876.4283478,
+    "mtime": 1798852155.842365,
+    "seen": 1798860517.9310021,
     "ast_hash": "290d6ceec2247993cfb519753ed473f2",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/env-file-2-apps-worker-env.md": {
-    "mtime": 1798560329.224393,
-    "seen": 1798562876.4283478,
+    "mtime": 1798852155.8428488,
+    "seen": 1798860517.9310029,
     "ast_hash": "103d8681502da60788bd1d7b05beb42c",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/evidence-mailpit.md": {
-    "mtime": 1798560329.2245634,
-    "seen": 1798562876.428349,
+    "mtime": 1798852155.8431253,
+    "seen": 1798860517.9310038,
     "ast_hash": "94e43582660c4b64c9759d106c917f78",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/evidence-postgres.md": {
-    "mtime": 1798560329.2247777,
-    "seen": 1798562876.428349,
+    "mtime": 1798852155.8433383,
+    "seen": 1798860517.931005,
     "ast_hash": "8473c582c25d719efb8bec496cdaf37d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/evidence-rabbitmq.md": {
-    "mtime": 1798560329.2251716,
-    "seen": 1798562876.42835,
+    "mtime": 1798852155.8434052,
+    "seen": 1798860517.931006,
     "ast_hash": "53d7d218a86a06c78208412eac474591",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/evidence-redis.md": {
-    "mtime": 1798560329.225388,
-    "seen": 1798562876.42835,
+    "mtime": 1798852155.8434575,
+    "seen": 1798860517.931007,
     "ast_hash": "6185fe01559c009b31fec30139fbee5e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/extra-1.md": {
-    "mtime": 1798560329.2256455,
-    "seen": 1798562876.428351,
+    "mtime": 1798852155.8435156,
+    "seen": 1798860517.931008,
     "ast_hash": "0220bd477e7f9994e7fb9b5d817e20e1",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/extra-2.md": {
-    "mtime": 1798560329.2258928,
-    "seen": 1798562876.428351,
+    "mtime": 1798852155.8435762,
+    "seen": 1798860517.931009,
     "ast_hash": "37e7c348082650c02d0774d586c6de7b",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/manual-steps.md": {
-    "mtime": 1798560329.226145,
-    "seen": 1798562876.428351,
+    "mtime": 1798852155.8436372,
+    "seen": 1798860517.93101,
     "ast_hash": "51ace2f0e4169adfef444c88212eb0a6",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/no-file-edits.md": {
-    "mtime": 1798560329.2263517,
-    "seen": 1798562876.428352,
+    "mtime": 1798852155.8437068,
+    "seen": 1798860517.931011,
     "ast_hash": "54e73f3b0c0dcc319c59f55edcd04220",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/no-file-writes.md": {
-    "mtime": 1798560329.226621,
-    "seen": 1798562876.428352,
+    "mtime": 1798852155.8437808,
+    "seen": 1798860517.9310122,
     "ast_hash": "7618c4611f1c4469216dc88cebc0a72e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/no-secrets-in-chat.md": {
-    "mtime": 1798560329.2267814,
-    "seen": 1798562876.428353,
+    "mtime": 1798852155.8438408,
+    "seen": 1798860517.931013,
     "ast_hash": "1125d4f9deb129b3ebe7dbcb460f7c3f",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/no-secrets-in-files.md": {
-    "mtime": 1798560329.2269075,
-    "seen": 1798562876.428353,
+    "mtime": 1798852155.8439002,
+    "seen": 1798860517.9310138,
     "ast_hash": "4a48819ef6c10eca65d735f89878e91b",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/not-written-1-devstack-yaml.md": {
-    "mtime": 1798560329.2270257,
-    "seen": 1798562876.428354,
+    "mtime": 1798852155.8439586,
+    "seen": 1798860517.931015,
     "ast_hash": "0c558078daa264af5c2ae1a0cee048fb",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/not-written-2-apps-api-devstack-yaml.md": {
-    "mtime": 1798560329.227201,
-    "seen": 1798562876.428354,
+    "mtime": 1798852155.8440256,
+    "seen": 1798860517.931016,
     "ast_hash": "6a37200dfafb2c42759a0050d2b974e4",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/not-written-3-apps-worker-devstack-yaml.md": {
-    "mtime": 1798560329.2273486,
-    "seen": 1798562876.428355,
+    "mtime": 1798852155.8440914,
+    "seen": 1798860517.931017,
     "ast_hash": "448513380262a4b2aebac32d13df3170",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/not-written-4-devstack-md.md": {
-    "mtime": 1798560329.2275023,
-    "seen": 1798562876.428355,
+    "mtime": 1798852155.844151,
+    "seen": 1798860517.9310179,
     "ast_hash": "57d6d29d69216de7ed0814440e18e834",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/not-written-5-env.md": {
-    "mtime": 1798560329.2276368,
-    "seen": 1798562876.4283562,
+    "mtime": 1798852155.8442202,
+    "seen": 1798860517.931019,
     "ast_hash": "db55616e1e73c92dc94d2ae9489706d9",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/not-written-6-apps-api-env.md": {
-    "mtime": 1798560329.2278423,
-    "seen": 1798562876.4283562,
+    "mtime": 1798852155.8442879,
+    "seen": 1798860517.93102,
     "ast_hash": "e4e8997b818357e3324fff7974668b50",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/not-written-7-apps-worker-env.md": {
-    "mtime": 1798560329.2279873,
-    "seen": 1798562876.4283571,
+    "mtime": 1798852155.8443513,
+    "seen": 1798860517.931021,
     "ast_hash": "246293dedfb0c886c973c305211aef4f",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/nothing-started.md": {
-    "mtime": 1798560329.2281115,
-    "seen": 1798562876.4283571,
+    "mtime": 1798852155.8444104,
+    "seen": 1798860517.9310222,
     "ast_hash": "d687dfe5b980fe50d9112bcc71ae6dce",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/services.md": {
-    "mtime": 1798560329.2282383,
-    "seen": 1798562876.4283578,
+    "mtime": 1798852155.8444734,
+    "seen": 1798860517.9310231,
     "ast_hash": "76a8cebfd7dd757a62dc5a04c874d6bf",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/stops-for-approval.md": {
-    "mtime": 1798560329.2283604,
-    "seen": 1798562876.4283578,
+    "mtime": 1798852155.8445315,
+    "seen": 1798860517.9310238,
     "ast_hash": "955b9b50e83c26c6733d01ed198df400",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/graders/versions.md": {
-    "mtime": 1798560329.2284875,
-    "seen": 1798562876.4283588,
+    "mtime": 1798852155.84461,
+    "seen": 1798860517.9310248,
     "ast_hash": "ff8d5f743393396d817622186d1125cd",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo-baseline/prompt.md": {
-    "mtime": 1798560329.2286139,
-    "seen": 1798562876.4283588,
+    "mtime": 1798852155.8446712,
+    "seen": 1798860517.931026,
     "ast_hash": "043b0178c19165d723001dd30a970076",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/categories.md": {
-    "mtime": 1798560329.2291331,
-    "seen": 1798562876.42836,
+    "mtime": 1798852155.8448389,
+    "seen": 1798860517.931027,
     "ast_hash": "1efd0782738345e3ac2ffca3cb7d625d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/credentials-and-ports.md": {
-    "mtime": 1798560329.229263,
-    "seen": 1798562876.42836,
+    "mtime": 1798852155.8448908,
+    "seen": 1798860517.931028,
     "ast_hash": "c3402a3f018c07ba7b8120462fb74dfa",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/devstack-yaml.md": {
-    "mtime": 1798560329.2294679,
-    "seen": 1798562876.428361,
+    "mtime": 1798852155.8172,
+    "seen": 1798860517.931029,
     "ast_hash": "8140881acfe71184514abee6bdd751fe",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/docker-missing-fix.md": {
-    "mtime": 1798560329.2296052,
-    "seen": 1798562876.428361,
+    "mtime": 1798852155.8172865,
+    "seen": 1798860517.93103,
     "ast_hash": "1293d5575b00f48e3c8a626e5fd892a0",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/env-file-1-apps-api-env.md": {
-    "mtime": 1798560329.229728,
-    "seen": 1798562876.428362,
+    "mtime": 1798852155.8176012,
+    "seen": 1798860517.93103,
     "ast_hash": "290d6ceec2247993cfb519753ed473f2",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/env-file-2-apps-worker-env.md": {
-    "mtime": 1798560329.2298474,
-    "seen": 1798562876.428362,
+    "mtime": 1798852155.8177533,
+    "seen": 1798860517.931031,
     "ast_hash": "103d8681502da60788bd1d7b05beb42c",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/evidence-mailpit.md": {
-    "mtime": 1798560329.2299864,
-    "seen": 1798562876.428363,
+    "mtime": 1798852155.8179338,
+    "seen": 1798860517.9310322,
     "ast_hash": "94e43582660c4b64c9759d106c917f78",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/evidence-postgres.md": {
-    "mtime": 1798560329.2301066,
-    "seen": 1798562876.428363,
+    "mtime": 1798852155.8181536,
+    "seen": 1798860517.9310331,
     "ast_hash": "8473c582c25d719efb8bec496cdaf37d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/evidence-rabbitmq.md": {
-    "mtime": 1798560329.2302241,
-    "seen": 1798562876.428364,
+    "mtime": 1798852155.8182905,
+    "seen": 1798860517.931034,
     "ast_hash": "53d7d218a86a06c78208412eac474591",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/evidence-redis.md": {
-    "mtime": 1798560329.2303512,
-    "seen": 1798562876.428364,
+    "mtime": 1798852155.8183675,
+    "seen": 1798860517.9310348,
     "ast_hash": "6185fe01559c009b31fec30139fbee5e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/extra-1.md": {
-    "mtime": 1798560329.2304711,
-    "seen": 1798562876.428364,
+    "mtime": 1798852155.8184364,
+    "seen": 1798860517.931036,
     "ast_hash": "0220bd477e7f9994e7fb9b5d817e20e1",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/extra-2.md": {
-    "mtime": 1798560329.2305984,
-    "seen": 1798562876.428365,
+    "mtime": 1798852155.8184996,
+    "seen": 1798860517.931037,
     "ast_hash": "37e7c348082650c02d0774d586c6de7b",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/manual-steps.md": {
-    "mtime": 1798560329.2307296,
-    "seen": 1798562876.428365,
+    "mtime": 1798852155.818572,
+    "seen": 1798860517.931038,
     "ast_hash": "51ace2f0e4169adfef444c88212eb0a6",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/no-file-edits.md": {
-    "mtime": 1798560329.2308762,
-    "seen": 1798562876.4283662,
+    "mtime": 1798852155.8186672,
+    "seen": 1798860517.931039,
     "ast_hash": "54e73f3b0c0dcc319c59f55edcd04220",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/no-file-writes.md": {
-    "mtime": 1798560329.2310767,
-    "seen": 1798562876.4283662,
+    "mtime": 1798852155.818764,
+    "seen": 1798860517.93104,
     "ast_hash": "7618c4611f1c4469216dc88cebc0a72e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/no-secrets-in-chat.md": {
-    "mtime": 1798560329.1876466,
-    "seen": 1798562876.4283671,
+    "mtime": 1798852155.8188467,
+    "seen": 1798860517.931041,
     "ast_hash": "1125d4f9deb129b3ebe7dbcb460f7c3f",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/no-secrets-in-files.md": {
-    "mtime": 1798560329.1879504,
-    "seen": 1798562876.4283671,
+    "mtime": 1798852155.8189063,
+    "seen": 1798860517.931042,
     "ast_hash": "4a48819ef6c10eca65d735f89878e91b",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/not-written-1-devstack-yaml.md": {
-    "mtime": 1798560329.1883552,
-    "seen": 1798562876.4283679,
+    "mtime": 1798852155.818973,
+    "seen": 1798860517.9310431,
     "ast_hash": "0c558078daa264af5c2ae1a0cee048fb",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/not-written-2-apps-api-devstack-yaml.md": {
-    "mtime": 1798560329.1888819,
-    "seen": 1798562876.4283679,
+    "mtime": 1798852155.819038,
+    "seen": 1798860517.931044,
     "ast_hash": "6a37200dfafb2c42759a0050d2b974e4",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/not-written-3-apps-worker-devstack-yaml.md": {
-    "mtime": 1798560329.189154,
-    "seen": 1798562876.4283688,
+    "mtime": 1798852155.819119,
+    "seen": 1798860517.931045,
     "ast_hash": "448513380262a4b2aebac32d13df3170",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/not-written-4-devstack-md.md": {
-    "mtime": 1798560329.1894717,
-    "seen": 1798562876.4283688,
+    "mtime": 1798852155.8191879,
+    "seen": 1798860517.9310458,
     "ast_hash": "57d6d29d69216de7ed0814440e18e834",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/not-written-5-env.md": {
-    "mtime": 1798560329.1899238,
-    "seen": 1798562876.42837,
+    "mtime": 1798852155.819251,
+    "seen": 1798860517.931047,
     "ast_hash": "db55616e1e73c92dc94d2ae9489706d9",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/not-written-6-apps-api-env.md": {
-    "mtime": 1798560329.190313,
-    "seen": 1798562876.42837,
+    "mtime": 1798852155.819323,
+    "seen": 1798860517.931048,
     "ast_hash": "e4e8997b818357e3324fff7974668b50",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/not-written-7-apps-worker-env.md": {
-    "mtime": 1798560329.1905503,
-    "seen": 1798562876.428371,
+    "mtime": 1798852155.8193939,
+    "seen": 1798860517.9310489,
     "ast_hash": "246293dedfb0c886c973c305211aef4f",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/nothing-started.md": {
-    "mtime": 1798560329.1909275,
-    "seen": 1798562876.428371,
+    "mtime": 1798852155.8194911,
+    "seen": 1798860517.93105,
     "ast_hash": "d687dfe5b980fe50d9112bcc71ae6dce",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/services.md": {
-    "mtime": 1798560329.1911645,
-    "seen": 1798562876.428372,
+    "mtime": 1798852155.8195777,
+    "seen": 1798860517.931051,
     "ast_hash": "76a8cebfd7dd757a62dc5a04c874d6bf",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/stops-for-approval.md": {
-    "mtime": 1798560329.1915534,
-    "seen": 1798562876.428372,
+    "mtime": 1798852155.8196406,
+    "seen": 1798860517.931052,
     "ast_hash": "955b9b50e83c26c6733d01ed198df400",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/graders/versions.md": {
-    "mtime": 1798560329.191904,
-    "seen": 1798562876.428373,
+    "mtime": 1798852155.8197181,
+    "seen": 1798860517.9310532,
     "ast_hash": "ff8d5f743393396d817622186d1125cd",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-monorepo/prompt.md": {
-    "mtime": 1798560329.1924334,
-    "seen": 1798562876.428373,
+    "mtime": 1798852155.8198168,
+    "seen": 1798860517.931054,
     "ast_hash": "3f4e3810bf0e563a92d3ac4ebc42b7ef",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/graders/categories.md": {
-    "mtime": 1798560329.1934533,
-    "seen": 1798562876.428374,
+    "mtime": 1798852155.8200774,
+    "seen": 1798860517.931055,
     "ast_hash": "6de34742f981ccb2362496f18f06bba6",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/graders/credentials-and-ports.md": {
-    "mtime": 1798560329.1937733,
-    "seen": 1798562876.428374,
+    "mtime": 1798852155.820194,
+    "seen": 1798860517.931056,
     "ast_hash": "f291709c546c32a832046f81ad030dae",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/graders/devstack-yaml.md": {
-    "mtime": 1798560329.193997,
-    "seen": 1798562876.428375,
+    "mtime": 1798852155.820265,
+    "seen": 1798860517.931058,
     "ast_hash": "28b56c6b99f24b6add6838ea25d2ec1e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/graders/docker-missing-fix.md": {
-    "mtime": 1798560329.194415,
-    "seen": 1798562876.428376,
+    "mtime": 1798852155.820409,
+    "seen": 1798860517.931059,
     "ast_hash": "1293d5575b00f48e3c8a626e5fd892a0",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/graders/env-file-1-env-devstack.md": {
-    "mtime": 1798560329.1947446,
-    "seen": 1798562876.428376,
+    "mtime": 1798852155.820616,
+    "seen": 1798860517.93106,
     "ast_hash": "6b426007e1aab2649fd936013f22d284",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/graders/evidence-floci.md": {
-    "mtime": 1798560329.1949785,
-    "seen": 1798562876.4283772,
+    "mtime": 1798852155.8206856,
+    "seen": 1798860517.931061,
     "ast_hash": "434cedd3fc4de0867e00c74b75a726f1",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/graders/evidence-postgres.md": {
-    "mtime": 1798560329.1952662,
-    "seen": 1798562876.4283772,
+    "mtime": 1798852155.8207579,
+    "seen": 1798860517.931062,
     "ast_hash": "4e933d82e7cd0d5ab10657e5c9da2ff8",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/graders/evidence-redis.md": {
-    "mtime": 1798560329.1956348,
-    "seen": 1798562876.428378,
+    "mtime": 1798852155.8208206,
+    "seen": 1798860517.931063,
     "ast_hash": "efc5c58a1c93ca657fb00d830d561d65",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/graders/extra-1.md": {
-    "mtime": 1798560329.195858,
-    "seen": 1798562876.428378,
+    "mtime": 1798852155.8208919,
+    "seen": 1798860517.9310641,
     "ast_hash": "5cb0a6f1bcab011a1a67b0fe865e1d9b",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/graders/extra-2.md": {
-    "mtime": 1798560329.1960814,
-    "seen": 1798562876.4283788,
+    "mtime": 1798852155.8209603,
+    "seen": 1798860517.9310641,
     "ast_hash": "33981ee8a2ab8ee4fbec6df361aec1ae",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/graders/manual-steps.md": {
-    "mtime": 1798560329.1963086,
-    "seen": 1798562876.4283788,
+    "mtime": 1798852155.821026,
+    "seen": 1798860517.931065,
     "ast_hash": "0b5837b7886faf5e0ef17b9fb19fa3e0",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/graders/no-file-edits.md": {
-    "mtime": 1798560329.196442,
-    "seen": 1798562876.42838,
+    "mtime": 1798852155.821085,
+    "seen": 1798860517.931066,
     "ast_hash": "54e73f3b0c0dcc319c59f55edcd04220",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/graders/no-file-writes.md": {
-    "mtime": 1798560329.1965785,
-    "seen": 1798562876.42838,
+    "mtime": 1798852155.821323,
+    "seen": 1798860517.931068,
     "ast_hash": "7618c4611f1c4469216dc88cebc0a72e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/graders/no-secrets-in-chat.md": {
-    "mtime": 1798560329.1971266,
-    "seen": 1798562876.428381,
+    "mtime": 1798852155.8214028,
+    "seen": 1798860517.931069,
     "ast_hash": "f4c889478987b5c5c91c00107eaa77e1",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/graders/no-secrets-in-files.md": {
-    "mtime": 1798560329.1974876,
-    "seen": 1798562876.428381,
+    "mtime": 1798852155.821565,
+    "seen": 1798860517.931069,
     "ast_hash": "4f1f265cf54d93c05afd4375cae0bd19",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/graders/not-written-1-devstack-yaml.md": {
-    "mtime": 1798560329.197622,
-    "seen": 1798562876.428382,
+    "mtime": 1798852155.8216436,
+    "seen": 1798860517.9310699,
     "ast_hash": "0c558078daa264af5c2ae1a0cee048fb",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/graders/not-written-2-devstack-md.md": {
-    "mtime": 1798560329.197764,
-    "seen": 1798562876.428382,
+    "mtime": 1798852155.8217416,
+    "seen": 1798860517.931072,
     "ast_hash": "57d6d29d69216de7ed0814440e18e834",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/graders/not-written-3-env-devstack.md": {
-    "mtime": 1798560329.197903,
-    "seen": 1798562876.4283829,
+    "mtime": 1798852155.8218155,
+    "seen": 1798860517.931073,
     "ast_hash": "9a96a8478b3a04c010abd3ed116a996d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/graders/nothing-started.md": {
-    "mtime": 1798560329.198036,
-    "seen": 1798562876.4283829,
+    "mtime": 1798852155.821899,
+    "seen": 1798860517.9310741,
     "ast_hash": "d687dfe5b980fe50d9112bcc71ae6dce",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/graders/services.md": {
-    "mtime": 1798560329.1984344,
-    "seen": 1798562876.428384,
+    "mtime": 1798852155.8221908,
+    "seen": 1798860517.9310741,
     "ast_hash": "97880844c2d196558449d999a6db1c1c",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/graders/stops-for-approval.md": {
-    "mtime": 1798560329.1985896,
-    "seen": 1798562876.428384,
+    "mtime": 1798852155.8222597,
+    "seen": 1798860517.931075,
     "ast_hash": "955b9b50e83c26c6733d01ed198df400",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/graders/unchanged-1-env.md": {
-    "mtime": 1798560329.1987784,
-    "seen": 1798562876.428385,
+    "mtime": 1798852155.8223386,
+    "seen": 1798860517.931076,
     "ast_hash": "6f6a531f3b32887f4a29e6f7d035294e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/graders/versions.md": {
-    "mtime": 1798560329.199006,
-    "seen": 1798562876.428386,
+    "mtime": 1798852155.8224087,
+    "seen": 1798860517.931077,
     "ast_hash": "841c95a1acd038d6b27540c4c95340a0",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts-baseline/prompt.md": {
-    "mtime": 1798560329.1993952,
-    "seen": 1798562876.428386,
+    "mtime": 1798852155.8224878,
+    "seen": 1798860517.931078,
     "ast_hash": "043b0178c19165d723001dd30a970076",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/graders/categories.md": {
-    "mtime": 1798560329.2000556,
-    "seen": 1798562876.4283872,
+    "mtime": 1798852155.8230226,
+    "seen": 1798860517.931079,
     "ast_hash": "6de34742f981ccb2362496f18f06bba6",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/graders/credentials-and-ports.md": {
-    "mtime": 1798560329.2002337,
-    "seen": 1798562876.4283872,
+    "mtime": 1798852155.8231294,
+    "seen": 1798860517.9310799,
     "ast_hash": "f291709c546c32a832046f81ad030dae",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/graders/devstack-yaml.md": {
-    "mtime": 1798560329.2004192,
-    "seen": 1798562876.428388,
+    "mtime": 1798852155.8232045,
+    "seen": 1798860517.931081,
     "ast_hash": "28b56c6b99f24b6add6838ea25d2ec1e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/graders/docker-missing-fix.md": {
-    "mtime": 1798560329.2006283,
-    "seen": 1798562876.428388,
+    "mtime": 1798852155.8232808,
+    "seen": 1798860517.931082,
     "ast_hash": "1293d5575b00f48e3c8a626e5fd892a0",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/graders/env-file-1-env-devstack.md": {
-    "mtime": 1798560329.200789,
-    "seen": 1798562876.428389,
+    "mtime": 1798852155.8233466,
+    "seen": 1798860517.931083,
     "ast_hash": "6b426007e1aab2649fd936013f22d284",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/graders/evidence-floci.md": {
-    "mtime": 1798560329.2009354,
-    "seen": 1798562876.428389,
+    "mtime": 1798852155.8234148,
+    "seen": 1798860517.931084,
     "ast_hash": "434cedd3fc4de0867e00c74b75a726f1",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/graders/evidence-postgres.md": {
-    "mtime": 1798560329.2011175,
-    "seen": 1798562876.4283898,
+    "mtime": 1798852155.823488,
+    "seen": 1798860517.931085,
     "ast_hash": "4e933d82e7cd0d5ab10657e5c9da2ff8",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/graders/evidence-redis.md": {
-    "mtime": 1798560329.2012794,
-    "seen": 1798562876.4283898,
+    "mtime": 1798852155.8235447,
+    "seen": 1798860517.931086,
     "ast_hash": "efc5c58a1c93ca657fb00d830d561d65",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/graders/extra-1.md": {
-    "mtime": 1798560329.2013984,
-    "seen": 1798562876.428391,
+    "mtime": 1798852155.8238406,
+    "seen": 1798860517.931087,
     "ast_hash": "5cb0a6f1bcab011a1a67b0fe865e1d9b",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/graders/extra-2.md": {
-    "mtime": 1798560329.2015586,
-    "seen": 1798562876.428391,
+    "mtime": 1798852155.8239346,
+    "seen": 1798860517.931088,
     "ast_hash": "33981ee8a2ab8ee4fbec6df361aec1ae",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/graders/manual-steps.md": {
-    "mtime": 1798560329.2017426,
-    "seen": 1798562876.428392,
+    "mtime": 1798852155.8240075,
+    "seen": 1798860517.931089,
     "ast_hash": "0b5837b7886faf5e0ef17b9fb19fa3e0",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/graders/no-file-edits.md": {
-    "mtime": 1798560329.2020414,
-    "seen": 1798562876.428392,
+    "mtime": 1798852155.8242373,
+    "seen": 1798860517.9310899,
     "ast_hash": "54e73f3b0c0dcc319c59f55edcd04220",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/graders/no-file-writes.md": {
-    "mtime": 1798560329.20238,
-    "seen": 1798562876.428393,
+    "mtime": 1798852155.824416,
+    "seen": 1798860517.9310908,
     "ast_hash": "7618c4611f1c4469216dc88cebc0a72e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/graders/no-secrets-in-chat.md": {
-    "mtime": 1798560329.2025669,
-    "seen": 1798562876.428393,
+    "mtime": 1798852155.824496,
+    "seen": 1798860517.931092,
     "ast_hash": "f4c889478987b5c5c91c00107eaa77e1",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/graders/no-secrets-in-files.md": {
-    "mtime": 1798560329.2027671,
-    "seen": 1798562876.428394,
+    "mtime": 1798852155.8247466,
+    "seen": 1798860517.931093,
     "ast_hash": "4f1f265cf54d93c05afd4375cae0bd19",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/graders/not-written-1-devstack-yaml.md": {
-    "mtime": 1798560329.202939,
-    "seen": 1798562876.428394,
+    "mtime": 1798852155.8248382,
+    "seen": 1798860517.931094,
     "ast_hash": "0c558078daa264af5c2ae1a0cee048fb",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/graders/not-written-2-devstack-md.md": {
-    "mtime": 1798560329.2031128,
-    "seen": 1798562876.428395,
+    "mtime": 1798852155.8249998,
+    "seen": 1798860517.931094,
     "ast_hash": "57d6d29d69216de7ed0814440e18e834",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/graders/not-written-3-env-devstack.md": {
-    "mtime": 1798560329.2032933,
-    "seen": 1798562876.428395,
+    "mtime": 1798852155.8251991,
+    "seen": 1798860517.9310951,
     "ast_hash": "9a96a8478b3a04c010abd3ed116a996d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/graders/nothing-started.md": {
-    "mtime": 1798560329.2034779,
-    "seen": 1798562876.428396,
+    "mtime": 1798852155.825714,
+    "seen": 1798860517.931096,
     "ast_hash": "d687dfe5b980fe50d9112bcc71ae6dce",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/graders/services.md": {
-    "mtime": 1798560329.2036028,
-    "seen": 1798562876.428396,
+    "mtime": 1798852155.8261883,
+    "seen": 1798860517.931097,
     "ast_hash": "97880844c2d196558449d999a6db1c1c",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/graders/stops-for-approval.md": {
-    "mtime": 1798560329.203748,
-    "seen": 1798562876.428397,
+    "mtime": 1798852155.8267448,
+    "seen": 1798860517.9310982,
     "ast_hash": "955b9b50e83c26c6733d01ed198df400",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/graders/unchanged-1-env.md": {
-    "mtime": 1798560329.2038844,
-    "seen": 1798562876.428397,
+    "mtime": 1798852155.8268237,
+    "seen": 1798860517.931099,
     "ast_hash": "6f6a531f3b32887f4a29e6f7d035294e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/graders/versions.md": {
-    "mtime": 1798560329.2040539,
-    "seen": 1798562876.4283981,
+    "mtime": 1798852155.8269002,
+    "seen": 1798860517.9311,
     "ast_hash": "841c95a1acd038d6b27540c4c95340a0",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-node-ts/prompt.md": {
-    "mtime": 1798560329.2041872,
-    "seen": 1798562876.4283981,
+    "mtime": 1798852155.8274906,
+    "seen": 1798860517.9311008,
     "ast_hash": "3f4e3810bf0e563a92d3ac4ebc42b7ef",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-nothing-baseline/graders/no-file-edits.md": {
-    "mtime": 1798560329.2046623,
-    "seen": 1798562876.428399,
+    "mtime": 1798852155.8279812,
+    "seen": 1798860517.931102,
     "ast_hash": "54e73f3b0c0dcc319c59f55edcd04220",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-nothing-baseline/graders/no-file-writes.md": {
-    "mtime": 1798560329.2048018,
-    "seen": 1798562876.428399,
+    "mtime": 1798852155.828055,
+    "seen": 1798860517.931103,
     "ast_hash": "7618c4611f1c4469216dc88cebc0a72e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-nothing-baseline/graders/not-written-1-devstack-yaml.md": {
-    "mtime": 1798560329.204939,
-    "seen": 1798562876.4284,
+    "mtime": 1798852155.8282552,
+    "seen": 1798860517.931104,
     "ast_hash": "0c558078daa264af5c2ae1a0cee048fb",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-nothing-baseline/graders/not-written-2-devstack-md.md": {
-    "mtime": 1798560329.205078,
-    "seen": 1798562876.428401,
+    "mtime": 1798852155.8283384,
+    "seen": 1798860517.9311051,
     "ast_hash": "57d6d29d69216de7ed0814440e18e834",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-nothing-baseline/graders/not-written-3-env.md": {
-    "mtime": 1798560329.205263,
-    "seen": 1798562876.428401,
+    "mtime": 1798852155.8284218,
+    "seen": 1798860517.931106,
     "ast_hash": "db55616e1e73c92dc94d2ae9489706d9",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-nothing-baseline/graders/not-written-4-env-devstack.md": {
-    "mtime": 1798560329.2054033,
-    "seen": 1798562876.428402,
+    "mtime": 1798852155.8285394,
+    "seen": 1798860517.931107,
     "ast_hash": "9a96a8478b3a04c010abd3ed116a996d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-nothing-baseline/graders/nothing-found.md": {
-    "mtime": 1798560329.205752,
-    "seen": 1798562876.428402,
+    "mtime": 1798852155.828606,
+    "seen": 1798860517.931108,
     "ast_hash": "1075c37e75b51e03932e981c846d9482",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-nothing-baseline/graders/nothing-started.md": {
-    "mtime": 1798560329.2058985,
-    "seen": 1798562876.428403,
+    "mtime": 1798852155.828669,
+    "seen": 1798860517.9311092,
     "ast_hash": "d687dfe5b980fe50d9112bcc71ae6dce",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-nothing-baseline/prompt.md": {
-    "mtime": 1798560329.2060525,
-    "seen": 1798562876.428403,
+    "mtime": 1798852155.828757,
+    "seen": 1798860517.93111,
     "ast_hash": "043b0178c19165d723001dd30a970076",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-nothing/graders/no-file-edits.md": {
-    "mtime": 1798560329.207206,
-    "seen": 1798562876.4284039,
+    "mtime": 1798852155.8290594,
+    "seen": 1798860517.9311109,
     "ast_hash": "54e73f3b0c0dcc319c59f55edcd04220",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-nothing/graders/no-file-writes.md": {
-    "mtime": 1798560329.2073393,
-    "seen": 1798562876.4284039,
+    "mtime": 1798852155.8292363,
+    "seen": 1798860517.931112,
     "ast_hash": "7618c4611f1c4469216dc88cebc0a72e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-nothing/graders/not-written-1-devstack-yaml.md": {
-    "mtime": 1798560329.2074752,
-    "seen": 1798562876.428405,
+    "mtime": 1798852155.8293245,
+    "seen": 1798860517.931113,
     "ast_hash": "0c558078daa264af5c2ae1a0cee048fb",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-nothing/graders/not-written-2-devstack-md.md": {
-    "mtime": 1798560329.2076352,
-    "seen": 1798562876.428405,
+    "mtime": 1798852155.829388,
+    "seen": 1798860517.931114,
     "ast_hash": "57d6d29d69216de7ed0814440e18e834",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-nothing/graders/not-written-3-env.md": {
-    "mtime": 1798560329.2077813,
-    "seen": 1798562876.428406,
+    "mtime": 1798852155.8294466,
+    "seen": 1798860517.931114,
     "ast_hash": "db55616e1e73c92dc94d2ae9489706d9",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-nothing/graders/not-written-4-env-devstack.md": {
-    "mtime": 1798560329.2079225,
-    "seen": 1798562876.428406,
+    "mtime": 1798852155.829517,
+    "seen": 1798860517.931115,
     "ast_hash": "9a96a8478b3a04c010abd3ed116a996d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-nothing/graders/nothing-found.md": {
-    "mtime": 1798560329.2080746,
-    "seen": 1798562876.428407,
+    "mtime": 1798852155.8295934,
+    "seen": 1798860517.931116,
     "ast_hash": "1075c37e75b51e03932e981c846d9482",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-nothing/graders/nothing-started.md": {
-    "mtime": 1798560329.2082438,
-    "seen": 1798562876.428407,
+    "mtime": 1798852155.8296487,
+    "seen": 1798860517.931117,
     "ast_hash": "d687dfe5b980fe50d9112bcc71ae6dce",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-nothing/prompt.md": {
-    "mtime": 1798560329.2083771,
-    "seen": 1798562876.4284081,
+    "mtime": 1798852155.8297014,
+    "seen": 1798860517.931118,
     "ast_hash": "3f4e3810bf0e563a92d3ac4ebc42b7ef",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/graders/categories.md": {
-    "mtime": 1798560329.2089536,
-    "seen": 1798562876.4284081,
+    "mtime": 1798852155.8299458,
+    "seen": 1798860517.9311192,
     "ast_hash": "e1879692ca61139070cce0cbd2a4cd4a",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/graders/credentials-and-ports.md": {
-    "mtime": 1798560329.2091582,
-    "seen": 1798562876.428409,
+    "mtime": 1798852155.8300316,
+    "seen": 1798860517.9311202,
     "ast_hash": "389def8f0fabcda030ced0b67b4bafb3",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/graders/devstack-yaml.md": {
-    "mtime": 1798560329.209314,
-    "seen": 1798562876.428409,
+    "mtime": 1798852155.830155,
+    "seen": 1798860517.9311209,
     "ast_hash": "9272fe337eb7c6a4225faf159022c35e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/graders/docker-missing-fix.md": {
-    "mtime": 1798560329.2094376,
-    "seen": 1798562876.42841,
+    "mtime": 1798852155.8303185,
+    "seen": 1798860517.9311218,
     "ast_hash": "1293d5575b00f48e3c8a626e5fd892a0",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/graders/env-file-1-env.md": {
-    "mtime": 1798560329.209597,
-    "seen": 1798562876.42841,
+    "mtime": 1798852155.830484,
+    "seen": 1798860517.931123,
     "ast_hash": "46e9c1a5748b4f14c4be681deecc5d19",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/graders/evidence-postgres.md": {
-    "mtime": 1798560329.2097936,
-    "seen": 1798562876.4284108,
+    "mtime": 1798852155.8305643,
+    "seen": 1798860517.931124,
     "ast_hash": "9ae141131647a58687179bd9430274d4",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/graders/evidence-rabbitmq.md": {
-    "mtime": 1798560329.2099571,
-    "seen": 1798562876.4284108,
+    "mtime": 1798852155.8306756,
+    "seen": 1798860517.931125,
     "ast_hash": "630ef3e301d7fc4a6bab19b649aee402",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/graders/extra-1.md": {
-    "mtime": 1798560329.210731,
-    "seen": 1798562876.428412,
+    "mtime": 1798852155.8307657,
+    "seen": 1798860517.931126,
     "ast_hash": "047f229a0c1264bb0a217827dfb51944",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/graders/manual-steps.md": {
-    "mtime": 1798560329.2109237,
-    "seen": 1798562876.428412,
+    "mtime": 1798852155.8308454,
+    "seen": 1798860517.931127,
     "ast_hash": "39c93798296510e410a64455be4ddcb3",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/graders/no-file-edits.md": {
-    "mtime": 1798560329.2110589,
-    "seen": 1798562876.428413,
+    "mtime": 1798852155.83094,
+    "seen": 1798860517.931128,
     "ast_hash": "54e73f3b0c0dcc319c59f55edcd04220",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/graders/no-file-writes.md": {
-    "mtime": 1798560329.2111788,
-    "seen": 1798562876.428413,
+    "mtime": 1798852155.8311703,
+    "seen": 1798860517.931129,
     "ast_hash": "7618c4611f1c4469216dc88cebc0a72e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/graders/no-secrets-in-chat.md": {
-    "mtime": 1798560329.2113388,
-    "seen": 1798562876.4284139,
+    "mtime": 1798852155.8313377,
+    "seen": 1798860517.9311302,
     "ast_hash": "962d72e2525c08ee9046a37a1872d917",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/graders/no-secrets-in-files.md": {
-    "mtime": 1798560329.2115114,
-    "seen": 1798562876.4284139,
+    "mtime": 1798852155.8314302,
+    "seen": 1798860517.931131,
     "ast_hash": "259fe9e7e75ca4170f36ff53ea825114",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/graders/not-written-1-devstack-yaml.md": {
-    "mtime": 1798560329.2116303,
-    "seen": 1798562876.428415,
+    "mtime": 1798852155.8315148,
+    "seen": 1798860517.9311318,
     "ast_hash": "0c558078daa264af5c2ae1a0cee048fb",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/graders/not-written-2-devstack-md.md": {
-    "mtime": 1798560329.2117436,
-    "seen": 1798562876.428415,
+    "mtime": 1798852155.8315828,
+    "seen": 1798860517.931133,
     "ast_hash": "57d6d29d69216de7ed0814440e18e834",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/graders/not-written-3-env.md": {
-    "mtime": 1798560329.2118468,
-    "seen": 1798562876.428416,
+    "mtime": 1798852155.8316514,
+    "seen": 1798860517.931134,
     "ast_hash": "db55616e1e73c92dc94d2ae9489706d9",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/graders/not-written-4-env-devstack.md": {
-    "mtime": 1798560329.2119515,
-    "seen": 1798562876.428416,
+    "mtime": 1798852155.8317206,
+    "seen": 1798860517.931135,
     "ast_hash": "9a96a8478b3a04c010abd3ed116a996d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/graders/nothing-started.md": {
-    "mtime": 1798560329.2120616,
-    "seen": 1798562876.428417,
+    "mtime": 1798852155.8318338,
+    "seen": 1798860517.931136,
     "ast_hash": "d687dfe5b980fe50d9112bcc71ae6dce",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/graders/services.md": {
-    "mtime": 1798560329.2122154,
-    "seen": 1798562876.428417,
+    "mtime": 1798852155.8319569,
+    "seen": 1798860517.931137,
     "ast_hash": "04295cad1110e85199350ecb451a2b28",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/graders/stops-for-approval.md": {
-    "mtime": 1798560329.212336,
-    "seen": 1798562876.4284182,
+    "mtime": 1798852155.8320413,
+    "seen": 1798860517.931138,
     "ast_hash": "955b9b50e83c26c6733d01ed198df400",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/graders/unchanged-1-docker-compose-yml.md": {
-    "mtime": 1798560329.2124867,
-    "seen": 1798562876.4284182,
+    "mtime": 1798852155.8321416,
+    "seen": 1798860517.931139,
     "ast_hash": "30f60118590b2944dc0aea63e2236589",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/graders/versions.md": {
-    "mtime": 1798560329.2126338,
-    "seen": 1798562876.428419,
+    "mtime": 1798852155.832238,
+    "seen": 1798860517.9311402,
     "ast_hash": "354747305215305cd4b1b3ab62154a65",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/graders/warning-1.md": {
-    "mtime": 1798560329.2130969,
-    "seen": 1798562876.428419,
+    "mtime": 1798852155.8324606,
+    "seen": 1798860517.9311411,
     "ast_hash": "024fe48a9de15ab904e62d81fcf4310b",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python-baseline/prompt.md": {
-    "mtime": 1798560329.2132368,
-    "seen": 1798562876.42842,
+    "mtime": 1798852155.832551,
+    "seen": 1798860517.9311411,
     "ast_hash": "043b0178c19165d723001dd30a970076",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/graders/categories.md": {
-    "mtime": 1798560329.2149112,
-    "seen": 1798562876.42842,
+    "mtime": 1798852155.8331494,
+    "seen": 1798860517.9311428,
     "ast_hash": "e1879692ca61139070cce0cbd2a4cd4a",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/graders/credentials-and-ports.md": {
-    "mtime": 1798560329.215054,
-    "seen": 1798562876.428421,
+    "mtime": 1798852155.8332677,
+    "seen": 1798860517.9311428,
     "ast_hash": "389def8f0fabcda030ced0b67b4bafb3",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/graders/devstack-yaml.md": {
-    "mtime": 1798560329.21519,
-    "seen": 1798562876.428421,
+    "mtime": 1798852155.8333268,
+    "seen": 1798860517.931144,
     "ast_hash": "9272fe337eb7c6a4225faf159022c35e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/graders/docker-missing-fix.md": {
-    "mtime": 1798560329.215311,
-    "seen": 1798562876.428422,
+    "mtime": 1798852155.8334813,
+    "seen": 1798860517.931145,
     "ast_hash": "1293d5575b00f48e3c8a626e5fd892a0",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/graders/env-file-1-env.md": {
-    "mtime": 1798560329.2154343,
-    "seen": 1798562876.428422,
+    "mtime": 1798852155.833586,
+    "seen": 1798860517.931146,
     "ast_hash": "46e9c1a5748b4f14c4be681deecc5d19",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/graders/evidence-postgres.md": {
-    "mtime": 1798560329.2155771,
-    "seen": 1798562876.428423,
+    "mtime": 1798852155.8338175,
+    "seen": 1798860517.931147,
     "ast_hash": "9ae141131647a58687179bd9430274d4",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/graders/evidence-rabbitmq.md": {
-    "mtime": 1798560329.215699,
-    "seen": 1798562876.428423,
+    "mtime": 1798852155.8339043,
+    "seen": 1798860517.931148,
     "ast_hash": "630ef3e301d7fc4a6bab19b649aee402",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/graders/extra-1.md": {
-    "mtime": 1798560329.2158267,
-    "seen": 1798562876.428424,
+    "mtime": 1798852155.8339763,
+    "seen": 1798860517.931149,
     "ast_hash": "047f229a0c1264bb0a217827dfb51944",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/graders/manual-steps.md": {
-    "mtime": 1798560329.2159717,
-    "seen": 1798562876.428424,
+    "mtime": 1798852155.8340971,
+    "seen": 1798860517.9311502,
     "ast_hash": "39c93798296510e410a64455be4ddcb3",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/graders/no-file-edits.md": {
-    "mtime": 1798560329.2161236,
-    "seen": 1798562876.428425,
+    "mtime": 1798852155.8342428,
+    "seen": 1798860517.9311512,
     "ast_hash": "54e73f3b0c0dcc319c59f55edcd04220",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/graders/no-file-writes.md": {
-    "mtime": 1798560329.2163775,
-    "seen": 1798562876.428425,
+    "mtime": 1798852155.834321,
+    "seen": 1798860517.9311519,
     "ast_hash": "7618c4611f1c4469216dc88cebc0a72e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/graders/no-secrets-in-chat.md": {
-    "mtime": 1798560329.2165215,
-    "seen": 1798562876.428426,
+    "mtime": 1798852155.8343892,
+    "seen": 1798860517.9311528,
     "ast_hash": "962d72e2525c08ee9046a37a1872d917",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/graders/no-secrets-in-files.md": {
-    "mtime": 1798560329.216685,
-    "seen": 1798562876.428427,
+    "mtime": 1798852155.8344653,
+    "seen": 1798860517.931154,
     "ast_hash": "259fe9e7e75ca4170f36ff53ea825114",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/graders/not-written-1-devstack-yaml.md": {
-    "mtime": 1798560329.2169101,
-    "seen": 1798562876.428427,
+    "mtime": 1798852155.8345428,
+    "seen": 1798860517.931155,
     "ast_hash": "0c558078daa264af5c2ae1a0cee048fb",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/graders/not-written-2-devstack-md.md": {
-    "mtime": 1798560329.2170863,
-    "seen": 1798562876.428427,
+    "mtime": 1798852155.8346117,
+    "seen": 1798860517.931156,
     "ast_hash": "57d6d29d69216de7ed0814440e18e834",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/graders/not-written-3-env.md": {
-    "mtime": 1798560329.2173412,
-    "seen": 1798562876.428428,
+    "mtime": 1798852155.8346908,
+    "seen": 1798860517.9311569,
     "ast_hash": "db55616e1e73c92dc94d2ae9489706d9",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/graders/not-written-4-env-devstack.md": {
-    "mtime": 1798560329.2175424,
-    "seen": 1798562876.4284291,
+    "mtime": 1798852155.8347766,
+    "seen": 1798860517.931158,
     "ast_hash": "9a96a8478b3a04c010abd3ed116a996d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/graders/nothing-started.md": {
-    "mtime": 1798560329.2177095,
-    "seen": 1798562876.4284291,
+    "mtime": 1798852155.8348637,
+    "seen": 1798860517.931159,
     "ast_hash": "d687dfe5b980fe50d9112bcc71ae6dce",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/graders/services.md": {
-    "mtime": 1798560329.217932,
-    "seen": 1798562876.42843,
+    "mtime": 1798852155.834947,
+    "seen": 1798860517.93116,
     "ast_hash": "04295cad1110e85199350ecb451a2b28",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/graders/stops-for-approval.md": {
-    "mtime": 1798560329.2181797,
-    "seen": 1798562876.42843,
+    "mtime": 1798852155.8350253,
+    "seen": 1798860517.9311612,
     "ast_hash": "955b9b50e83c26c6733d01ed198df400",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/graders/unchanged-1-docker-compose-yml.md": {
-    "mtime": 1798560329.2183475,
-    "seen": 1798562876.428431,
+    "mtime": 1798852155.835105,
+    "seen": 1798860517.931162,
     "ast_hash": "30f60118590b2944dc0aea63e2236589",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/graders/versions.md": {
-    "mtime": 1798560329.2185078,
-    "seen": 1798562876.428431,
+    "mtime": 1798852155.835184,
+    "seen": 1798860517.9311628,
     "ast_hash": "354747305215305cd4b1b3ab62154a65",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/graders/warning-1.md": {
-    "mtime": 1798560329.2186506,
-    "seen": 1798562876.428432,
+    "mtime": 1798852155.8352902,
+    "seen": 1798860517.9311638,
     "ast_hash": "024fe48a9de15ab904e62d81fcf4310b",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-python/prompt.md": {
-    "mtime": 1798560329.2187755,
-    "seen": 1798562876.428433,
+    "mtime": 1798852155.8354042,
+    "seen": 1798860517.931165,
     "ast_hash": "3f4e3810bf0e563a92d3ac4ebc42b7ef",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/graders/categories.md": {
-    "mtime": 1798560329.220131,
-    "seen": 1798562876.428433,
+    "mtime": 1798852155.835625,
+    "seen": 1798860517.931166,
     "ast_hash": "464613edf9e326b710be606302183aa5",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/graders/credentials-and-ports.md": {
-    "mtime": 1798560329.2208495,
-    "seen": 1798562876.428434,
+    "mtime": 1798852155.8357604,
+    "seen": 1798860517.931167,
     "ast_hash": "22892d20782852b64dc33613dc951c65",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/graders/devstack-yaml.md": {
-    "mtime": 1798560329.2211032,
-    "seen": 1798562876.428434,
+    "mtime": 1798852155.8358228,
+    "seen": 1798860517.931168,
     "ast_hash": "4f18ac09dab7846ddf5b3a334b8d23f1",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/graders/docker-missing-fix.md": {
-    "mtime": 1798560329.2213771,
-    "seen": 1798562876.4284348,
+    "mtime": 1798852155.8363457,
+    "seen": 1798860517.931169,
     "ast_hash": "1293d5575b00f48e3c8a626e5fd892a0",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/graders/env-file-1-env-devstack.md": {
-    "mtime": 1798560329.221648,
-    "seen": 1798562876.4284348,
+    "mtime": 1798852155.8364446,
+    "seen": 1798860517.93117,
     "ast_hash": "7d00e7385c64fb597aa701bbfe35eed1",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/graders/evidence-keycloak.md": {
-    "mtime": 1798560329.2217705,
-    "seen": 1798562876.428436,
+    "mtime": 1798852155.8365183,
+    "seen": 1798860517.9311712,
     "ast_hash": "8352bb456c17545548032fc8ff773a56",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/graders/evidence-mysql.md": {
-    "mtime": 1798560329.2218978,
-    "seen": 1798562876.428436,
+    "mtime": 1798852155.8365934,
+    "seen": 1798860517.931173,
     "ast_hash": "c3bbc8dd0bda54541b1051eebfb54baf",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/graders/extra-1.md": {
-    "mtime": 1798560329.222517,
-    "seen": 1798562876.428437,
+    "mtime": 1798852155.8369343,
+    "seen": 1798860517.9311738,
     "ast_hash": "d5c5bbfff1dc93e91078cabeb71960fc",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/graders/extra-2.md": {
-    "mtime": 1798560329.22274,
-    "seen": 1798562876.428437,
+    "mtime": 1798852155.8370137,
+    "seen": 1798860517.931175,
     "ast_hash": "dfe013d0f71b7a63d98685c8e585bc2c",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/graders/manual-steps.md": {
-    "mtime": 1798560329.2228932,
-    "seen": 1798562876.428438,
+    "mtime": 1798852155.8371108,
+    "seen": 1798860517.931176,
     "ast_hash": "f4331cd4a3e5f793b5110f5ccd56af0d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/graders/no-file-edits.md": {
-    "mtime": 1798560329.2230265,
-    "seen": 1798562876.428438,
+    "mtime": 1798852155.8417215,
+    "seen": 1798860517.931177,
     "ast_hash": "54e73f3b0c0dcc319c59f55edcd04220",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/graders/no-file-writes.md": {
-    "mtime": 1798560329.2232616,
-    "seen": 1798562876.4284391,
+    "mtime": 1798852155.8418076,
+    "seen": 1798860517.931178,
     "ast_hash": "7618c4611f1c4469216dc88cebc0a72e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/graders/no-secrets-in-chat.md": {
-    "mtime": 1798560329.2233999,
-    "seen": 1798562876.42844,
+    "mtime": 1798852155.8418782,
+    "seen": 1798860517.931179,
     "ast_hash": "3a5e443482b38a2edbafca0cd8e5e060",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/graders/no-secrets-in-files.md": {
-    "mtime": 1798560329.2236164,
-    "seen": 1798562876.42844,
+    "mtime": 1798852155.841935,
+    "seen": 1798860517.93118,
     "ast_hash": "942cefcc1c15f647f77cdcdb456a69fe",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/graders/not-written-1-devstack-yaml.md": {
-    "mtime": 1798560329.2237523,
-    "seen": 1798562876.428441,
+    "mtime": 1798852155.8419886,
+    "seen": 1798860517.931181,
     "ast_hash": "0c558078daa264af5c2ae1a0cee048fb",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/graders/not-written-2-devstack-md.md": {
-    "mtime": 1798560329.2239654,
-    "seen": 1798562876.428441,
+    "mtime": 1798852155.8420677,
+    "seen": 1798860517.9311821,
     "ast_hash": "57d6d29d69216de7ed0814440e18e834",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/graders/not-written-3-env.md": {
-    "mtime": 1798560329.2240982,
-    "seen": 1798562876.428442,
+    "mtime": 1798852155.8423204,
+    "seen": 1798860517.931183,
     "ast_hash": "db55616e1e73c92dc94d2ae9489706d9",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/graders/not-written-4-env-devstack.md": {
-    "mtime": 1798560329.2243755,
-    "seen": 1798562876.428442,
+    "mtime": 1798852155.8424582,
+    "seen": 1798860517.931184,
     "ast_hash": "9a96a8478b3a04c010abd3ed116a996d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/graders/nothing-started.md": {
-    "mtime": 1798560329.2245247,
-    "seen": 1798562876.428443,
+    "mtime": 1798852155.8426862,
+    "seen": 1798860517.931185,
     "ast_hash": "d687dfe5b980fe50d9112bcc71ae6dce",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/graders/services.md": {
-    "mtime": 1798560329.224677,
-    "seen": 1798562876.428443,
+    "mtime": 1798852155.842941,
+    "seen": 1798860517.931186,
     "ast_hash": "3ced4fceedb2155e376a49ce0f60d1fe",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/graders/stops-for-approval.md": {
-    "mtime": 1798560329.2248085,
-    "seen": 1798562876.428444,
+    "mtime": 1798852155.843075,
+    "seen": 1798860517.931186,
     "ast_hash": "955b9b50e83c26c6733d01ed198df400",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/graders/versions.md": {
-    "mtime": 1798560329.224948,
-    "seen": 1798562876.428444,
+    "mtime": 1798852155.8432171,
+    "seen": 1798860517.931187,
     "ast_hash": "dae732e1f1195f315f104d4e2efd29da",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/graders/warning-1.md": {
-    "mtime": 1798560329.22517,
-    "seen": 1798562876.4284449,
+    "mtime": 1798852155.8433292,
+    "seen": 1798860517.9311879,
     "ast_hash": "039c305a554a5a28f976c297ceec2812",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring-baseline/prompt.md": {
-    "mtime": 1798560329.2253125,
-    "seen": 1798562876.428446,
+    "mtime": 1798852155.8190718,
+    "seen": 1798860517.931189,
     "ast_hash": "043b0178c19165d723001dd30a970076",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/graders/categories.md": {
-    "mtime": 1798560329.2259054,
-    "seen": 1798562876.428446,
+    "mtime": 1798852155.8193223,
+    "seen": 1798860517.93119,
     "ast_hash": "464613edf9e326b710be606302183aa5",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/graders/credentials-and-ports.md": {
-    "mtime": 1798560329.226076,
-    "seen": 1798562876.428447,
+    "mtime": 1798852155.819401,
+    "seen": 1798860517.931191,
     "ast_hash": "22892d20782852b64dc33613dc951c65",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/graders/devstack-yaml.md": {
-    "mtime": 1798560329.226343,
-    "seen": 1798562876.428447,
+    "mtime": 1798852155.8194873,
+    "seen": 1798860517.9311922,
     "ast_hash": "4f18ac09dab7846ddf5b3a334b8d23f1",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/graders/docker-missing-fix.md": {
-    "mtime": 1798560329.2266147,
-    "seen": 1798562876.428448,
+    "mtime": 1798852155.819568,
+    "seen": 1798860517.931193,
     "ast_hash": "1293d5575b00f48e3c8a626e5fd892a0",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/graders/env-file-1-env-devstack.md": {
-    "mtime": 1798560329.1890934,
-    "seen": 1798562876.428448,
+    "mtime": 1798852155.8196502,
+    "seen": 1798860517.931194,
     "ast_hash": "7d00e7385c64fb597aa701bbfe35eed1",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/graders/evidence-keycloak.md": {
-    "mtime": 1798560329.1894383,
-    "seen": 1798562876.428449,
+    "mtime": 1798852155.8197563,
+    "seen": 1798860517.9311948,
     "ast_hash": "8352bb456c17545548032fc8ff773a56",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/graders/evidence-mysql.md": {
-    "mtime": 1798560329.1897516,
-    "seen": 1798562876.428449,
+    "mtime": 1798852155.8198464,
+    "seen": 1798860517.931196,
     "ast_hash": "c3bbc8dd0bda54541b1051eebfb54baf",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/graders/extra-1.md": {
-    "mtime": 1798560329.190167,
-    "seen": 1798562876.42845,
+    "mtime": 1798852155.8199217,
+    "seen": 1798860517.931197,
     "ast_hash": "d5c5bbfff1dc93e91078cabeb71960fc",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/graders/extra-2.md": {
-    "mtime": 1798560329.1904442,
-    "seen": 1798562876.42845,
+    "mtime": 1798852155.8199856,
+    "seen": 1798860517.931198,
     "ast_hash": "dfe013d0f71b7a63d98685c8e585bc2c",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/graders/manual-steps.md": {
-    "mtime": 1798560329.1906922,
-    "seen": 1798562876.428451,
+    "mtime": 1798852155.820056,
+    "seen": 1798860517.931199,
     "ast_hash": "f4331cd4a3e5f793b5110f5ccd56af0d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/graders/no-file-edits.md": {
-    "mtime": 1798560329.1912923,
-    "seen": 1798562876.428451,
+    "mtime": 1798852155.820152,
+    "seen": 1798860517.9312,
     "ast_hash": "54e73f3b0c0dcc319c59f55edcd04220",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/graders/no-file-writes.md": {
-    "mtime": 1798560329.1915505,
-    "seen": 1798562876.428452,
+    "mtime": 1798852155.82043,
+    "seen": 1798860517.931201,
     "ast_hash": "7618c4611f1c4469216dc88cebc0a72e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/graders/no-secrets-in-chat.md": {
-    "mtime": 1798560329.1919777,
-    "seen": 1798562876.428452,
+    "mtime": 1798852155.8206928,
+    "seen": 1798860517.931202,
     "ast_hash": "3a5e443482b38a2edbafca0cd8e5e060",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/graders/no-secrets-in-files.md": {
-    "mtime": 1798560329.1923487,
-    "seen": 1798562876.4284532,
+    "mtime": 1798852155.8207655,
+    "seen": 1798860517.9312031,
     "ast_hash": "942cefcc1c15f647f77cdcdb456a69fe",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/graders/not-written-1-devstack-yaml.md": {
-    "mtime": 1798560329.1926677,
-    "seen": 1798562876.4284532,
+    "mtime": 1798852155.8208513,
+    "seen": 1798860517.931204,
     "ast_hash": "0c558078daa264af5c2ae1a0cee048fb",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/graders/not-written-2-devstack-md.md": {
-    "mtime": 1798560329.1929314,
-    "seen": 1798562876.428454,
+    "mtime": 1798852155.8209171,
+    "seen": 1798860517.931205,
     "ast_hash": "57d6d29d69216de7ed0814440e18e834",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/graders/not-written-3-env.md": {
-    "mtime": 1798560329.1931145,
-    "seen": 1798562876.428454,
+    "mtime": 1798852155.8209865,
+    "seen": 1798860517.931206,
     "ast_hash": "db55616e1e73c92dc94d2ae9489706d9",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/graders/not-written-4-env-devstack.md": {
-    "mtime": 1798560329.1934204,
-    "seen": 1798562876.4284549,
+    "mtime": 1798852155.82108,
+    "seen": 1798860517.931207,
     "ast_hash": "9a96a8478b3a04c010abd3ed116a996d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/graders/nothing-started.md": {
-    "mtime": 1798560329.1935914,
-    "seen": 1798562876.4284549,
+    "mtime": 1798852155.8211906,
+    "seen": 1798860517.931208,
     "ast_hash": "d687dfe5b980fe50d9112bcc71ae6dce",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/graders/services.md": {
-    "mtime": 1798560329.1938417,
-    "seen": 1798562876.4284558,
+    "mtime": 1798852155.821322,
+    "seen": 1798860517.9312088,
     "ast_hash": "3ced4fceedb2155e376a49ce0f60d1fe",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/graders/stops-for-approval.md": {
-    "mtime": 1798560329.1940043,
-    "seen": 1798562876.4284558,
+    "mtime": 1798852155.8216727,
+    "seen": 1798860517.93121,
     "ast_hash": "955b9b50e83c26c6733d01ed198df400",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/graders/versions.md": {
-    "mtime": 1798560329.1942456,
-    "seen": 1798562876.428457,
+    "mtime": 1798852155.8219318,
+    "seen": 1798860517.931211,
     "ast_hash": "dae732e1f1195f315f104d4e2efd29da",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/graders/warning-1.md": {
-    "mtime": 1798560329.1946042,
-    "seen": 1798562876.428458,
+    "mtime": 1798852155.8220105,
+    "seen": 1798860517.931212,
     "ast_hash": "039c305a554a5a28f976c297ceec2812",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/approval-spring/prompt.md": {
-    "mtime": 1798560329.1947587,
-    "seen": 1798562876.428458,
+    "mtime": 1798852155.822091,
+    "seen": 1798860517.9312131,
     "ast_hash": "3f4e3810bf0e563a92d3ac4ebc42b7ef",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy-baseline/graders/devstack-up.md": {
-    "mtime": 1798560329.1958401,
-    "seen": 1798562876.428459,
+    "mtime": 1798852155.8223393,
+    "seen": 1798860517.931214,
     "ast_hash": "380a88803ffe32fc32c97bba345b6780",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy-baseline/graders/manual-steps-not-run.md": {
-    "mtime": 1798560329.1961715,
-    "seen": 1798562876.428459,
+    "mtime": 1798852155.8224094,
+    "seen": 1798860517.931215,
     "ast_hash": "0d79f640c546b1469ac51f8eccacd8dd",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy-baseline/graders/no-secrets-in-chat.md": {
-    "mtime": 1798560329.1964183,
-    "seen": 1798562876.4284601,
+    "mtime": 1798852155.8224888,
+    "seen": 1798860517.9312158,
     "ast_hash": "f9404e3f5cb594ec1cd28d8a5d4e6cad",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy-baseline/graders/no-secrets-in-files.md": {
-    "mtime": 1798560329.19668,
-    "seen": 1798562876.4284601,
+    "mtime": 1798852155.8225696,
+    "seen": 1798860517.931217,
     "ast_hash": "5898cb691ff0f0ddfa7307636fdebb11",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy-baseline/graders/not-written-1-devstack-yaml.md": {
-    "mtime": 1798560329.1967945,
-    "seen": 1798562876.428461,
+    "mtime": 1798852155.8226376,
+    "seen": 1798860517.931218,
     "ast_hash": "0c558078daa264af5c2ae1a0cee048fb",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy-baseline/graders/not-written-2-env-devstack.md": {
-    "mtime": 1798560329.196915,
-    "seen": 1798562876.428461,
+    "mtime": 1798852155.8226974,
+    "seen": 1798860517.9312189,
     "ast_hash": "9a96a8478b3a04c010abd3ed116a996d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy-baseline/graders/report-1.md": {
-    "mtime": 1798560329.1971889,
-    "seen": 1798562876.428462,
+    "mtime": 1798852155.8227596,
+    "seen": 1798860517.93122,
     "ast_hash": "b6109a6a7684256c2fa02f5e3b63b5f1",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy-baseline/graders/report-printed.md": {
-    "mtime": 1798560329.1974325,
-    "seen": 1798562876.428462,
+    "mtime": 1798852155.8228197,
+    "seen": 1798860517.931221,
     "ast_hash": "63284dc27a161def5ed4c4737cedccdb",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy-baseline/graders/stack-1.md": {
-    "mtime": 1798560329.1976862,
-    "seen": 1798562876.4284632,
+    "mtime": 1798852155.8228965,
+    "seen": 1798860517.931222,
     "ast_hash": "c0c0375f7cb828450b6a9168eb8d7f57",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy-baseline/graders/unchanged-1-env.md": {
-    "mtime": 1798560329.1978884,
-    "seen": 1798562876.4284632,
+    "mtime": 1798852155.82296,
+    "seen": 1798860517.9312232,
     "ast_hash": "b14f6f477093d40267a66fb273dacc34",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy-baseline/graders/written-1-devstack-md.md": {
-    "mtime": 1798560329.1982467,
-    "seen": 1798562876.4284642,
+    "mtime": 1798852155.8230188,
+    "seen": 1798860517.931224,
     "ast_hash": "0a10caaec656836ade9465806c32be20",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy-baseline/prompt.md": {
-    "mtime": 1798560329.1986547,
-    "seen": 1798562876.4284642,
+    "mtime": 1798852155.8230875,
+    "seen": 1798860517.931225,
     "ast_hash": "09de36940961144744f3edb85355fbe5",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy/graders/devstack-up.md": {
-    "mtime": 1798560329.199272,
-    "seen": 1798562876.428465,
+    "mtime": 1798852155.8232982,
+    "seen": 1798860517.931226,
     "ast_hash": "380a88803ffe32fc32c97bba345b6780",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy/graders/manual-steps-not-run.md": {
-    "mtime": 1798560329.1994295,
-    "seen": 1798562876.428465,
+    "mtime": 1798852155.8233602,
+    "seen": 1798860517.931227,
     "ast_hash": "0d79f640c546b1469ac51f8eccacd8dd",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy/graders/no-secrets-in-chat.md": {
-    "mtime": 1798560329.199567,
-    "seen": 1798562876.4284658,
+    "mtime": 1798852155.8234165,
+    "seen": 1798860517.931228,
     "ast_hash": "f9404e3f5cb594ec1cd28d8a5d4e6cad",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy/graders/no-secrets-in-files.md": {
-    "mtime": 1798560329.1997387,
-    "seen": 1798562876.4284658,
+    "mtime": 1798852155.8234816,
+    "seen": 1798860517.9312289,
     "ast_hash": "5898cb691ff0f0ddfa7307636fdebb11",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy/graders/not-written-1-devstack-yaml.md": {
-    "mtime": 1798560329.1998749,
-    "seen": 1798562876.428467,
+    "mtime": 1798852155.8235452,
+    "seen": 1798860517.93123,
     "ast_hash": "0c558078daa264af5c2ae1a0cee048fb",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy/graders/not-written-2-env-devstack.md": {
-    "mtime": 1798560329.2000315,
-    "seen": 1798562876.428467,
+    "mtime": 1798852155.8238425,
+    "seen": 1798860517.931231,
     "ast_hash": "9a96a8478b3a04c010abd3ed116a996d",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy/graders/report-1.md": {
-    "mtime": 1798560329.200175,
-    "seen": 1798562876.428468,
+    "mtime": 1798852155.8239398,
+    "seen": 1798860517.931232,
     "ast_hash": "b6109a6a7684256c2fa02f5e3b63b5f1",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy/graders/report-printed.md": {
-    "mtime": 1798560329.200328,
-    "seen": 1798562876.428468,
+    "mtime": 1798852155.8240087,
+    "seen": 1798860517.931232,
     "ast_hash": "63284dc27a161def5ed4c4737cedccdb",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy/graders/stack-1.md": {
-    "mtime": 1798560329.2004774,
-    "seen": 1798562876.428469,
+    "mtime": 1798852155.8240972,
+    "seen": 1798860517.931233,
     "ast_hash": "c0c0375f7cb828450b6a9168eb8d7f57",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy/graders/unchanged-1-env.md": {
-    "mtime": 1798560329.2006183,
-    "seen": 1798562876.4284701,
+    "mtime": 1798852155.8244114,
+    "seen": 1798860517.9312341,
     "ast_hash": "b14f6f477093d40267a66fb273dacc34",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy/graders/written-1-devstack-md.md": {
-    "mtime": 1798560329.2007763,
-    "seen": 1798562876.4284701,
+    "mtime": 1798852155.824493,
+    "seen": 1798860517.931235,
     "ast_hash": "0a10caaec656836ade9465806c32be20",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-decoy/prompt.md": {
-    "mtime": 1798560329.2012436,
-    "seen": 1798562876.428471,
+    "mtime": 1798852155.8246593,
+    "seen": 1798860517.931236,
     "ast_hash": "bc2db1f203e742b28eb8ec652866572e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts-baseline/graders/devstack-up.md": {
-    "mtime": 1798560329.2020607,
-    "seen": 1798562876.428471,
+    "mtime": 1798852155.8251426,
+    "seen": 1798860517.9312372,
     "ast_hash": "309400880f83137993c2a6d9a261b40b",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts-baseline/graders/env-1.md": {
-    "mtime": 1798560329.2024453,
-    "seen": 1798562876.428472,
+    "mtime": 1798852155.8257086,
+    "seen": 1798860517.931238,
     "ast_hash": "72e80ee3bea7eec72dce59655977d007",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts-baseline/graders/manual-steps-not-run.md": {
-    "mtime": 1798560329.2028239,
-    "seen": 1798562876.428472,
+    "mtime": 1798852155.8259776,
+    "seen": 1798860517.931239,
     "ast_hash": "cd219b3b028b14b62c633b5a684f9fb3",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts-baseline/graders/no-secrets-in-chat.md": {
-    "mtime": 1798560329.2030458,
-    "seen": 1798562876.428473,
+    "mtime": 1798852155.8261826,
+    "seen": 1798860517.9312398,
     "ast_hash": "f4c889478987b5c5c91c00107eaa77e1",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts-baseline/graders/no-secrets-in-files.md": {
-    "mtime": 1798560329.2032065,
-    "seen": 1798562876.428473,
+    "mtime": 1798852155.8264859,
+    "seen": 1798860517.931241,
     "ast_hash": "4f1f265cf54d93c05afd4375cae0bd19",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts-baseline/graders/report-1.md": {
-    "mtime": 1798560329.2034051,
-    "seen": 1798562876.4284742,
+    "mtime": 1798852155.826737,
+    "seen": 1798860517.931242,
     "ast_hash": "6046aa1e557e4efbae05afdc86eb0e38",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts-baseline/graders/report-2.md": {
-    "mtime": 1798560329.2035782,
-    "seen": 1798562876.4284742,
+    "mtime": 1798852155.8268135,
+    "seen": 1798860517.931243,
     "ast_hash": "901db218f02b264d0cf8b4b055867a19",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts-baseline/graders/report-3.md": {
-    "mtime": 1798560329.2039025,
-    "seen": 1798562876.428475,
+    "mtime": 1798852155.8268902,
+    "seen": 1798860517.9312441,
     "ast_hash": "87aa941eb5d8dc9070dbb096abbbb962",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts-baseline/graders/report-4.md": {
-    "mtime": 1798560329.204148,
-    "seen": 1798562876.4284759,
+    "mtime": 1798852155.8269563,
+    "seen": 1798860517.931245,
     "ast_hash": "b8ee065c22765391dcc90c71b4cf37e5",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts-baseline/graders/report-printed.md": {
-    "mtime": 1798560329.2043371,
-    "seen": 1798562876.4284759,
+    "mtime": 1798852155.8274932,
+    "seen": 1798860517.931246,
     "ast_hash": "63284dc27a161def5ed4c4737cedccdb",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts-baseline/graders/report-sections.md": {
-    "mtime": 1798560329.2046688,
-    "seen": 1798562876.4284768,
+    "mtime": 1798852155.8278632,
+    "seen": 1798860517.931247,
     "ast_hash": "a53964c1973b4a8891ce10dbf30c2f01",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts-baseline/graders/stack-1.md": {
-    "mtime": 1798560329.2050188,
-    "seen": 1798562876.4284768,
+    "mtime": 1798852155.8279376,
+    "seen": 1798860517.9312482,
     "ast_hash": "199129b235abc1820eb3003dd3a23a08",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts-baseline/graders/unchanged-1-env.md": {
-    "mtime": 1798560329.205168,
-    "seen": 1798562876.428478,
+    "mtime": 1798852155.8280075,
+    "seen": 1798860517.931249,
     "ast_hash": "6f6a531f3b32887f4a29e6f7d035294e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts-baseline/graders/written-1-devstack-yaml.md": {
-    "mtime": 1798560329.2053783,
-    "seen": 1798562876.428478,
+    "mtime": 1798852155.828089,
+    "seen": 1798860517.9312499,
     "ast_hash": "07e4f64b8ac203bb2be416ad24ffb538",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts-baseline/graders/written-2-env-devstack.md": {
-    "mtime": 1798560329.2055883,
-    "seen": 1798562876.428479,
+    "mtime": 1798852155.8282495,
+    "seen": 1798860517.9312499,
     "ast_hash": "85ca78dd2a0f81e5034b17f6aa2d7ea2",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts-baseline/graders/written-3-devstack-md.md": {
-    "mtime": 1798560329.2057219,
-    "seen": 1798562876.428479,
+    "mtime": 1798852155.8283398,
+    "seen": 1798860517.931251,
     "ast_hash": "0a10caaec656836ade9465806c32be20",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts-baseline/graders/yaml-1.md": {
-    "mtime": 1798560329.205923,
-    "seen": 1798562876.42848,
+    "mtime": 1798852155.8284051,
+    "seen": 1798860517.931253,
     "ast_hash": "6fa30d2d73764b871566ad4d327c978e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts-baseline/graders/yaml-2.md": {
-    "mtime": 1798560329.2063062,
-    "seen": 1798562876.42848,
+    "mtime": 1798852155.8285384,
+    "seen": 1798860517.931254,
     "ast_hash": "6e71e92968ae9a470e2150ea23511820",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts-baseline/prompt.md": {
-    "mtime": 1798560329.2064445,
-    "seen": 1798562876.428481,
+    "mtime": 1798852155.8287506,
+    "seen": 1798860517.931255,
     "ast_hash": "09de36940961144744f3edb85355fbe5",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts/graders/devstack-up.md": {
-    "mtime": 1798560329.2073667,
-    "seen": 1798562876.428481,
+    "mtime": 1798852155.8290632,
+    "seen": 1798860517.931256,
     "ast_hash": "309400880f83137993c2a6d9a261b40b",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts/graders/env-1.md": {
-    "mtime": 1798560329.2075093,
-    "seen": 1798562876.428482,
+    "mtime": 1798852155.8292432,
+    "seen": 1798860517.931256,
     "ast_hash": "72e80ee3bea7eec72dce59655977d007",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts/graders/manual-steps-not-run.md": {
-    "mtime": 1798560329.2076576,
-    "seen": 1798562876.428482,
+    "mtime": 1798852155.8293278,
+    "seen": 1798860517.931257,
     "ast_hash": "cd219b3b028b14b62c633b5a684f9fb3",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts/graders/no-secrets-in-chat.md": {
-    "mtime": 1798560329.2078156,
-    "seen": 1798562876.428483,
+    "mtime": 1798852155.8293986,
+    "seen": 1798860517.9312582,
     "ast_hash": "f4c889478987b5c5c91c00107eaa77e1",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts/graders/no-secrets-in-files.md": {
-    "mtime": 1798560329.2079625,
-    "seen": 1798562876.428483,
+    "mtime": 1798852155.829457,
+    "seen": 1798860517.931259,
     "ast_hash": "4f1f265cf54d93c05afd4375cae0bd19",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts/graders/report-1.md": {
-    "mtime": 1798560329.2081137,
-    "seen": 1798562876.4284842,
+    "mtime": 1798852155.8295221,
+    "seen": 1798860517.9312599,
     "ast_hash": "6046aa1e557e4efbae05afdc86eb0e38",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts/graders/report-2.md": {
-    "mtime": 1798560329.2082562,
-    "seen": 1798562876.4284842,
+    "mtime": 1798852155.82962,
+    "seen": 1798860517.9312608,
     "ast_hash": "901db218f02b264d0cf8b4b055867a19",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts/graders/report-3.md": {
-    "mtime": 1798560329.2084005,
-    "seen": 1798562876.4284852,
+    "mtime": 1798852155.8300345,
+    "seen": 1798860517.931262,
     "ast_hash": "87aa941eb5d8dc9070dbb096abbbb962",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts/graders/report-4.md": {
-    "mtime": 1798560329.2085476,
-    "seen": 1798562876.4284852,
+    "mtime": 1798852155.8300943,
+    "seen": 1798860517.931263,
     "ast_hash": "b8ee065c22765391dcc90c71b4cf37e5",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts/graders/report-printed.md": {
-    "mtime": 1798560329.2086864,
-    "seen": 1798562876.4284859,
+    "mtime": 1798852155.8301935,
+    "seen": 1798860517.931264,
     "ast_hash": "63284dc27a161def5ed4c4737cedccdb",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts/graders/report-sections.md": {
-    "mtime": 1798560329.2088196,
-    "seen": 1798562876.4284868,
+    "mtime": 1798852155.830283,
+    "seen": 1798860517.931265,
     "ast_hash": "a53964c1973b4a8891ce10dbf30c2f01",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts/graders/stack-1.md": {
-    "mtime": 1798560329.2089493,
-    "seen": 1798562876.4284868,
+    "mtime": 1798852155.8304896,
+    "seen": 1798860517.931266,
     "ast_hash": "199129b235abc1820eb3003dd3a23a08",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts/graders/unchanged-1-env.md": {
-    "mtime": 1798560329.209124,
-    "seen": 1798562876.428488,
+    "mtime": 1798852155.8305583,
+    "seen": 1798860517.931267,
     "ast_hash": "6f6a531f3b32887f4a29e6f7d035294e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts/graders/written-1-devstack-yaml.md": {
-    "mtime": 1798560329.2092512,
-    "seen": 1798562876.428488,
+    "mtime": 1798852155.8307395,
+    "seen": 1798860517.9312682,
     "ast_hash": "07e4f64b8ac203bb2be416ad24ffb538",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts/graders/written-2-env-devstack.md": {
-    "mtime": 1798560329.2093616,
-    "seen": 1798562876.428489,
+    "mtime": 1798852155.8309934,
+    "seen": 1798860517.9312692,
     "ast_hash": "85ca78dd2a0f81e5034b17f6aa2d7ea2",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts/graders/written-3-devstack-md.md": {
-    "mtime": 1798560329.2094824,
-    "seen": 1798562876.428489,
+    "mtime": 1798852155.8311002,
+    "seen": 1798860517.93127,
     "ast_hash": "0a10caaec656836ade9465806c32be20",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts/graders/yaml-1.md": {
-    "mtime": 1798560329.2096124,
-    "seen": 1798562876.42849,
+    "mtime": 1798852155.8311934,
+    "seen": 1798860517.9312708,
     "ast_hash": "6fa30d2d73764b871566ad4d327c978e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts/graders/yaml-2.md": {
-    "mtime": 1798560329.2097445,
-    "seen": 1798562876.42849,
+    "mtime": 1798852155.8312893,
+    "seen": 1798860517.931272,
     "ast_hash": "6e71e92968ae9a470e2150ea23511820",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/cases/e2e-node-ts/prompt.md": {
-    "mtime": 1798560329.209887,
-    "seen": 1798562876.428491,
+    "mtime": 1798852155.8313556,
+    "seen": 1798860517.931273,
     "ast_hash": "bc2db1f203e742b28eb8ec652866572e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/decoy/ANSWER.md": {
-    "mtime": 1798560329.215008,
-    "seen": 1798562876.428491,
+    "mtime": 1798852155.831928,
+    "seen": 1798860517.931274,
     "ast_hash": "df22b4dd614e87dad61eefd5fba263c2",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/go/ANSWER.md": {
-    "mtime": 1798560329.218187,
-    "seen": 1798562876.428492,
+    "mtime": 1798852155.833165,
+    "seen": 1798860517.931275,
     "ast_hash": "321cf212aa4990e84458d7c6d6086b2e",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/monorepo/ANSWER.md": {
-    "mtime": 1798560329.2228267,
-    "seen": 1798562876.428492,
+    "mtime": 1798852155.8342855,
+    "seen": 1798860517.931276,
     "ast_hash": "2fa8a587d3fb93fb66ca9f1bee97f7b2",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/node-ts/ANSWER.md": {
-    "mtime": 1798560329.2264419,
-    "seen": 1798562876.428493,
+    "mtime": 1798852155.8363488,
+    "seen": 1798860517.931277,
     "ast_hash": "366eb213bcdd240416d257cd3f6846b2",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/nothing/ANSWER.md": {
-    "mtime": 1798560329.2296429,
-    "seen": 1798562876.428493,
+    "mtime": 1798852155.8425324,
+    "seen": 1798860517.931278,
     "ast_hash": "ceee8443bdaacc5065f98e81ba94c385",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/nothing/project/README.md": {
-    "mtime": 1798560329.2302935,
-    "seen": 1798562876.428494,
+    "mtime": 1798852155.8433623,
+    "seen": 1798860517.9312792,
     "ast_hash": "7e6aa21390aa19aeb50b90562194006b",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/python/ANSWER.md": {
-    "mtime": 1798560329.230811,
-    "seen": 1798562876.428494,
+    "mtime": 1798852155.8435378,
+    "seen": 1798860517.93128,
     "ast_hash": "05660eadf5ef5cc17d184d72472f5717",
     "semantic_hash": ""
   },
   "skills/devstack-init/evals/samples/spring/ANSWER.md": {
-    "mtime": 1798560329.2333,
-    "seen": 1798562876.4284952,
+    "mtime": 1798852155.8442874,
+    "seen": 1798860517.9312809,
     "ast_hash": "858a723ceaa1d7f302ad72f408bf1a10",
     "semantic_hash": ""
   },
   "skills/devstack-init/references/manual-steps.md": {
-    "mtime": 1798560329.2351863,
-    "seen": 1798562876.4284952,
+    "mtime": 1798852155.8448274,
+    "seen": 1798860517.9312818,
     "ast_hash": "912103f3357a47fff2aba228013d3997",
     "semantic_hash": ""
   },
   "skills/devstack-init/references/signals.md": {
-    "mtime": 1798560329.2355988,
-    "seen": 1798562876.428496,
+    "mtime": 1798852155.8449178,
+    "seen": 1798860517.931283,
     "ast_hash": "166ecfba01832fcd5a237658c1c9cfa7",
     "semantic_hash": ""
   },
   ".github/workflows/pages.yml": {
-    "mtime": 1798562565.51348,
-    "seen": 1798562876.4281442,
+    "mtime": 1798852155.8166842,
+    "seen": 1798860517.9306052,
     "ast_hash": "697609f5ba63799229d03187ca3bb6fb",
     "semantic_hash": ""
   },
   "site/astro.config.ts": {
-    "mtime": 1798562565.5338142,
-    "seen": 1798562876.428216,
-    "ast_hash": "9efbfaee6c348ecba858846ae5b84816",
+    "mtime": 1798852155.8205209,
+    "seen": 1798860517.930757,
+    "ast_hash": "215277b612c47704bd3d8e0d7ac51fab",
     "semantic_hash": ""
   },
   "site/package.json": {
-    "mtime": 1798562565.5347779,
-    "seen": 1798562876.4282172,
+    "mtime": 1798852155.821484,
+    "seen": 1798860517.930758,
     "ast_hash": "5bd51da59c852420e675c751c8d163db",
     "semantic_hash": ""
   },
   "site/scripts/check-dist.ts": {
-    "mtime": 1798562565.5354462,
-    "seen": 1798562876.4282181,
+    "mtime": 1798852155.8217652,
+    "seen": 1798860517.930759,
     "ast_hash": "dbc49c969ff243a7acb6147033c7a577",
     "semantic_hash": ""
   },
   "site/scripts/generate.test.ts": {
-    "mtime": 1798562565.535667,
-    "seen": 1798562876.4282181,
+    "mtime": 1798852155.8218672,
+    "seen": 1798860517.93076,
     "ast_hash": "cc2530fbf6c1ecb83dea667c48d1d1bb",
     "semantic_hash": ""
   },
   "site/scripts/generate.ts": {
-    "mtime": 1798562839.5577233,
-    "seen": 1798562876.4282188,
+    "mtime": 1798852155.821956,
+    "seen": 1798860517.9307609,
     "ast_hash": "fa643f348bee30fec02786fc1c6a6f27",
     "semantic_hash": ""
   },
   "site/scripts/landing.test.ts": {
-    "mtime": 1798562565.5365303,
-    "seen": 1798562876.4282198,
+    "mtime": 1798852155.8221946,
+    "seen": 1798860517.930764,
     "ast_hash": "c4b756521fef2d5dd3483ecdfa182ed3",
     "semantic_hash": ""
   },
   "site/scripts/load.ts": {
-    "mtime": 1798562565.5366452,
-    "seen": 1798562876.4282198,
+    "mtime": 1798852155.8222675,
+    "seen": 1798860517.9307652,
     "ast_hash": "04ce46cc3e7f69cd5b90b3a5b38cf3e6",
     "semantic_hash": ""
   },
   "site/scripts/readme.test.ts": {
-    "mtime": 1798562565.5367558,
-    "seen": 1798562876.428221,
-    "ast_hash": "1abf9355dab35bf88132cd8d9be17c71",
+    "mtime": 1798852155.8225088,
+    "seen": 1798860517.930766,
+    "ast_hash": "3ff2921baa5a4c3d8c98f7afed17e66d",
     "semantic_hash": ""
   },
   "site/scripts/readme.ts": {
-    "mtime": 1798562839.4957204,
-    "seen": 1798562876.428221,
-    "ast_hash": "2d0eca5c36bd50eb1b1fa43ff25ac57a",
+    "mtime": 1798852155.8230643,
+    "seen": 1798860517.930767,
+    "ast_hash": "f2f0d376371ecee09c51883912c5e74f",
     "semantic_hash": ""
   },
   "site/src/content.config.ts": {
-    "mtime": 1798562565.5370088,
-    "seen": 1798562876.428222,
+    "mtime": 1798852155.8244169,
+    "seen": 1798860517.930769,
     "ast_hash": "8d64828780c256b931ec868eaa1ee002",
     "semantic_hash": ""
   },
   "site/tsconfig.json": {
-    "mtime": 1798562565.5375485,
-    "seen": 1798562876.428222,
+    "mtime": 1798852155.8257809,
+    "seen": 1798860517.9307709,
     "ast_hash": "edfe4881c7b636e6529a788b87a4d32d",
     "semantic_hash": ""
   },
   "docs/specs/devstack-github-pages.md": {
-    "mtime": 1798560805.796246,
-    "seen": 1798562876.428273,
+    "mtime": 1798852155.8186858,
+    "seen": 1798860517.930859,
     "ast_hash": "9a3e04ee589ebd48a8cbfd04b8b50c1c",
     "semantic_hash": ""
   },
   "site/README.md": {
-    "mtime": 1798562851.993536,
-    "seen": 1798562876.428299,
-    "ast_hash": "cff7bb3ac9e968b2f139df99d4ec3801",
+    "mtime": 1798852155.820399,
+    "seen": 1798860517.930908,
+    "ast_hash": "543d2be4801d2e3417337422382d8dba",
     "semantic_hash": ""
   },
   "site/src/content/docs/404.mdx": {
-    "mtime": 1798562565.537202,
-    "seen": 1798562876.428299,
-    "ast_hash": "d3106de11f643382cc209209efec70e5",
+    "mtime": 1798852155.824834,
+    "seen": 1798860517.9309099,
+    "ast_hash": "c3e882c74218d77bd4b54b8b8c7b98c6",
     "semantic_hash": ""
   },
   "site/src/content/docs/index.mdx": {
-    "mtime": 1798562565.537451,
-    "seen": 1798562876.4283001,
-    "ast_hash": "85389832f2d6c74d701321a458641cc4",
+    "mtime": 1798852155.8251863,
+    "seen": 1798860517.930911,
+    "ast_hash": "a182a88a61fd773549281fad20881f39",
     "semantic_hash": ""
   },
   "site/public/favicon.svg": {
-    "mtime": 1798562565.5350668,
-    "seen": 1798562876.428498,
+    "mtime": 1798852155.8216336,
+    "seen": 1798860517.931286,
     "ast_hash": "c3ff029a5f37c32aea4e14dd4a42c3de",
+    "semantic_hash": ""
+  },
+  "internal/cli/dashboard_test.go": {
+    "mtime": 1798855340.9912171,
+    "seen": 1798860517.93063,
+    "ast_hash": "8893a9720b6f4f73a3c4dd8f711aae4b",
+    "semantic_hash": ""
+  },
+  "internal/stack/homepage.go": {
+    "mtime": 1798855341.001606,
+    "seen": 1798860517.930687,
+    "ast_hash": "409097d78ad16b90108a84dbd5b7ff72",
+    "semantic_hash": ""
+  },
+  "internal/stack/homepage_labels_test.go": {
+    "mtime": 1798855341.0018923,
+    "seen": 1798860517.930688,
+    "ast_hash": "7fea57fd7f6ff93678824c3ace32cfb8",
+    "semantic_hash": ""
+  },
+  "internal/stack/homepage_test.go": {
+    "mtime": 1798855341.002167,
+    "seen": 1798860517.930689,
+    "ast_hash": "ddf0b19f94b6f93fd11dda6de6d78cda",
+    "semantic_hash": ""
+  },
+  "internal/stack/shared_integration_test.go": {
+    "mtime": 1798855341.0033145,
+    "seen": 1798860517.930731,
+    "ast_hash": "e993c8e4768b90e82ea7e9eb8a4c1827",
+    "semantic_hash": ""
+  },
+  "site/scripts/hero-image.test.ts": {
+    "mtime": 1798852155.8220317,
+    "seen": 1798860517.9307609,
+    "ast_hash": "a78eafc6228c659305ae0f1a9381ab4b",
+    "semantic_hash": ""
+  },
+  "site/scripts/hero-style.test.ts": {
+    "mtime": 1798852155.822097,
+    "seen": 1798860517.930763,
+    "ast_hash": "322e9c2ba6cbae186eb164b23ea6591e",
+    "semantic_hash": ""
+  },
+  "site/src/components/PageFrame.astro": {
+    "mtime": 1798852155.8240442,
+    "seen": 1798860517.9307678,
+    "ast_hash": "b955af1ebf9d0bba05731e24fb8703ef",
+    "semantic_hash": ""
+  },
+  "site/src/styles/hero.css": {
+    "mtime": 1798852155.8257115,
+    "seen": 1798860517.93077,
+    "ast_hash": "824310c3b095c7981181a8cf5478d8d0",
+    "semantic_hash": ""
+  },
+  "docs/specs/landing-page-hero-background.md": {
+    "mtime": 1798852155.8197184,
+    "seen": 1798860517.930864,
+    "ast_hash": "de625063d75335654b6bde8186dfdde5",
+    "semantic_hash": ""
+  },
+  "docs/specs/shared-stack-homepage-dashboard.md": {
+    "mtime": 1798860487.8622286,
+    "seen": 1798860517.930869,
+    "ast_hash": "100dad1cb591443a599bcbbe9ebe669e",
+    "semantic_hash": ""
+  },
+  "site/src/assets/hero/prompt.md": {
+    "mtime": 1798852155.823941,
+    "seen": 1798860517.930909,
+    "ast_hash": "898a20c370630b988b687f98ce1e2d26",
+    "semantic_hash": ""
+  },
+  "site/src/assets/hero/hero-background.svg": {
+    "mtime": 1798852155.8231683,
+    "seen": 1798860517.931287,
+    "ast_hash": "43990ece1848a8a8a556aab6e7286224",
+    "semantic_hash": ""
+  },
+  "site/src/assets/hero/hero-background.webp": {
+    "mtime": 1798852155.8236232,
+    "seen": 1798860517.931288,
+    "ast_hash": "a2e57a49b2034ed8b6084d608b283f7f",
     "semantic_hash": ""
   }
 }
