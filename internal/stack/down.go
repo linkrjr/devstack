@@ -34,11 +34,11 @@ func (s Stack) Down(ctx context.Context, volumes bool, stdout, stderr io.Writer)
 		return err
 	}
 	fmt.Fprintf(stdout, "Stopped and removed this project's services (%s).\n", kept)
-	// The proxy goes once no project needs it; a failure here leaves this
+	// The shared project goes once no project has containers; a failure here leaves this
 	// project's services removed all the same.
 	global, err := config.LoadGlobal()
 	if err == nil {
-		err = s.SyncProxy(ctx, global.Proxy.Port)
+		err = s.SyncShared(ctx, global.Proxy.Port)
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "devstack: warning: cannot update the devstack proxy: %v\n", err)

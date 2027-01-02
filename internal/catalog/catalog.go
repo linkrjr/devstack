@@ -19,6 +19,10 @@ import (
 type Service struct {
 	Name        string
 	Description string
+	// Icon is the service's icon on the dashboard: a Homepage icon name,
+	// from dashboard-icons (postgres.png) or Simple Icons (si-elastic),
+	// or else a Material Design one (mdi-...).
+	Icon string
 	// Group, when set, lists the service under that heading in the checklist
 	// instead of among the plain services.
 	Group       string
@@ -61,6 +65,9 @@ type Service struct {
 	// whenever that one is in the stack (n8n to mailpit).
 	Mail *MailMode
 }
+
+// FallbackIcon is the dashboard icon of a service that has none.
+const FallbackIcon = "mdi-docker"
 
 // MailMode describes where a service sends its email.
 type MailMode struct {
@@ -601,6 +608,7 @@ func All() []Service {
 		Floci("aws", nil, false),
 		{
 			Name:        "postgres",
+			Icon:        "postgres.png",
 			Description: "PostgreSQL relational database",
 			Version:     "18",
 			Credentials: []Credential{{"user", "postgres"}, {"password", "postgres"}, {"database", "postgres"}},
@@ -659,6 +667,7 @@ func All() []Service {
 		},
 		{
 			Name:        "mysql",
+			Icon:        "mysql.png",
 			Description: "MySQL relational database",
 			Version:     "8.4",
 			Credentials: []Credential{{"user", "root"}, {"password", "mysql"}, {"database", "devstack"}},
@@ -734,6 +743,7 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 		},
 		{
 			Name:        "mongodb",
+			Icon:        "mongodb.png",
 			Description: "MongoDB document database, single node",
 			Version:     "8",
 			Credentials: []Credential{{"user", "root"}, {"password", "mongo"}},
@@ -759,6 +769,7 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 		},
 		{
 			Name:        "redis",
+			Icon:        "redis.png",
 			Description: "Redis in-memory key-value store",
 			Version:     "8",
 			Containers: []Container{{
@@ -772,6 +783,7 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 		},
 		{
 			Name:        "rabbitmq",
+			Icon:        "rabbitmq.png",
 			Description: "RabbitMQ message broker with management web UI",
 			Version:     "4",
 			Credentials: []Credential{{"user", "guest"}, {"password", "guest"}},
@@ -799,6 +811,7 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 		},
 		{
 			Name:        "mailpit",
+			Icon:        "mailpit.png",
 			Description: "SMTP catcher with a web UI to read caught mail",
 			Version:     "v1",
 			Containers: []Container{{
@@ -820,6 +833,7 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 		},
 		{
 			Name:        "elk",
+			Icon:        "elasticsearch.png",
 			Description: "Elasticsearch, Logstash and Kibana as one stack",
 			Version:     "8.19.23",
 			Credentials: []Credential{{"user", "elastic"}, {"password", "changeme"}},
@@ -885,6 +899,7 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 		},
 		{
 			Name:        "vault",
+			Icon:        "vault.png",
 			Description: "HashiCorp Vault in dev mode with a known root token",
 			Version:     "1.21",
 			Credentials: []Credential{{"token", "root"}},
@@ -909,6 +924,7 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 		},
 		{
 			Name:        "kafka",
+			Icon:        "kafka.png",
 			Description: "Apache Kafka single-node broker",
 			Version:     "4.2.2",
 			Containers: []Container{{
@@ -940,6 +956,7 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 		},
 		{
 			Name:        "forgejo",
+			Icon:        "forgejo.png",
 			Description: "Self-hosted git forge with web UI, git over HTTP and SSH",
 			Version:     "17",
 			Credentials: []Credential{{"user", "devstack"}, {"password", "devstack-admin"}},
@@ -976,6 +993,7 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 		},
 		{
 			Name:        "ollama",
+			Icon:        "ollama.png",
 			Description: "Ollama local LLM server (CPU only) with models pulled on up",
 			Version:     "0.40.13",
 			Models:      []string{"llama3.2"},
@@ -1003,6 +1021,7 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 		},
 		{
 			Name:        "keycloak",
+			Icon:        "keycloak.png",
 			Description: "Keycloak identity and access management (OIDC, SAML) in dev mode",
 			Version:     "26.8",
 			Credentials: []Credential{{"user", "admin"}, {"password", "admin"}},
@@ -1052,7 +1071,9 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 			},
 		},
 		{
-			Name:        "openfga",
+			Name: "openfga",
+			// Not in dashboard-icons or Simple Icons.
+			Icon:        "mdi-shield-key",
 			Description: "OpenFGA fine-grained authorization server, HTTP and gRPC APIs",
 			Version:     "v1.22",
 			Containers: []Container{{
@@ -1089,6 +1110,7 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 		},
 		{
 			Name:        "nocodb",
+			Icon:        "nocodb.png",
 			Description: "NocoDB spreadsheet-style database UI with REST APIs",
 			Version:     "2026.10.1",
 			Credentials: []Credential{{"email", "admin@example.com"}, {"password", "Devstack-admin1"}},
@@ -1123,6 +1145,7 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 		},
 		{
 			Name:        "superset",
+			Icon:        "apache-superset.png",
 			Description: "Apache Superset business intelligence and data exploration web app",
 			Version:     "6.1.0",
 			Credentials: []Credential{{"user", "admin"}, {"password", "admin"}},
@@ -1159,6 +1182,7 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 		},
 		{
 			Name:        "lgtm",
+			Icon:        "grafana.png",
 			Description: "Grafana LGTM: Grafana, Loki, Tempo, Prometheus and an OpenTelemetry collector",
 			Version:     "0.41.0",
 			Credentials: []Credential{{"user", "admin"}, {"password", "admin"}},
@@ -1195,7 +1219,9 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 			},
 		},
 		{
-			Name:        "litellm",
+			Name: "litellm",
+			// Not in dashboard-icons or Simple Icons.
+			Icon:        "mdi-router-network",
 			Description: "LiteLLM AI gateway: one OpenAI-compatible API for Ollama and cloud models",
 			Version:     "v1.113.4",
 			Credentials: []Credential{{"master_key", "sk-devstack"}, {"user", "admin"}, {"password", "admin"}},
@@ -1252,6 +1278,7 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 		},
 		{
 			Name:        "n8n",
+			Icon:        "n8n.png",
 			Group:       "AI Agents",
 			Description: "n8n workflow automation: webhooks, schedules and AI agents with a visual editor",
 			Version:     "3.7.6",
@@ -1337,6 +1364,7 @@ exec docker-entrypoint.sh mysqld --server-id=2 --gtid-mode=ON --enforce-gtid-con
 		},
 		{
 			Name:        "activepieces",
+			Icon:        "activepieces.png",
 			Group:       "AI Agents",
 			Description: "Activepieces workflow automation: no-code flows with webhooks, schedules and AI agents",
 			Version:     "0.95.0",

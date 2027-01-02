@@ -23,7 +23,7 @@ Tech stack: Go 1.26 CLI, Docker Compose v2.21+, Traefik v3, go test (unit) and g
 - Azure AMQP/Kafka endpoints (Event Hubs, Service Bus) are not published.
 - Traefik fronts every HTTP port (floci, mailpit UI, rabbitmq UI, elasticsearch, kibana, vault, forgejo HTTP, ollama). Their host ports, and the `ports:` keys for them, are removed. Non-HTTP ports stay.
 - Hostnames are `<service>.<project>.localhost`, `<project>` being the folder name. Two same-named folders fail `up` with a clear error. Any name under a hostname is routed too (S3 virtual-hosted buckets).
-- One shared Traefik (`devstack-proxy`, its own Compose project) for all projects, discovering routes from Docker labels, published on 127.0.0.1 and ::1. Started by `up`, removed by `down` when no project needs it.
+- One shared Traefik (container `devstack-proxy`, in the shared Compose project `devstack-shared`) for all projects, discovering routes from Docker labels, published on 127.0.0.1 and ::1. Started by `up`, removed by `down` when no project needs it (see `shared-stack-homepage-dashboard.md` for what needs it now, and for the old `devstack-proxy` project name).
 - Proxy port defaults to 80, set in `~/.config/devstack/config.yaml` (`proxy: {port: N}`). A changed port recreates the proxy on the next `up`.
 - The proxy joins each project network under that project's hostnames. `project compose` writes the proxy hostnames for proxied services; container name:port also works.
 - Dashboard at `http://traefik.localhost`.

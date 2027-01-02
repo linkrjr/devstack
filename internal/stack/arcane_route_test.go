@@ -93,7 +93,7 @@ func TestAddArcaneRouteStartsTheRouteThenTheProxy(t *testing.T) {
 		t.Fatal(err)
 	}
 	route := slices.IndexFunc(calls, func(c []string) bool { return slices.Contains(c, "devstack-swarm-arcane") && slices.Contains(c, "up") })
-	proxy := slices.IndexFunc(calls, func(c []string) bool { return slices.Contains(c, "devstack-proxy") && slices.Contains(c, "up") })
+	proxy := slices.IndexFunc(calls, func(c []string) bool { return slices.Contains(c, "devstack-shared") && slices.Contains(c, "up") })
 	if route < 0 || proxy < 0 || route > proxy {
 		t.Errorf("calls = %v, want the route started before the proxy", calls)
 	}
@@ -117,10 +117,10 @@ func TestAddArcaneRouteFailsNamingTheBusyProxyPort(t *testing.T) {
 func TestOtherProjectsDownKeepsTheProxyWhileTheArcaneRouteExists(t *testing.T) {
 	var calls [][]string
 	s := Stack{Name: "shop", run: routeRunner(&calls, arcaneRoutePS)}
-	if err := s.SyncProxy(context.Background(), 80); err != nil {
+	if err := s.SyncShared(context.Background(), 80); err != nil {
 		t.Fatal(err)
 	}
-	if composeDown(calls, "devstack-proxy") || !composeUp(calls, "devstack-proxy") {
+	if composeDown(calls, "devstack-shared") || !composeUp(calls, "devstack-shared") {
 		t.Errorf("calls = %v, want the proxy kept", calls)
 	}
 }
@@ -140,7 +140,7 @@ func TestRemoveArcaneRouteDetachesThenRemovesTheRouteAndTheProxyWhenNothingElseN
 	if detach < 0 || down < 0 || detach > down {
 		t.Errorf("calls = %v, want the proxy detached before the route is removed", calls)
 	}
-	if !composeDown(calls, "devstack-proxy") {
+	if !composeDown(calls, "devstack-shared") {
 		t.Errorf("calls = %v, want the proxy removed", calls)
 	}
 }
@@ -151,7 +151,7 @@ func TestRemoveArcaneRouteKeepsTheProxyForAProjectThatStillNeedsIt(t *testing.T)
 	if err := s.removeArcaneRoute(context.Background(), 80); err != nil {
 		t.Fatal(err)
 	}
-	if composeDown(calls, "devstack-proxy") {
+	if composeDown(calls, "devstack-shared") {
 		t.Errorf("calls = %v, want the proxy kept", calls)
 	}
 }
@@ -172,7 +172,7 @@ func TestDownInAnotherProjectKeepsTheProxyWhileTheArcaneRouteExists(t *testing.T
 	if !composeDown(calls, "shop") {
 		t.Fatalf("calls = %v, want the project taken down", calls)
 	}
-	if composeDown(calls, "devstack-proxy") || !composeUp(calls, "devstack-proxy") {
+	if composeDown(calls, "devstack-shared") || !composeUp(calls, "devstack-shared") {
 		t.Errorf("calls = %v, want the proxy kept", calls)
 	}
 }

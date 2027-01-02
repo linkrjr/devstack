@@ -22,6 +22,20 @@ func TestAllReturnsEveryV1ServiceInOrder(t *testing.T) {
 	}
 }
 
+func TestEveryServiceHasADashboardIcon(t *testing.T) {
+	services := All()
+	for _, c := range Clouds() {
+		services = append(services, Floci(c.Name, nil, false))
+	}
+	for _, s := range services {
+		t.Run(s.Name, func(t *testing.T) {
+			if s.Icon == "" || s.Icon == FallbackIcon {
+				t.Errorf("icon = %q, want one of the dashboard-icons or Simple Icons names", s.Icon)
+			}
+		})
+	}
+}
+
 func TestEveryServiceHasTheDataLaterCommandsNeed(t *testing.T) {
 	for _, s := range All() {
 		t.Run(s.Name, func(t *testing.T) {

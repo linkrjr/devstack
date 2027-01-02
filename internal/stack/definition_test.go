@@ -17,14 +17,15 @@ type parsedFile struct {
 }
 
 type parsedService struct {
-	Image       string            `json:"image"`
-	Ports       []string          `json:"ports"`
-	Environment map[string]string `json:"environment"`
-	Volumes     []string          `json:"volumes"`
-	Entrypoint  []string          `json:"entrypoint"`
-	Labels      map[string]string `json:"labels"`
-	ExtraHosts  []string          `json:"extra_hosts"`
-	DependsOn   map[string]struct {
+	Image         string            `json:"image"`
+	ContainerName string            `json:"container_name"`
+	Ports         []string          `json:"ports"`
+	Environment   map[string]string `json:"environment"`
+	Volumes       []string          `json:"volumes"`
+	Entrypoint    []string          `json:"entrypoint"`
+	Labels        map[string]string `json:"labels"`
+	ExtraHosts    []string          `json:"extra_hosts"`
+	DependsOn     map[string]struct {
 		Condition string `json:"condition"`
 	} `json:"depends_on"`
 	Healthcheck struct {
