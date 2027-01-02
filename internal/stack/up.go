@@ -102,15 +102,18 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 	if err := portConflicts(specs, running, portInUse); err != nil {
 		return err
 	}
-	proxied := needsProxy(specs)
+	// Any container needs the shared project; only routed ones need hostnames.
+	proxied := runsContainers(specs)
 	global, err := config.LoadGlobal()
 	if err != nil {
 		return err
 	}
-	if proxied {
+	if needsProxy(specs) {
 		if err := s.checkHostClash(ctx, specs); err != nil {
 			return err
 		}
+	}
+	if proxied {
 		if err := s.checkProxyPort(ctx, global.Proxy.Port, portInUse); err != nil {
 			return err
 		}
@@ -134,7 +137,7 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 	synced := !proxied
 	defer func() {
 		if !synced {
-			_ = s.SyncProxy(context.WithoutCancel(ctx), global.Proxy.Port)
+			_ = s.SyncShared(context.WithoutCancel(ctx), global.Proxy.Port)
 		}
 	}()
 
@@ -203,7 +206,7 @@ func (s Stack) Up(ctx context.Context, specs []config.Resolved, timeout time.Dur
 			}
 			if proxied {
 				synced = true
-				if err := s.SyncProxy(parent, global.Proxy.Port); err != nil {
+				if err := s.SyncShared(parent, global.Proxy.Port); err != nil {
 					return err
 				}
 			}

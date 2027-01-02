@@ -94,7 +94,7 @@ func (s Stack) addArcaneRoute(ctx context.Context, proxyPort, upstream int) erro
 	if err := route.Compose(ctx, file, &out, &out, "up", "--detach", "--quiet-pull"); err != nil {
 		return fmt.Errorf("cannot start the Arcane route: %w: %s", err, strings.TrimSpace(out.String()))
 	}
-	return s.SyncProxy(ctx, proxyPort)
+	return s.SyncShared(ctx, proxyPort)
 }
 
 // removeArcaneRoute removes the route container, and the proxy when no
@@ -107,7 +107,7 @@ func (s Stack) removeArcaneRoute(ctx context.Context, proxyPort int) error {
 	if err := route.Compose(ctx, nil, &out, &out, "down"); err != nil {
 		return fmt.Errorf("cannot remove the Arcane route: %w: %s", err, strings.TrimSpace(out.String()))
 	}
-	return s.SyncProxy(ctx, proxyPort)
+	return s.SyncShared(ctx, proxyPort)
 }
 
 // pinned runs every docker call on the named context.

@@ -17,15 +17,18 @@ import (
 	"github.com/linkrjr/devstack/internal/config"
 )
 
-// The shared proxy is one Traefik for every project, in a Compose project of
-// its own. It serves each project's HTTP routes by hostname on one host port,
-// finding them from container labels, and joins each project's network under
-// those hostnames so containers there reach the same URLs.
+// The shared project holds what every devstack project uses, in a Compose
+// project of its own: one Traefik that serves each project's HTTP routes by
+// hostname on one host port, finding them from container labels, and joins
+// each project's network under those hostnames so containers there reach the
+// same URLs.
 const (
-	proxyProject   = "devstack-proxy"
-	proxyContainer = "devstack-proxy"
-	proxyImage     = "traefik:v3.7.18"
-	proxyPortLabel = "devstack.proxy.port"
+	sharedProject = "devstack-shared"
+	// oldProxyProject is what older devstacks called the shared project.
+	oldProxyProject = "devstack-proxy"
+	proxyContainer  = "devstack-proxy"
+	proxyImage      = "traefik:v3.7.18"
+	proxyPortLabel  = "devstack.proxy.port"
 	// DashboardHost serves the proxy's dashboard.
 	DashboardHost = "traefik.localhost"
 )
@@ -69,7 +72,7 @@ func proxyDefinition(port int) ([]byte, error) {
 	f := struct {
 		Name     string             `json:"name"`
 		Services map[string]service `json:"services"`
-	}{proxyProject, map[string]service{"traefik": {
+	}{sharedProject, map[string]service{"traefik": {
 		Image:         proxyImage,
 		ContainerName: proxyContainer,
 		Command: []string{
@@ -110,20 +113,45 @@ func routes(sp config.Resolved) []catalog.Route {
 	return out
 }
 
+// runsContainers reports whether any spec runs a container, so the shared
+// project has to be up for it.
+func runsContainers(specs []config.Resolved) bool {
+	return slices.ContainsFunc(specs, func(sp config.Resolved) bool { return len(sp.Containers()) > 0 })
+}
+
 // routedProjects maps each Compose project with routed containers, running
 // or not, to their proxy hostnames.
 func (s Stack) routedProjects(ctx context.Context) (map[string][]string, error) {
+	all, err := s.devstackProjects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for project, hosts := range all {
+		if len(hosts) == 0 {
+			delete(all, project)
+		}
+	}
+	return all, nil
+}
+
+// devstackProjects maps each Compose project with a devstack container,
+// running or not, to its proxy hostnames (none for a project without routes).
+// The shared project itself, and the one older devstacks called it, are not
+// devstack projects: they are what the others need.
+func (s Stack) devstackProjects(ctx context.Context) (map[string][]string, error) {
 	var out, errb bytes.Buffer
-	if err := s.run(ctx, "", nil, &out, &errb, "ps", "-a", "--filter", "label="+hostsLabel,
+	if err := s.run(ctx, "", nil, &out, &errb, "ps", "-a", "--filter", "label=devstack.service",
 		"--format", `{{.Label "com.docker.compose.project"}}`+"\t"+`{{.Label "`+hostsLabel+`"}}`); err != nil {
 		return nil, fmt.Errorf("cannot list containers: %w: %s", err, strings.TrimSpace(errb.String()))
 	}
 	projects := map[string][]string{}
-	for _, line := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+	// Only newlines are trimmed: a project without routes ends its line with a tab.
+	for _, line := range strings.Split(strings.Trim(out.String(), "\r\n"), "\n") {
 		project, hosts, ok := strings.Cut(line, "\t")
-		if !ok || project == "" {
+		if !ok || project == "" || project == sharedProject || project == oldProxyProject {
 			continue
 		}
+		projects[project] = projects[project]
 		for _, h := range strings.Split(hosts, ",") {
 			if h != "" && !slices.Contains(projects[project], h) {
 				projects[project] = append(projects[project], h)
@@ -179,19 +207,55 @@ func (s Stack) checkProxyPort(ctx context.Context, port int, inUse func(int) boo
 	return fmt.Errorf("port %d is already in use but the devstack proxy needs it: free it or set another port in %s (proxy: {port: <free port>})", port, path)
 }
 
-// SyncProxy brings the shared proxy in line with the projects that have
-// routed containers: it starts it (or recreates it on a new port), attaches
-// it to each such project's network under that project's hostnames, detaches
-// it from the others, and removes it when no project needs it.
-func (s Stack) SyncProxy(ctx context.Context, port int) error {
-	projects, err := s.routedProjects(ctx)
+// removeOldProxy removes the Compose project older devstacks ran the proxy
+// in, which would clash with the shared project on its container name and
+// port. One listing tells whether it is there.
+func (s Stack) removeOldProxy(ctx context.Context) error {
+	var out, errb bytes.Buffer
+	if err := s.run(ctx, "", nil, &out, &errb, "compose", "ls", "--all", "--format", "json"); err != nil {
+		return fmt.Errorf("cannot list Compose projects: %w: %s", err, strings.TrimSpace(errb.String()))
+	}
+	if strings.TrimSpace(out.String()) == "" {
+		return nil
+	}
+	var listed []struct{ Name string }
+	if err := json.Unmarshal(out.Bytes(), &listed); err != nil {
+		return fmt.Errorf("cannot read the list of Compose projects: %w", err)
+	}
+	if !slices.ContainsFunc(listed, func(p struct{ Name string }) bool { return p.Name == oldProxyProject }) {
+		return nil
+	}
+	out.Reset()
+	if err := (Stack{Name: oldProxyProject, run: s.run}).Compose(ctx, nil, &out, &out, "down"); err != nil {
+		return fmt.Errorf("cannot remove the old %s project: %w: %s: remove it with `docker compose -p %s down`", oldProxyProject, err, strings.TrimSpace(out.String()), oldProxyProject)
+	}
+	return nil
+}
+
+// SyncShared brings the shared project in line with the devstack projects:
+// it starts it (or recreates the proxy on a new port) while any project has
+// containers, attaches the proxy to each project's network that has routed
+// containers under that project's hostnames, detaches it from the others,
+// and removes the shared project when no project needs it. It first removes
+// the project older devstacks ran the proxy in.
+func (s Stack) SyncShared(ctx context.Context, port int) error {
+	if err := s.removeOldProxy(ctx); err != nil {
+		return err
+	}
+	all, err := s.devstackProjects(ctx)
 	if err != nil {
 		return err
 	}
-	proxy := Stack{Name: proxyProject, run: s.run}
+	projects := map[string][]string{}
+	for p, hosts := range all {
+		if len(hosts) > 0 {
+			projects[p] = hosts
+		}
+	}
+	shared := Stack{Name: sharedProject, run: s.run}
 	var out bytes.Buffer
-	if len(projects) == 0 {
-		if err := proxy.Compose(ctx, nil, &out, &out, "down"); err != nil {
+	if len(all) == 0 {
+		if err := shared.Compose(ctx, nil, &out, &out, "down"); err != nil {
 			return fmt.Errorf("cannot stop the devstack proxy: %w: %s", err, strings.TrimSpace(out.String()))
 		}
 		return nil
@@ -200,14 +264,14 @@ func (s Stack) SyncProxy(ctx context.Context, port int) error {
 	if err != nil {
 		return err
 	}
-	if err := proxy.Compose(ctx, file, &out, &out, "up", "--detach", "--quiet-pull"); err != nil {
+	if err := shared.Compose(ctx, file, &out, &out, "up", "--detach", "--quiet-pull"); err != nil {
 		return fmt.Errorf("cannot start the devstack proxy: %w: %s", err, strings.TrimSpace(out.String()))
 	}
 	attached, err := s.proxyNetworks(ctx)
 	if err != nil {
 		return err
 	}
-	want := map[string]bool{proxyProject + "_default": true}
+	want := map[string]bool{sharedProject + "_default": true}
 	names := make([]string, 0, len(projects))
 	for p := range projects {
 		names = append(names, p)

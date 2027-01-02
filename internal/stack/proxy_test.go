@@ -177,16 +177,16 @@ func hasCall(calls [][]string, want ...string) bool {
 	return slices.ContainsFunc(calls, func(c []string) bool { return reflect.DeepEqual(c, want) })
 }
 
-func TestSyncProxyAttachesItToEachRoutedProjectUnderItsHostnames(t *testing.T) {
+func TestSyncSharedAttachesItToEachRoutedProjectUnderItsHostnames(t *testing.T) {
 	var calls [][]string
 	ps := "shop\tmailpit.shop.localhost\nshop\tfloci.shop.localhost\nblog\tvault.blog.localhost\n"
-	networks := `{"devstack-proxy_default":{"Aliases":["traefik"]},"blog_default":{"Aliases":["vault.blog.localhost"]},"gone_default":{"Aliases":["x.gone.localhost"]}}`
+	networks := `{"devstack-shared_default":{"Aliases":["traefik"]},"blog_default":{"Aliases":["vault.blog.localhost"]},"gone_default":{"Aliases":["x.gone.localhost"]}}`
 	s := Stack{Name: "shop", run: proxyRunner(&calls, ps, networks)}
-	if err := s.SyncProxy(context.Background(), 80); err != nil {
+	if err := s.SyncShared(context.Background(), 80); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.ContainsFunc(calls, func(c []string) bool {
-		return slices.Equal(c[:3], []string{"compose", "-p", "devstack-proxy"}) && slices.Contains(c, "up")
+		return slices.Equal(c[:3], []string{"compose", "-p", "devstack-shared"}) && slices.Contains(c, "up")
 	}) {
 		t.Errorf("proxy not started: %v", calls)
 	}
@@ -203,11 +203,11 @@ func TestSyncProxyAttachesItToEachRoutedProjectUnderItsHostnames(t *testing.T) {
 	}
 }
 
-func TestSyncProxyReattachesAProjectWhoseHostnamesChanged(t *testing.T) {
+func TestSyncSharedReattachesAProjectWhoseHostnamesChanged(t *testing.T) {
 	var calls [][]string
 	networks := `{"shop_default":{"Aliases":["mailpit.shop.localhost"]}}`
 	s := Stack{Name: "shop", run: proxyRunner(&calls, "shop\tmailpit.shop.localhost,vault.shop.localhost\n", networks)}
-	if err := s.SyncProxy(context.Background(), 80); err != nil {
+	if err := s.SyncShared(context.Background(), 80); err != nil {
 		t.Fatal(err)
 	}
 	if !hasCall(calls, "network", "disconnect", "--force", "shop_default", "devstack-proxy") ||
@@ -216,14 +216,157 @@ func TestSyncProxyReattachesAProjectWhoseHostnamesChanged(t *testing.T) {
 	}
 }
 
-func TestSyncProxyRemovesTheProxyWhenNoProjectNeedsIt(t *testing.T) {
+func TestSyncSharedRemovesTheProxyWhenNoProjectNeedsIt(t *testing.T) {
 	var calls [][]string
 	s := Stack{Name: "shop", run: proxyRunner(&calls, "", "{}")}
-	if err := s.SyncProxy(context.Background(), 80); err != nil {
+	if err := s.SyncShared(context.Background(), 80); err != nil {
 		t.Fatal(err)
 	}
-	if !hasCall(calls, "compose", "-p", "devstack-proxy", "down") {
+	if !hasCall(calls, "compose", "-p", "devstack-shared", "down") {
 		t.Errorf("calls = %v", calls)
+	}
+}
+
+func TestSharedDefinitionIsTheDevstackSharedProject(t *testing.T) {
+	b, err := proxyDefinition(80)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		Name     string
+		Services map[string]struct {
+			ContainerName string `json:"container_name"`
+		}
+	}
+	if err := json.Unmarshal(b, &f); err != nil {
+		t.Fatal(err)
+	}
+	if f.Name != "devstack-shared" || f.Services["traefik"].ContainerName != "devstack-proxy" {
+		t.Errorf("project %q, traefik container %q", f.Name, f.Services["traefik"].ContainerName)
+	}
+}
+
+func TestSyncSharedStartsTheSharedProjectForAStackWithoutHostnames(t *testing.T) {
+	var calls [][]string
+	s := Stack{Name: "db", run: proxyRunner(&calls, "db\t\n", "{}")}
+	if err := s.SyncShared(context.Background(), 80); err != nil {
+		t.Fatal(err)
+	}
+	if !composeUp(calls, "devstack-shared") || composeDown(calls, "devstack-shared") {
+		t.Errorf("calls = %v, want the shared project started", calls)
+	}
+	for _, c := range calls {
+		if slices.Contains(c, "connect") {
+			t.Errorf("attached to a project without routes: %v", c)
+		}
+	}
+}
+
+func TestSyncSharedKeepsTheSharedProjectWhileAnotherProjectHasContainers(t *testing.T) {
+	var calls [][]string
+	s := Stack{Name: "shop", run: proxyRunner(&calls, "blog\t\n", "{}")}
+	if err := s.SyncShared(context.Background(), 80); err != nil {
+		t.Fatal(err)
+	}
+	if composeDown(calls, "devstack-shared") || !composeUp(calls, "devstack-shared") {
+		t.Errorf("calls = %v, want the shared project kept", calls)
+	}
+}
+
+func TestSyncSharedDoesNotCountItsOwnContainersAsNeedingIt(t *testing.T) {
+	var calls [][]string
+	s := Stack{Name: "shop", run: proxyRunner(&calls, "devstack-shared\t\ndevstack-shared\t\n", "{}")}
+	if err := s.SyncShared(context.Background(), 80); err != nil {
+		t.Fatal(err)
+	}
+	if !composeDown(calls, "devstack-shared") {
+		t.Errorf("calls = %v, want the shared project removed", calls)
+	}
+}
+
+// withOldProxy answers `docker compose ls` with the listed Compose projects.
+func withOldProxy(calls *[][]string, run runner, projects ...string) runner {
+	list := []map[string]string{}
+	for _, p := range projects {
+		list = append(list, map[string]string{"Name": p, "Status": "running(1)"})
+	}
+	b, _ := json.Marshal(list)
+	return func(ctx context.Context, dir string, in io.Reader, stdout, stderr io.Writer, args ...string) error {
+		if len(args) > 1 && args[0] == "compose" && args[1] == "ls" {
+			*calls = append(*calls, args)
+			_, err := stdout.Write(b)
+			return err
+		}
+		return run(ctx, dir, in, stdout, stderr, args...)
+	}
+}
+
+func composeLsCalls(calls [][]string) int {
+	n := 0
+	for _, c := range calls {
+		if len(c) > 1 && c[0] == "compose" && c[1] == "ls" {
+			n++
+		}
+	}
+	return n
+}
+
+func TestSyncSharedRemovesAnOldDevstackProxyProjectBeforeStartingTheSharedOne(t *testing.T) {
+	var calls [][]string
+	run := withOldProxy(&calls, proxyRunner(&calls, "shop\tmailpit.shop.localhost\n", "{}"), "other", "devstack-proxy")
+	if err := (Stack{Name: "shop", run: run}).SyncShared(context.Background(), 80); err != nil {
+		t.Fatal(err)
+	}
+	old := slices.IndexFunc(calls, func(c []string) bool { return slices.Equal(c, []string{"compose", "-p", "devstack-proxy", "down"}) })
+	up := slices.IndexFunc(calls, func(c []string) bool {
+		return slices.Equal(c[:3], []string{"compose", "-p", "devstack-shared"}) && slices.Contains(c, "up")
+	})
+	if old < 0 || up < 0 || old > up {
+		t.Errorf("calls = %v, want the old project removed before the shared one starts", calls)
+	}
+}
+
+func TestSyncSharedMigrationCostsOneListingAndNothingElseWhenThereIsNoOldProject(t *testing.T) {
+	var calls [][]string
+	run := withOldProxy(&calls, proxyRunner(&calls, "shop\tmailpit.shop.localhost\n", "{}"), "other")
+	if err := (Stack{Name: "shop", run: run}).SyncShared(context.Background(), 80); err != nil {
+		t.Fatal(err)
+	}
+	if n := composeLsCalls(calls); n != 1 {
+		t.Errorf("compose ls ran %d times, want 1", n)
+	}
+	if composeDown(calls, "devstack-proxy") {
+		t.Errorf("calls = %v, want no migration", calls)
+	}
+}
+
+func TestSyncSharedFailsNamingTheOldProjectWhenItCannotRemoveIt(t *testing.T) {
+	var calls [][]string
+	inner := withOldProxy(&calls, proxyRunner(&calls, "shop\tmailpit.shop.localhost\n", "{}"), "devstack-proxy")
+	run := func(ctx context.Context, dir string, in io.Reader, stdout, stderr io.Writer, args ...string) error {
+		if slices.Contains(args, "devstack-proxy") && slices.Contains(args, "down") {
+			_, _ = io.WriteString(stdout, "boom")
+			return io.ErrUnexpectedEOF
+		}
+		return inner(ctx, dir, in, stdout, stderr, args...)
+	}
+	err := (Stack{Name: "shop", run: run}).SyncShared(context.Background(), 80)
+	if err == nil || !strings.Contains(err.Error(), "devstack-proxy") || !strings.Contains(err.Error(), "docker compose -p devstack-proxy down") {
+		t.Errorf("err = %v", err)
+	}
+	if composeUp(calls, "devstack-shared") {
+		t.Errorf("shared project started despite the failed migration: %v", calls)
+	}
+}
+
+func TestUpChecksTheProxyPortForAStackWithoutHostnames(t *testing.T) {
+	f := &fakeDocker{snapshots: [][]Container{nil}}
+	_, err := upWithBusy(t, f, time.Second, busy(80), resolved(t, "postgres", nil))
+	if err == nil || !strings.Contains(err.Error(), "port 80 is already in use but the devstack proxy needs it") {
+		t.Errorf("err = %v, want the proxy port error", err)
+	}
+	if f.upCalls() != 0 {
+		t.Errorf("compose up ran despite the busy proxy port")
 	}
 }
 
