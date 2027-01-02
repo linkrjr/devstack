@@ -5,12 +5,23 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/linkrjr/devstack/internal/catalog"
 	"github.com/linkrjr/devstack/internal/config"
 	"gopkg.in/yaml.v3"
 )
+
+// DashboardURL is where the dashboard is served when the proxy is on port. A
+// port of 80 is left out.
+func DashboardURL(port int) string {
+	url := "http://" + HomeHost
+	if port != 80 {
+		url += ":" + strconv.Itoa(port)
+	}
+	return url
+}
 
 // dashboardLabels adds the labels that make Homepage list c under its
 // project's group: the service's name (the container's when the service runs

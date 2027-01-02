@@ -338,5 +338,19 @@ func printConnectionDetails(w io.Writer, specs []config.Resolved) error {
 			fmt.Fprintf(w, "  %s: %s\n", d.Label, v)
 		}
 	}
+	return printDashboard(w, specs)
+}
+
+// printDashboard tells where the dashboard of the shared project is, when any
+// of specs runs in a container and so has it running.
+func printDashboard(w io.Writer, specs []config.Resolved) error {
+	if !slices.ContainsFunc(specs, func(sp config.Resolved) bool { return len(sp.Containers()) > 0 }) {
+		return nil
+	}
+	global, err := config.LoadGlobal()
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(w, "\nDashboard: %s\n", stack.DashboardURL(global.Proxy.Port))
 	return nil
 }

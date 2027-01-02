@@ -297,7 +297,9 @@ func status(args []string, stdout io.Writer) error {
 			return err
 		}
 	}
-	for _, s := range svcs {
+	specs := make([]config.Resolved, len(svcs))
+	for i, s := range svcs {
+		specs[i] = s.Resolved
 		state := s.State
 		if s.Host {
 			state += ", host"
@@ -314,7 +316,7 @@ func status(args []string, stdout io.Writer) error {
 			fmt.Fprintf(stdout, "  %s: %s\n", w.name, w.state)
 		}
 	}
-	return nil
+	return printDashboard(stdout, specs)
 }
 
 // workerState is a worker container of a service and its state.
